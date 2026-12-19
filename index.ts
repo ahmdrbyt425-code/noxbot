@@ -40,13 +40,13 @@ const cfg = {
 const MIN_FEES = 0.012;
 const ROUND_TRIP_FEE_PCT = 0.18;
 const MAX_CANDLES = Math.max(50, Math.min(1000, Number(Deno.env.get("MAX_CANDLES")) || 200));
-const MAX_MARKERS = 100;
+const MAX_MARKERS = 200;
 const MAX_LOGS = 120;
 const CHART_TIMEFRAMES = [1, 5, 15, 60] as const;
 const CHART_RESET_INTERVAL_MS = 60 * 60 * 1000;
 const MIN_STRATEGY_CANDLES = 18;
 
-/* Full Safe API Endpoints (US-Server Compatible, No 403/451 Blocks) */
+/* Safe US-Server Compatible Endpoints */
 const COINBASE_WS_URL = ["wss://", "ws-feed.exchange.", "coinbase.com"].join("");
 const COINBASE_CANDLES_BASE = ["https://", "api.exchange.", "coinbase.com", "/products/SOL-USD/candles"].join("");
 const JUP_ORDER_API = ["https://", "api.jup.ag", "/swap/v2/order"].join("");
@@ -87,6 +87,7 @@ let lastMonitorKey = "";
 interface Candle { time: number; open: number; high: number; low: number; close: number; }
 interface Marker { time: number; type: "BUY" | "SELL"; price: number; }
 
+/* In-Memory RAM Storage (Persists across page refreshes) */
 const logs: string[] = [];
 const candles: Candle[] = [];
 const markers: Marker[] = [];
@@ -94,6 +95,10 @@ const emaLine: number[] = [];
 const ema9Line: number[] = [];
 const ema21Line: number[] = [];
 const chartSeries: Record<number, Candle[]> = { 1: candles, 5: [], 15: [], 60: [] };
+const zeroSecSeries: Candle[] = [];
+const tickSeries: Array<{ price: number; time: number }> = [];
+let tickBucketCounter = 0;
+
 let lastChartResetAt = Date.now();
 let wsLivePrice = 0;
 let wsConnected = false;
@@ -139,6 +144,32 @@ function softLog(key: string, message: string, minIntervalMs = 12000) {
   addLog(message);
 }
 
+/* Store Every Live Tick & 0s Candle Permanently in Server RAM */
+function recordLiveTickInRam(price: number) {
+  const now = Date.now();
+  tickSeries.push({ price, time: now });
+  while (tickSeries.length > 260) tickSeries.shift();
+
+  const last = zeroSecSeries[zeroSecSeries.length - 1];
+  if (!last || tickBucketCounter >= 6) {
+    const open = last ? last.close : price;
+    zeroSecSeries.push({
+      time: Math.floor(now / 1000),
+      open,
+      high: Math.max(open, price),
+      low: Math.min(open, price),
+      close: price
+    });
+    tickBucketCounter = 1;
+    while (zeroSecSeries.length > MAX_CANDLES) zeroSecSeries.shift();
+  } else {
+    last.high = Math.max(last.high, price);
+    last.low = Math.min(last.low, price);
+    last.close = price;
+    tickBucketCounter++;
+  }
+}
+
 /* US-Compatible Real-Time WebSocket (Coinbase Exchange) */
 function startMarketWebSocket() {
   try {
@@ -151,14 +182,17 @@ function startMarketWebSocket() {
         product_ids: ["SOL-USD"],
         channels: ["ticker"]
       }));
-      addLog("⚡ تم ربط البث المباشر للأسعار (Coinbase WS - 0ms)");
+      addLog("⚡ تم ربط البث المباشر للأسعار وحفظه في RAM (Coinbase WS - 0ms)");
     };
     ws.onmessage = (event) => {
       try {
         const data = JSON.parse(String(event.data));
         if (data?.type === "ticker" && data?.price) {
           const price = Number(data.price);
-          if (price > 0) wsLivePrice = price;
+          if (price > 0) {
+            wsLivePrice = price;
+            recordLiveTickInRam(price);
+          }
         }
       } catch {}
     };
@@ -178,12 +212,12 @@ function cleanupOldData() {
   for (const series of Object.values(chartSeries)) {
     while (series.length > MAX_CANDLES) series.shift();
   }
+  while (zeroSecSeries.length > MAX_CANDLES) zeroSecSeries.shift();
   while (emaLine.length > MAX_CANDLES) emaLine.shift();
   while (ema9Line.length > MAX_CANDLES) ema9Line.shift();
   while (ema21Line.length > MAX_CANDLES) ema21Line.shift();
   while (logs.length > MAX_LOGS) logs.pop();
-  const oldestTime = candles.length ? candles[0].time : 0;
-  while (markers.length && (markers.length > MAX_MARKERS || markers[0].time < oldestTime)) markers.shift();
+  while (markers.length > MAX_MARKERS) markers.shift();
 }
 
 function clearHourlyChartMemory() {
@@ -191,7 +225,7 @@ function clearHourlyChartMemory() {
   rebuildEMA();
   currentRSI = calcRSI(candles, cfg.rsiPeriod);
   lastChartResetAt = Date.now();
-  addLog(`🧹 تمت صيانة ذاكرة الرسم؛ الاحتفاظ بآخر ${candles.length} شمعة في RAM.`);
+  addLog(`🧹 تمت صيانة ذاكرة الرسم؛ الاحتفاظ بآخر ${candles.length} شمعة والأسهم في RAM.`);
 }
 
 /* Wilder's RSI */
@@ -250,7 +284,7 @@ function rebuildEMA() {
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-/* Instant 200 Historical Candles Loader from Coinbase Exchange API (Works 100% on US Servers) */
+/* Instant 200 Historical Candles Loader from Coinbase Exchange API */
 async function fetchCoinbaseHistory(granularitySeconds: number): Promise<Candle[]> {
   const url = `${COINBASE_CANDLES_BASE}?granularity=${granularitySeconds}`;
   const response = await fetch(url, {
@@ -261,7 +295,6 @@ async function fetchCoinbaseHistory(granularitySeconds: number): Promise<Candle[
   const rows = await response.json();
   if (!Array.isArray(rows)) return [];
 
-  // Coinbase format: [ time, low, high, open, close, volume ]
   return rows
     .map((r: any) => ({
       time: Number(r?.[0]),
@@ -279,7 +312,6 @@ async function fetchCoinbaseHistory(granularitySeconds: number): Promise<Candle[
 }
 
 async function loadHistory() {
-  // Coinbase supported granularities in seconds: 60 (1m), 300 (5m), 900 (15m), 3600 (1h)
   const requests: Array<[number, number]> = [
     [1, 60],
     [5, 300],
@@ -294,20 +326,25 @@ async function loadHistory() {
         chartSeries[timeframe].length = 0;
         chartSeries[timeframe].push(...history);
         loaded++;
-        addLog(`📊 تم تحميل ${history.length} شمعة تاريخية (${timeframe}m) فوراً من Coinbase`);
+        addLog(`📊 تم تحميل ${history.length} شمعة تاريخية (${timeframe}m) إلى RAM`);
       }
     } catch (error) {
       addLog(`⚠️ تعذر تحميل تاريخ ${timeframe}m: ${error}`);
     }
     await sleep(350);
   }
+
+  // Seed 0s series & ticks initially from 1m history so 0s frame is never empty on boot
+  if (candles.length > 0 && zeroSecSeries.length === 0) {
+    zeroSecSeries.push(...candles.slice(-80));
+    candles.slice(-80).forEach(c => tickSeries.push({ price: c.close, time: c.time * 1000 }));
+  }
+
   cleanupOldData();
   rebuildEMA();
   currentRSI = calcRSI(candles, cfg.rsiPeriod);
   if (loaded > 0) {
-    addLog(`✅ اكتملت بيانات الاستراتيجية (${candles.length} شمعة جاهزة) — البوت جاهز للتداول الفوري!`);
-  } else {
-    addLog("ℹ️ سيجمع البوت الشموع من الأسعار الحية، ولن يتداول قبل اكتمال 18 شمعة.");
+    addLog(`✅ اكتملت بيانات الاستراتيجية (${candles.length} شمعة جاهزة في RAM)`);
   }
 }
 
@@ -333,7 +370,7 @@ function recordCandle(price: number) {
 }
 
 function recordMarker(type: "BUY" | "SELL", price: number) {
-  markers.push({ time: Math.floor(Date.now() / 60000) * 60, type, price });
+  markers.push({ time: Math.floor(Date.now() / 1000), type, price });
   cleanupOldData();
 }
 
@@ -417,7 +454,6 @@ async function reclaimRent(): Promise<{ closed: number; reclaimedSol: number }> 
   return { closed: batch.length, reclaimedSol };
 }
 
-/* Multi-Source Resilient Live Price Fetcher */
 async function getLivePrice(): Promise<number> {
   if (wsConnected && wsLivePrice > 0) {
     activeSource = "Coinbase WS";
@@ -458,10 +494,7 @@ async function getLivePrice(): Promise<number> {
     } catch {}
   }
 
-  if (candles.length > 0) {
-    return candles[candles.length - 1].close;
-  }
-
+  if (candles.length > 0) return candles[candles.length - 1].close;
   throw new Error("تعذر جلب السعر من جميع المصادر الاحتياطية");
 }
 
@@ -820,6 +853,8 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       winRate,
       source: activeSource,
       candles: series,
+      zeroSecCandles: zeroSecSeries,
+      ticks: tickSeries,
       markers,
       ema: emaLine,
       logs,
@@ -866,6 +901,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       }
       if (action === "RESET_STATS") {
         logs.length = 0;
+        markers.length = 0;
         totalPnL = 0;
         winCount = 0;
         lossCount = 0;
