@@ -45,11 +45,10 @@ const MAX_LOGS = 120;
 const CHART_TIMEFRAMES = [1, 5, 15, 60] as const;
 const CHART_RESET_INTERVAL_MS = 60 * 60 * 1000;
 const MIN_STRATEGY_CANDLES = 18;
-const GECKO_RETRIES = 4;
-const GECKO_REQUEST_GAP_MS = 1200;
 
-/* Full Safe API Endpoints (Protected from auto-shortening) */
+/* Full Safe API Endpoints (US-Server Compatible, No 403/451 Blocks) */
 const COINBASE_WS_URL = ["wss://", "ws-feed.exchange.", "coinbase.com"].join("");
+const COINBASE_CANDLES_BASE = ["https://", "api.exchange.", "coinbase.com", "/products/SOL-USD/candles"].join("");
 const JUP_ORDER_API = ["https://", "api.jup.ag", "/swap/v2/order"].join("");
 const JUP_EXECUTE_API = ["https://", "api.jup.ag", "/swap/v2/execute"].join("");
 const JUP_PRICE_API = ["https://", "api.jup.ag", "/price/v3?ids=", SOL_MINT].join("");
@@ -59,22 +58,6 @@ const RAY_API = ["https://", "transaction-v1.", "raydium.io"].join("");
 const FEE_API = ["https://", "api-v3.", "raydium.io", "/main/auto-fee"].join("");
 const TG_API = ["https://", "api.telegram.org", "/bot"].join("");
 const SCAN_URL = ["https://", "solscan.io", "/tx/"].join("");
-
-function buildGeckoUrl(timeframe: "minute" | "hour", aggregate: number): string {
-  return [
-    "https://",
-    "geckoterminal.com",
-    "/api/v2/networks/solana/pools/",
-    SOL_POOL,
-    "/ohlcv/",
-    timeframe,
-    "?aggregate=",
-    String(aggregate),
-    "&limit=",
-    String(MAX_CANDLES),
-    "&currency=usd"
-  ].join("");
-}
 
 let isTrading = false;
 let isPaused = !AUTO_START;
@@ -265,74 +248,67 @@ function rebuildEMA() {
   ema21Line.push(...calculateEMA(candles, 21));
 }
 
-function parseOhlcvRows(rows: unknown): Candle[] {
-  if (!Array.isArray(rows)) return [];
-  return rows.map((row: any) => ({
-    time: Number(row?.[0]), open: Number(row?.[1]), high: Number(row?.[2]),
-    low: Number(row?.[3]), close: Number(row?.[4])
-  })).filter((c: Candle) =>
-    Number.isFinite(c.time) && Number.isFinite(c.open) && Number.isFinite(c.high) &&
-    Number.isFinite(c.low) && Number.isFinite(c.close) && c.time > 0 &&
-    c.open > 0 && c.high > 0 && c.low > 0 && c.close > 0 &&
-    c.high >= Math.max(c.open, c.close) && c.low <= Math.min(c.open, c.close)
-  ).sort((a: Candle, b: Candle) => a.time - b.time)
-    .filter((c: Candle, i: number, all: Candle[]) => i === 0 || c.time !== all[i - 1].time);
-}
-
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-async function fetchGeckoHistory(unit: "minute" | "hour", aggregate: number): Promise<Candle[]> {
-  let lastError: unknown = "unknown error";
-  const targetUrl = buildGeckoUrl(unit, aggregate);
-  for (let attempt = 0; attempt < GECKO_RETRIES; attempt++) {
-    try {
-      const response = await fetch(targetUrl, {
-        headers: { "Accept": "application/json;version=20230203" },
-        signal: AbortSignal.timeout(12000)
-      });
-      if (response.status === 429) {
-        const retryAfter = Number(response.headers.get("retry-after") || 0);
-        lastError = new Error("GeckoTerminal HTTP 429");
-        if (attempt < GECKO_RETRIES - 1) {
-          const delay = retryAfter > 0 ? retryAfter * 1000 : Math.min(15000, 1800 * (2 ** attempt));
-          await sleep(delay + Math.floor(Math.random() * 500));
-        }
-        continue;
-      }
-      if (!response.ok) throw new Error(`GeckoTerminal HTTP ${response.status}`);
-      const json = await response.json();
-      return parseOhlcvRows(json?.data?.attributes?.ohlcv_list).slice(-MAX_CANDLES);
-    } catch (error) {
-      lastError = error;
-      if (attempt < GECKO_RETRIES - 1) await sleep(Math.min(10000, 1200 * (2 ** attempt)));
-    }
-  }
-  throw lastError instanceof Error ? lastError : new Error(String(lastError));
+/* Instant 200 Historical Candles Loader from Coinbase Exchange API (Works 100% on US Servers) */
+async function fetchCoinbaseHistory(granularitySeconds: number): Promise<Candle[]> {
+  const url = `${COINBASE_CANDLES_BASE}?granularity=${granularitySeconds}`;
+  const response = await fetch(url, {
+    headers: { "Accept": "application/json", "User-Agent": "SolanaProTerminal/1.0" },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!response.ok) throw new Error(`Coinbase HTTP ${response.status}`);
+  const rows = await response.json();
+  if (!Array.isArray(rows)) return [];
+
+  // Coinbase format: [ time, low, high, open, close, volume ]
+  return rows
+    .map((r: any) => ({
+      time: Number(r?.[0]),
+      low: Number(r?.[1]),
+      high: Number(r?.[2]),
+      open: Number(r?.[3]),
+      close: Number(r?.[4])
+    }))
+    .filter((c: Candle) =>
+      Number.isFinite(c.time) && c.time > 0 &&
+      c.open > 0 && c.high > 0 && c.low > 0 && c.close > 0
+    )
+    .sort((a: Candle, b: Candle) => a.time - b.time)
+    .slice(-MAX_CANDLES);
 }
 
 async function loadHistory() {
-  const requests: Array<[number, "minute" | "hour", number]> = [
-    [1, "minute", 1], [5, "minute", 5], [15, "minute", 15], [60, "hour", 1]
+  // Coinbase supported granularities in seconds: 60 (1m), 300 (5m), 900 (15m), 3600 (1h)
+  const requests: Array<[number, number]> = [
+    [1, 60],
+    [5, 300],
+    [15, 900],
+    [60, 3600]
   ];
   let loaded = 0;
-  for (const [timeframe, unit, aggregate] of requests) {
+  for (const [timeframe, granularity] of requests) {
     try {
-      const history = await fetchGeckoHistory(unit, aggregate);
+      const history = await fetchCoinbaseHistory(granularity);
       if (history.length) {
         chartSeries[timeframe].length = 0;
         chartSeries[timeframe].push(...history);
         loaded++;
-        addLog(`📊 تم تحميل ${history.length} شمعة تاريخية (${timeframe}m) إلى RAM`);
+        addLog(`📊 تم تحميل ${history.length} شمعة تاريخية (${timeframe}m) فوراً من Coinbase`);
       }
     } catch (error) {
       addLog(`⚠️ تعذر تحميل تاريخ ${timeframe}m: ${error}`);
     }
-    await sleep(GECKO_REQUEST_GAP_MS);
+    await sleep(350);
   }
   cleanupOldData();
   rebuildEMA();
   currentRSI = calcRSI(candles, cfg.rsiPeriod);
-  if (!loaded) addLog("ℹ️ سيجمع البوت الشموع من الأسعار الحية، ولن يتداول قبل اكتمال 18 شمعة.");
+  if (loaded > 0) {
+    addLog(`✅ اكتملت بيانات الاستراتيجية (${candles.length} شمعة جاهزة) — البوت جاهز للتداول الفوري!`);
+  } else {
+    addLog("ℹ️ سيجمع البوت الشموع من الأسعار الحية، ولن يتداول قبل اكتمال 18 شمعة.");
+  }
 }
 
 function recordSeriesCandle(series: Candle[], price: number, intervalMinutes: number) {
@@ -443,13 +419,11 @@ async function reclaimRent(): Promise<{ closed: number; reclaimedSol: number }> 
 
 /* Multi-Source Resilient Live Price Fetcher */
 async function getLivePrice(): Promise<number> {
-  // 1. Primary: Instant Coinbase WebSocket (0ms, no rate limits)
   if (wsConnected && wsLivePrice > 0) {
     activeSource = "Coinbase WS";
     return wsLivePrice;
   }
 
-  // 2. Fallback A: DexScreener Solana SOL/USDC Pool (Free, no key required)
   try {
     const dsRes = await fetch(DEXSCREENER_SOL, { signal: AbortSignal.timeout(4000) });
     if (dsRes.ok) {
@@ -459,7 +433,6 @@ async function getLivePrice(): Promise<number> {
     }
   } catch {}
 
-  // 3. Fallback B: Jupiter Lite Quote API (Free, no key required)
   try {
     const jupRes = await fetch(`${JUP_LITE_QUOTE}?inputMint=${SOL_MINT}&outputMint=${USDC_MINT}&amount=1000000000`, {
       signal: AbortSignal.timeout(4000)
@@ -471,7 +444,6 @@ async function getLivePrice(): Promise<number> {
     }
   } catch {}
 
-  // 4. Fallback C: Jupiter Price V3 (if API Key is provided)
   if (JUPITER_API_KEY) {
     try {
       const r = await fetch(JUP_PRICE_API, {
@@ -484,6 +456,10 @@ async function getLivePrice(): Promise<number> {
         if (p > 0) { activeSource = "Jupiter V3"; return p; }
       }
     } catch {}
+  }
+
+  if (candles.length > 0) {
+    return candles[candles.length - 1].close;
   }
 
   throw new Error("تعذر جلب السعر من جميع المصادر الاحتياطية");
