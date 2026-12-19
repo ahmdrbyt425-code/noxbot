@@ -1,4 +1,4 @@
-/* Pro Terminal Theme & Layout - Complete Edition (Zoom/Pan + Trade Markers + Baseline + 200 Candles) */
+/* Pro Terminal Theme & Layout - Complete Edition (RAM Sync + Zoom/Pan + Trade Markers + Baseline + 200 Candles) */
 const terminalStyle = document.createElement("style");
 terminalStyle.textContent = `
 :root {
@@ -344,8 +344,8 @@ for (const [tf, label] of [[0, "⚡ 0 ثانية"], [1, "1 د"], [5, "5 د"], [1
 
 // Zoom Controls (+ / - / Reset)
 const zoomBar = el("div", "pro-nav-actions");
-let visibleCandlesCount = 70; // Default zoom level (shows last 70 candles clearly, adjustable 15 to 200)
-let panOffset = 0; // Scroll offset into past candles
+let visibleCandlesCount = 70;
+let panOffset = 0;
 
 const zoomInBtn = el("button", "pro-btn", "🔍+");
 zoomInBtn.title = "تكبير الشموع";
@@ -576,7 +576,7 @@ saveCfgBtn.onclick = () => sendCmd("UPDATE_CFG", {
   stopLoss: Number(inSl.value)
 });
 
-/* 5. ULTRA-FAST COINBASE WEBSOCKET + ZOOM/PAN TRADINGVIEW RENDERER */
+/* 5. ULTRA-FAST COINBASE WEBSOCKET + SERVER RAM SYNC RENDERER */
 let latestData = null, liveWsPrice = 0, prevPrice = 0, hoverLineX = -1, hoverCandleX = -1, hoverCandleY = -1, chartDirty = true, isFetching = false;
 const liveTickHistory = [];
 const MAX_TICKS = 260;
@@ -849,14 +849,12 @@ function drawCandlestickChart(currentPrice) {
   }
   if (!fullPool.length) return;
 
-  // Update latest candle with live WebSocket price
   const updatedPool = fullPool.map((c, i) =>
     i === fullPool.length - 1 && currentPrice > 0
       ? { ...c, close: currentPrice, high: Math.max(c.high, currentPrice), low: Math.min(c.low, currentPrice) }
       : c
   );
 
-  // Calculate indicators on full 200-candle dataset for maximum accuracy
   const allCloses = updatedPool.map(c => c.close);
   const allEma9 = calcEMA(allCloses, 9);
   const allEma21 = calcEMA(allCloses, 21);
@@ -956,7 +954,7 @@ function drawCandlestickChart(currentPrice) {
     ctx.fillRect(cx - bodyW / 2, H - padB - vh, bodyW, vh);
   });
 
-  // 3. Crisp TradingView Candlesticks
+  // 3. Crisp TradingView Candlesticks + BUY/SELL Arrows on ALL Timeframes
   list.forEach((c, i) => {
     const cx = Math.round(offsetX + i * step + step / 2) + 0.5;
     const up = c.close >= c.open;
@@ -976,9 +974,9 @@ function drawCandlestickChart(currentPrice) {
     ctx.fillStyle = col;
     ctx.fillRect(cx - bodyW / 2, top, bodyW, height);
 
-    // Draw BUY / SELL Trade Markers on matching candles
-    if (Array.isArray(latestData?.markers) && selectedTimeframe > 0) {
-      const m = latestData.markers.find(mk => Math.abs(mk.time - c.time) < selectedTimeframe * 60);
+    if (Array.isArray(latestData?.markers)) {
+      const tolerance = selectedTimeframe === 0 ? 15 : selectedTimeframe * 60;
+      const m = latestData.markers.find(mk => Math.abs(mk.time - c.time) <= tolerance);
       if (m) {
         ctx.font = "bold 10px sans-serif";
         if (m.type === "BUY") {
@@ -1095,7 +1093,6 @@ function renderLoop() {
   const currentPrice = liveWsPrice || Number(latestData?.lastPrice || 0);
   if (!liveWsPrice && currentPrice > 0) pV.innerText = "$" + currentPrice.toFixed(3);
 
-  // Update Active Position PnL & Total Portfolio Value
   if (latestData) {
     const ep = Number(latestData.entryPrice || 0);
     if (latestData.position === "SOL" && ep > 0 && currentPrice > 0) {
@@ -1129,6 +1126,16 @@ async function ref() {
     const r = await fetch(`/api/status?tf=${tfParam}`, { headers });
     const d = await r.json();
     latestData = d;
+
+    // Restore 0s Candles & Live Ticks from Server RAM immediately upon page reload
+    if (Array.isArray(d.zeroSecCandles) && d.zeroSecCandles.length > zeroSecCandles.length) {
+      zeroSecCandles.length = 0;
+      zeroSecCandles.push(...d.zeroSecCandles);
+    }
+    if (Array.isArray(d.ticks) && d.ticks.length > liveTickHistory.length) {
+      liveTickHistory.length = 0;
+      liveTickHistory.push(...d.ticks);
+    }
     if (!liveTickHistory.length && d.lastPrice > 0) pushLiveTick(Number(d.lastPrice));
     chartDirty = true;
 
