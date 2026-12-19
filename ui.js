@@ -1,4 +1,4 @@
-/* Pro Terminal Theme & Layout - Split Baseline Chart + 200 Candlesticks (with 0s Instant Frame) */
+/* Pro Terminal Theme & Layout - Complete Edition (Zoom/Pan + Trade Markers + Baseline + 200 Candles) */
 const terminalStyle = document.createElement("style");
 terminalStyle.textContent = `
 :root {
@@ -9,8 +9,8 @@ terminalStyle.textContent = `
   --border-subtle: rgba(148, 163, 184, 0.12);
   --text-primary: #f1f5f9;
   --text-muted: #7c89a6;
-  --accent-mint: #4fd1c5;
-  --accent-coral: #f56565;
+  --accent-mint: #0ecb81;
+  --accent-coral: #f6465d;
   --accent-blue: #38bdf8;
   --accent-purple: #8b5cf6;
 }
@@ -127,6 +127,22 @@ body[data-theme="cyber"] {
   color: var(--text-primary);
 }
 
+/* OHLC Live Ribbon */
+.ohlc-bar {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  padding: 5px 10px;
+  background: rgba(18, 25, 46, 0.75);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  margin-bottom: 8px;
+  direction: ltr;
+  justify-content: flex-start;
+}
+
 /* Stats Mini Grid */
 .pro-stats-grid {
   display: grid;
@@ -165,7 +181,7 @@ body[data-theme="cyber"] {
 }
 .btn-mint {
   background: var(--accent-mint) !important;
-  color: #042f2e !important;
+  color: #032216 !important;
   border: none !important;
   border-radius: 999px !important;
   padding: 11px !important;
@@ -257,7 +273,7 @@ brand.append(el("div", "pro-logo-dot", "⚡"), el("span", "", "SOLANA PRO TERMIN
 
 const navActions = el("div", "pro-nav-actions");
 const bdg = el("span", "pro-btn", "جاري الاتصال...");
-bdg.style.color = "#4fd1c5";
+bdg.style.color = "#0ecb81";
 
 const themes = [
   ["midnight", "ليلي"],
@@ -286,7 +302,7 @@ navActions.append(bdg, unlockBtn);
 navbar.append(brand, navActions);
 applyTheme(activeTheme);
 
-/* 2. TOP ROW: DUAL CHARTS (BASELINE AREA + 200 CANDLES WITH 0s FRAME) + STATS */
+/* 2. TOP ROW: DUAL CHARTS (BASELINE AREA + ZOOMABLE TRADINGVIEW CANDLES) + STATS */
 const topRow = el("div", "pro-top-row");
 
 const chartPanel = el("section", "pro-panel");
@@ -299,26 +315,25 @@ chartHead.append(
   el("span", "pro-mini-label", "🟢 أعلى من الأساس • 🔴 أسفل الأساس")
 );
 
-const tip = el("div", "");
-tip.style.cssText = "position:absolute;top:44px;right:24px;background:rgba(12,17,32,0.95);border:1px solid #38bdf8;padding:5px 10px;border-radius:8px;font-size:11px;font-family:monospace;pointer-events:none;display:none;direction:ltr;z-index:10";
-
 const cvsLine = document.createElement("canvas");
-cvsLine.style.cssText = "width:100%;height:210px;display:block;border-radius:10px;background:rgba(6,9,19,0.65);cursor:crosshair;margin-bottom:12px";
+cvsLine.style.cssText = "width:100%;height:185px;display:block;border-radius:10px;background:#070b16;border:1px solid rgba(148,163,184,0.1);cursor:crosshair;margin-bottom:14px";
 
-// Bottom Chart Header (200 Candlesticks + 0s Instant Frame)
+// Bottom Chart Header (TradingView Style Candlesticks + Zoom Controls)
 const candleHead = el("div", "pro-panel-header");
-candleHead.style.marginTop = "4px";
-const candleCountBadge = el("span", "pro-mini-label", "🕯️ 200 شمعة • EMA 9 / 21");
-candleHead.append(el("span", "pro-panel-title", "مخطط الشموع اليابانية (فريم 0 ثانية + الفريمات الزمنية)"), candleCountBadge);
+const candleCountBadge = el("span", "pro-mini-label", "🕯️ 200 شمعة احترافية • EMA 9 / 21");
+candleHead.append(el("span", "pro-panel-title", "مخطط الشموع اليابانية الاحترافي (SOL/USD)"), candleCountBadge);
+
+const controlsRow = el("div", "pro-panel-header");
+controlsRow.style.marginBottom = "8px";
 
 const tfBar = el("div", "pro-nav-actions");
-tfBar.style.marginBottom = "8px";
-let selectedTimeframe = 0; // 0 = Instant 0s Tick Candles (Default)
+let selectedTimeframe = 0; // 0 = Instant 0s Tick Candles
 const tfBtns = new Map();
 for (const [tf, label] of [[0, "⚡ 0 ثانية"], [1, "1 د"], [5, "5 د"], [15, "15 د"], [60, "1 ساعة"]]) {
   const b = el("button", "pro-btn" + (tf === 0 ? " active" : ""), label);
   b.onclick = () => {
     selectedTimeframe = tf;
+    panOffset = 0;
     tfBtns.forEach((btn, k) => btn.classList.toggle("active", k === tf));
     chartDirty = true;
     if (tf > 0) ref();
@@ -327,10 +342,42 @@ for (const [tf, label] of [[0, "⚡ 0 ثانية"], [1, "1 د"], [5, "5 د"], [1
   tfBar.append(b);
 }
 
-const cvsCandle = document.createElement("canvas");
-cvsCandle.style.cssText = "width:100%;height:200px;display:block;border-radius:10px;background:rgba(6,9,19,0.65);cursor:crosshair";
+// Zoom Controls (+ / - / Reset)
+const zoomBar = el("div", "pro-nav-actions");
+let visibleCandlesCount = 70; // Default zoom level (shows last 70 candles clearly, adjustable 15 to 200)
+let panOffset = 0; // Scroll offset into past candles
 
-chartPanel.append(chartHead, tip, cvsLine, candleHead, tfBar, cvsCandle);
+const zoomInBtn = el("button", "pro-btn", "🔍+");
+zoomInBtn.title = "تكبير الشموع";
+const zoomOutBtn = el("button", "pro-btn", "🔍-");
+zoomOutBtn.title = "تصغير الشموع";
+const zoomResetBtn = el("button", "pro-btn", "↺");
+zoomResetBtn.title = "إعادة ضبط العرض";
+
+zoomInBtn.onclick = () => {
+  visibleCandlesCount = Math.max(15, visibleCandlesCount - 15);
+  chartDirty = true;
+};
+zoomOutBtn.onclick = () => {
+  visibleCandlesCount = Math.min(200, visibleCandlesCount + 20);
+  chartDirty = true;
+};
+zoomResetBtn.onclick = () => {
+  visibleCandlesCount = 70;
+  panOffset = 0;
+  chartDirty = true;
+};
+zoomBar.append(zoomInBtn, zoomOutBtn, zoomResetBtn);
+controlsRow.append(tfBar, zoomBar);
+
+// Professional OHLC Ribbon Bar
+const ohlcBar = el("div", "ohlc-bar");
+ohlcBar.innerHTML = `<span style="color:#7c89a6">SOL/USD</span> <span>O: -</span> <span>H: -</span> <span>L: -</span> <span>C: -</span>`;
+
+const cvsCandle = document.createElement("canvas");
+cvsCandle.style.cssText = "width:100%;height:265px;display:block;border-radius:10px;background:#070b16;border:1px solid rgba(148,163,184,0.1);cursor:grab";
+
+chartPanel.append(chartHead, cvsLine, candleHead, controlsRow, ohlcBar, cvsCandle);
 
 // Stats Panel
 const statsPanel = el("section", "pro-panel");
@@ -348,10 +395,12 @@ const mkMiniCard = (label, color = "var(--text-primary)") => {
 
 const pV = mkMiniCard("سعر SOL اللحظي", "#38bdf8");
 const rsiV = mkMiniCard("RSI (14) فوري", "#fbbf24");
-const trendV = mkMiniCard("إشارة EMA 9/21", "#4fd1c5");
+const trendV = mkMiniCard("إشارة EMA 9/21", "#0ecb81");
 const posV = mkMiniCard("وضع البوت", "#a78bfa");
-const pnlV = mkMiniCard("صافي الربح", "#4fd1c5");
+const activePnlV = mkMiniCard("ربح الصفقة الحالية", "#94a3b8");
+const pnlV = mkMiniCard("إجمالي الربح الصافي", "#0ecb81");
 const winV = mkMiniCard("نسبة النجاح", "#8b5cf6");
+const totalBalV = mkMiniCard("إجمالي المحفظة", "#38bdf8");
 const uV = mkMiniCard("رصيد USDC", "#34d399");
 const sV = mkMiniCard("رصيد SOL", "#c084fc");
 
@@ -442,7 +491,7 @@ function updateLockUI() {
   const unlocked = Boolean(adminPass);
   unlockBtn.innerText = unlocked ? "🔒 قفل" : "🔑 فتح القفل";
   lockInfo.innerText = unlocked ? "🛡️ الوضع الكامل مفعل" : "🔒 مقفل بكلمة مرور";
-  lockInfo.style.color = unlocked ? "#4fd1c5" : "var(--text-muted)";
+  lockInfo.style.color = unlocked ? "#0ecb81" : "var(--text-muted)";
   adminEls.forEach(e => e.style.display = unlocked ? "grid" : "none");
   if (unlocked) quickTools.style.display = "flex";
   if (!unlocked) settingsPanel.style.display = "none";
@@ -527,12 +576,11 @@ saveCfgBtn.onclick = () => sendCmd("UPDATE_CFG", {
   stopLoss: Number(inSl.value)
 });
 
-/* 5. ULTRA-FAST COINBASE WEBSOCKET + 0s TICK CANDLES + DUAL CANVAS RENDERER */
-let latestData = null, liveWsPrice = 0, prevPrice = 0, hoverLineX = -1, hoverCandleX = -1, chartDirty = true, isFetching = false;
+/* 5. ULTRA-FAST COINBASE WEBSOCKET + ZOOM/PAN TRADINGVIEW RENDERER */
+let latestData = null, liveWsPrice = 0, prevPrice = 0, hoverLineX = -1, hoverCandleX = -1, hoverCandleY = -1, chartDirty = true, isFetching = false;
 const liveTickHistory = [];
 const MAX_TICKS = 260;
 
-// 0-Second Instant Tick Candles (Each 6 ticks forms an instant live candle, up to 200 candles)
 const zeroSecCandles = [];
 const TICKS_PER_0S_CANDLE = 6;
 let currentTickCount = 0;
@@ -542,7 +590,6 @@ function pushLiveTick(price) {
   liveTickHistory.push({ price, time: now });
   if (liveTickHistory.length > MAX_TICKS) liveTickHistory.shift();
 
-  // Build 0s Instant Candle
   const lastC = zeroSecCandles[zeroSecCandles.length - 1];
   if (!lastC || currentTickCount >= TICKS_PER_0S_CANDLE) {
     const open = lastC ? lastC.close : price;
@@ -551,7 +598,8 @@ function pushLiveTick(price) {
       open,
       high: Math.max(open, price),
       low: Math.min(open, price),
-      close: price
+      close: price,
+      vol: 1
     });
     currentTickCount = 1;
     if (zeroSecCandles.length > 200) zeroSecCandles.shift();
@@ -559,6 +607,7 @@ function pushLiveTick(price) {
     lastC.high = Math.max(lastC.high, price);
     lastC.low = Math.min(lastC.low, price);
     lastC.close = price;
+    lastC.vol = (lastC.vol || 1) + 1;
     currentTickCount++;
   }
 }
@@ -574,7 +623,7 @@ function connectLiveStream() {
         channels: ["ticker"]
       }));
       wsBadge.innerText = "⚡ بث مباشر (0ms)";
-      wsBadge.style.color = "#4fd1c5";
+      wsBadge.style.color = "#0ecb81";
     };
     ws.onmessage = (ev) => {
       try {
@@ -586,7 +635,7 @@ function connectLiveStream() {
             liveWsPrice = p;
             pushLiveTick(p);
             pV.innerText = "$" + p.toFixed(3);
-            pV.style.color = p >= prevPrice ? "#4fd1c5" : "#f56565";
+            pV.style.color = p >= prevPrice ? "#0ecb81" : "#f6465d";
             chartDirty = true;
           }
         }
@@ -628,10 +677,46 @@ function calcInstantRSI(closes, period = 14) {
   return 100 - (100 / (1 + rs));
 }
 
-cvsLine.addEventListener("mousemove", e => { const r = cvsLine.getBoundingClientRect(); hoverLineX = e.clientX - r.left; chartDirty = true; });
-cvsLine.addEventListener("mouseleave", () => { hoverLineX = -1; tip.style.display = "none"; chartDirty = true; });
-cvsCandle.addEventListener("mousemove", e => { const r = cvsCandle.getBoundingClientRect(); hoverCandleX = e.clientX - r.left; chartDirty = true; });
-cvsCandle.addEventListener("mouseleave", () => { hoverCandleX = -1; tip.style.display = "none"; chartDirty = true; });
+// Interactive Mouse Wheel Zoom & Drag Pan on Candlesticks
+let isDragging = false, dragStartX = 0, dragStartOffset = 0;
+
+cvsCandle.addEventListener("wheel", e => {
+  e.preventDefault();
+  const delta = e.deltaY > 0 ? 10 : -10;
+  visibleCandlesCount = Math.max(15, Math.min(200, visibleCandlesCount + delta));
+  chartDirty = true;
+}, { passive: false });
+
+cvsCandle.addEventListener("mousedown", e => {
+  isDragging = true;
+  dragStartX = e.clientX;
+  dragStartOffset = panOffset;
+  cvsCandle.style.cursor = "grabbing";
+});
+
+window.addEventListener("mouseup", () => {
+  isDragging = false;
+  cvsCandle.style.cursor = "grab";
+});
+
+cvsCandle.addEventListener("mousemove", e => {
+  const r = cvsCandle.getBoundingClientRect();
+  hoverCandleX = e.clientX - r.left;
+  hoverCandleY = e.clientY - r.top;
+
+  if (isDragging) {
+    const dx = e.clientX - dragStartX;
+    const candlesMoved = Math.round((dx / Math.max(1, r.width)) * visibleCandlesCount);
+    panOffset = Math.max(0, Math.min(180, dragStartOffset + candlesMoved));
+  }
+  chartDirty = true;
+});
+
+cvsCandle.addEventListener("mouseleave", () => {
+  hoverCandleX = -1;
+  hoverCandleY = -1;
+  chartDirty = true;
+});
 
 function syncCanvasSize(canvas, defaultH) {
   const dpr = window.devicePixelRatio || 1;
@@ -651,7 +736,7 @@ function drawBaselineChart(currentPrice) {
     : (latestData?.candles?.length ? latestData.candles.slice(-80).map(c => ({ price: c.close, time: c.time * 1000 })) : []);
   if (points.length < 2) return;
 
-  const { W, H, dpr } = syncCanvasSize(cvsLine, 210);
+  const { W, H, dpr } = syncCanvasSize(cvsLine, 185);
   const ctx = cvsLine.getContext("2d");
   ctx.save();
   ctx.scale(dpr, dpr);
@@ -667,32 +752,29 @@ function drawBaselineChart(currentPrice) {
   minP -= span * 0.14;
   maxP += span * 0.14;
 
-  const padL = 12, padR = 64, padT = 14, padB = 18;
+  const padL = 10, padR = 68, padT = 14, padB = 16;
   const plotW = W - padL - padR, plotH = H - padT - padB;
   const yOf = p => padT + ((maxP - p) / (maxP - minP)) * plotH;
   const baseY = yOf(baseline);
 
-  // Horizontal Grid
   ctx.strokeStyle = "rgba(148, 163, 184, 0.06)";
   ctx.lineWidth = 1;
-  ctx.font = "10px monospace";
-  ctx.fillStyle = "#7c89a6";
+  ctx.font = "10px 'JetBrains Mono', monospace";
+  ctx.fillStyle = "#64748b";
   for (let i = 0; i <= 3; i++) {
     const val = minP + ((maxP - minP) * (i / 3));
     const y = yOf(val);
     ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
-    ctx.fillText("$" + val.toFixed(2), W - padR + 6, y + 3);
+    ctx.fillText(val.toFixed(2), W - padR + 8, y + 3);
   }
 
-  // Baseline Dotted Line
   ctx.save();
   ctx.setLineDash([3, 3]);
-  ctx.strokeStyle = "rgba(148, 163, 184, 0.4)";
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
   ctx.beginPath(); ctx.moveTo(padL, baseY); ctx.lineTo(W - padR, baseY); ctx.stroke();
   ctx.restore();
 
   const stepX = plotW / Math.max(1, points.length - 1);
-
   const buildPath = () => {
     ctx.beginPath();
     points.forEach((pt, i) => {
@@ -702,174 +784,217 @@ function drawBaselineChart(currentPrice) {
     });
   };
 
-  // Top Clip (Mint Green)
   ctx.save();
   ctx.beginPath();
   ctx.rect(padL, 0, plotW, baseY);
   ctx.clip();
-
   buildPath();
   ctx.lineTo(padL + (points.length - 1) * stepX, baseY);
   ctx.lineTo(padL, baseY);
   ctx.closePath();
   const topGrad = ctx.createLinearGradient(0, padT, 0, baseY);
-  topGrad.addColorStop(0, "rgba(79, 209, 197, 0.28)");
-  topGrad.addColorStop(1, "rgba(79, 209, 197, 0.02)");
+  topGrad.addColorStop(0, "rgba(14, 203, 129, 0.25)");
+  topGrad.addColorStop(1, "rgba(14, 203, 129, 0.01)");
   ctx.fillStyle = topGrad;
   ctx.fill();
-
   buildPath();
-  ctx.strokeStyle = "#4fd1c5";
+  ctx.strokeStyle = "#0ecb81";
   ctx.lineWidth = 1.8;
   ctx.stroke();
   ctx.restore();
 
-  // Bottom Clip (Coral Red)
   ctx.save();
   ctx.beginPath();
   ctx.rect(padL, baseY, plotW, H - baseY);
   ctx.clip();
-
   buildPath();
   ctx.lineTo(padL + (points.length - 1) * stepX, baseY);
   ctx.lineTo(padL, baseY);
   ctx.closePath();
   const botGrad = ctx.createLinearGradient(0, baseY, 0, H - padB);
-  botGrad.addColorStop(0, "rgba(245, 101, 101, 0.02)");
-  botGrad.addColorStop(1, "rgba(245, 101, 101, 0.28)");
+  botGrad.addColorStop(0, "rgba(246, 70, 93, 0.01)");
+  botGrad.addColorStop(1, "rgba(246, 70, 93, 0.25)");
   ctx.fillStyle = botGrad;
   ctx.fill();
-
   buildPath();
-  ctx.strokeStyle = "#f56565";
+  ctx.strokeStyle = "#f6465d";
   ctx.lineWidth = 1.8;
   ctx.stroke();
   ctx.restore();
 
-  // Live Dot & Price Badge
-  const activeColor = currentPrice >= baseline ? "#4fd1c5" : "#f56565";
+  const activeColor = currentPrice >= baseline ? "#0ecb81" : "#f6465d";
   const lastX = padL + (points.length - 1) * stepX;
   const lastY = yOf(currentPrice);
   ctx.beginPath();
-  ctx.arc(lastX, lastY, 3.8, 0, Math.PI * 2);
+  ctx.arc(lastX, lastY, 3.5, 0, Math.PI * 2);
   ctx.fillStyle = activeColor;
   ctx.fill();
 
   ctx.fillStyle = activeColor;
-  ctx.fillRect(W - padR + 2, lastY - 9, 60, 18);
-  ctx.fillStyle = "#042f2e";
-  ctx.font = "bold 10px monospace";
-  ctx.fillText("$" + currentPrice.toFixed(2), W - padR + 6, lastY + 3);
-
-  // Hover Tooltip
-  if (hoverLineX >= padL && hoverLineX <= W - padR) {
-    const idx = Math.min(points.length - 1, Math.max(0, Math.round((hoverLineX - padL) / stepX)));
-    const pt = points[idx];
-    if (pt) {
-      tip.style.display = "block";
-      const timeStr = new Date(pt.time).toLocaleTimeString("en-US", { hour12: false });
-      tip.innerText = `Live Tick: $${pt.price.toFixed(3)} (${timeStr})`;
-    }
-  }
+  ctx.fillRect(W - padR + 2, lastY - 9, 62, 18);
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 10px 'JetBrains Mono', monospace";
+  ctx.fillText(currentPrice.toFixed(2), W - padR + 8, lastY + 3);
 
   ctx.restore();
 }
 
-/* Draw Bottom Chart: 200 Japanese Candlesticks (Supports 0s Instant Frame + 1m/5m/15m/1h) */
+/* Draw Bottom Chart: Zoomable & Pannable TradingView Pro Style Candlesticks */
 function drawCandlestickChart(currentPrice) {
-  let rawList = [];
+  let fullPool = [];
   if (selectedTimeframe === 0) {
-    rawList = zeroSecCandles.slice(-200);
+    fullPool = zeroSecCandles.slice(-200);
   } else if (latestData?.candles?.length) {
-    rawList = latestData.candles.slice(-200);
+    fullPool = latestData.candles.slice(-200);
   }
-  if (!rawList.length) return;
+  if (!fullPool.length) return;
 
-  const { W, H, dpr } = syncCanvasSize(cvsCandle, 200);
+  // Update latest candle with live WebSocket price
+  const updatedPool = fullPool.map((c, i) =>
+    i === fullPool.length - 1 && currentPrice > 0
+      ? { ...c, close: currentPrice, high: Math.max(c.high, currentPrice), low: Math.min(c.low, currentPrice) }
+      : c
+  );
+
+  // Calculate indicators on full 200-candle dataset for maximum accuracy
+  const allCloses = updatedPool.map(c => c.close);
+  const allEma9 = calcEMA(allCloses, 9);
+  const allEma21 = calcEMA(allCloses, 21);
+
+  const rsiSource = liveTickHistory.length >= 20 ? liveTickHistory.map(t => t.price) : allCloses;
+  const instantRsi = calcInstantRSI(rsiSource, 14);
+  if (instantRsi !== null) {
+    rsiV.innerText = instantRsi.toFixed(1);
+    rsiV.style.color = instantRsi <= 32 ? "#0ecb81" : instantRsi >= 68 ? "#f6465d" : "#fbbf24";
+  }
+
+  const lastE9 = allEma9[allEma9.length - 1];
+  const lastE21 = allEma21[allEma21.length - 1];
+  if (lastE9 && lastE21) {
+    const bullish = lastE9 >= lastE21;
+    trendV.innerText = bullish ? "صاعد ▲" : "هابط ▼";
+    trendV.style.color = bullish ? "#0ecb81" : "#f6465d";
+  }
+
+  // Apply Zoom & Pan slice
+  const maxOffset = Math.max(0, updatedPool.length - visibleCandlesCount);
+  if (panOffset > maxOffset) panOffset = maxOffset;
+  const endIdx = updatedPool.length - panOffset;
+  const startIdx = Math.max(0, endIdx - visibleCandlesCount);
+
+  const list = updatedPool.slice(startIdx, endIdx);
+  const ema9 = allEma9.slice(startIdx, endIdx);
+  const ema21 = allEma21.slice(startIdx, endIdx);
+
+  const tfLabel = selectedTimeframe === 0 ? "0s لحظي" : `${selectedTimeframe}m`;
+  candleCountBadge.innerText = `🕯️ عرض ${list.length} من ${updatedPool.length} شمعة (${tfLabel})`;
+
+  const { W, H, dpr } = syncCanvasSize(cvsCandle, 265);
   const ctx = cvsCandle.getContext("2d");
   ctx.save();
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, W, H);
 
-  const tfLabel = selectedTimeframe === 0 ? "0s لحظي" : `${selectedTimeframe}m`;
-  candleCountBadge.innerText = `🕯️ ${rawList.length} / 200 شمعة (${tfLabel}) • EMA 9 / 21`;
-
-  const list = rawList.map((c, i) =>
-    i === rawList.length - 1 && currentPrice > 0
-      ? { ...c, close: currentPrice, high: Math.max(c.high, currentPrice), low: Math.min(c.low, currentPrice) }
-      : c
-  );
-
-  const closes = list.map(c => c.close);
-  const ema9 = calcEMA(closes, 9);
-  const ema21 = calcEMA(closes, 21);
-
-  const rsiSource = liveTickHistory.length >= 20 ? liveTickHistory.map(t => t.price) : closes;
-  const instantRsi = calcInstantRSI(rsiSource, 14);
-  if (instantRsi !== null) {
-    rsiV.innerText = instantRsi.toFixed(1);
-    rsiV.style.color = instantRsi <= 32 ? "#4fd1c5" : instantRsi >= 68 ? "#f56565" : "#fbbf24";
-  }
-
-  const lastE9 = ema9[ema9.length - 1];
-  const lastE21 = ema21[ema21.length - 1];
-  if (lastE9 && lastE21) {
-    const bullish = lastE9 >= lastE21;
-    trendV.innerText = bullish ? "صاعد ▲" : "هابط ▼";
-    trendV.style.color = bullish ? "#4fd1c5" : "#f56565";
-  }
-
-  const padL = 12, padR = 64, padT = 14, padB = 18;
+  const padL = 10, padR = 68, padT = 16, padB = 22;
   const plotW = W - padL - padR, plotH = H - padT - padB;
 
   const ep = Number(latestData?.entryPrice || 0);
   const tp = ep > 0 && latestData?.cfg ? ep * (1 + latestData.cfg.profitTrigger / 100) : 0;
   const sl = ep > 0 && latestData?.cfg ? ep * (1 - latestData.cfg.stopLoss / 100) : 0;
 
-  let minP = Infinity, maxP = -Infinity;
-  list.forEach(c => { if (c.low < minP) minP = c.low; if (c.high > maxP) maxP = c.high; });
-  if (ep > 0 && latestData?.position === "SOL") {
+  let minP = Infinity, maxP = -Infinity, maxRange = 0.0001;
+  list.forEach(c => {
+    if (c.low < minP) minP = c.low;
+    if (c.high > maxP) maxP = c.high;
+    const rng = c.high - c.low;
+    if (rng > maxRange) maxRange = rng;
+  });
+  if (ep > 0 && latestData?.position === "SOL" && panOffset === 0) {
     minP = Math.min(minP, sl); maxP = Math.max(maxP, tp);
   }
   const span = Math.max(maxP - minP, 0.02);
-  minP -= span * 0.08; maxP += span * 0.08;
+  minP -= span * 0.12;
+  maxP += span * 0.08;
   const yOf = p => padT + ((maxP - p) / (maxP - minP)) * plotH;
 
-  // Grid
-  ctx.strokeStyle = "rgba(148, 163, 184, 0.06)";
+  // 1. Subtle Pro Grid & Right Price Axis
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.05)";
   ctx.lineWidth = 1;
-  ctx.font = "10px monospace";
-  ctx.fillStyle = "#7c89a6";
-  for (let i = 0; i <= 3; i++) {
-    const val = minP + ((maxP - minP) * (i / 3));
-    const y = yOf(val);
+  ctx.font = "10px 'JetBrains Mono', monospace";
+  ctx.fillStyle = "#64748b";
+  for (let i = 0; i <= 4; i++) {
+    const val = minP + ((maxP - minP) * (i / 4));
+    const y = Math.round(yOf(val)) + 0.5;
     ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
-    ctx.fillText("$" + val.toFixed(2), W - padR + 6, y + 3);
+    ctx.fillText(val.toFixed(2), W - padR + 8, y + 3);
   }
 
-  const slots = Math.max(list.length, 40);
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.12)";
+  ctx.beginPath(); ctx.moveTo(W - padR, 0); ctx.lineTo(W - padR, H); ctx.stroke();
+
+  const slots = Math.max(list.length, Math.min(visibleCandlesCount, 20));
   const step = plotW / slots;
-  const cw = Math.max(1.8, Math.min(7, step * 0.62));
+  const bodyW = Math.max(2.5, Math.min(18, step * 0.68));
   const offsetX = padL + (slots - list.length) * step;
 
+  // Vertical Grid
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.04)";
+  const vStep = Math.max(5, Math.floor(slots / 8));
+  for (let i = 0; i < list.length; i += vStep) {
+    const vx = Math.round(offsetX + i * step + step / 2) + 0.5;
+    ctx.beginPath(); ctx.moveTo(vx, padT); ctx.lineTo(vx, H - padB); ctx.stroke();
+  }
+
+  // 2. Bottom Volatility Histogram Bars
+  const volMaxH = plotH * 0.18;
   list.forEach((c, i) => {
-    const x = offsetX + i * step + step / 2;
+    const cx = offsetX + i * step + step / 2;
     const up = c.close >= c.open;
-    ctx.strokeStyle = up ? "#4fd1c5" : "#f56565";
-    ctx.fillStyle = up ? "#4fd1c5" : "#f56565";
-
-    ctx.beginPath();
-    ctx.moveTo(x, yOf(c.high));
-    ctx.lineTo(x, yOf(c.low));
-    ctx.stroke();
-
-    const top = yOf(Math.max(c.open, c.close));
-    const h = Math.max(1.2, Math.abs(yOf(c.open) - yOf(c.close)));
-    ctx.fillRect(x - cw / 2, top, cw, h);
+    const normVol = Math.min(1, ((c.high - c.low) / maxRange) * 0.85 + 0.15);
+    const vh = normVol * volMaxH;
+    ctx.fillStyle = up ? "rgba(14, 203, 129, 0.16)" : "rgba(246, 70, 93, 0.16)";
+    ctx.fillRect(cx - bodyW / 2, H - padB - vh, bodyW, vh);
   });
 
-  // EMA 9 & EMA 21
-  const drawLine = (arr, color) => {
+  // 3. Crisp TradingView Candlesticks
+  list.forEach((c, i) => {
+    const cx = Math.round(offsetX + i * step + step / 2) + 0.5;
+    const up = c.close >= c.open;
+    const col = up ? "#0ecb81" : "#f6465d";
+
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(cx, yOf(c.high));
+    ctx.lineTo(cx, yOf(c.low));
+    ctx.stroke();
+
+    const yOpen = yOf(c.open);
+    const yClose = yOf(c.close);
+    const top = Math.min(yOpen, yClose);
+    const height = Math.max(1.5, Math.abs(yOpen - yClose));
+    ctx.fillStyle = col;
+    ctx.fillRect(cx - bodyW / 2, top, bodyW, height);
+
+    // Draw BUY / SELL Trade Markers on matching candles
+    if (Array.isArray(latestData?.markers) && selectedTimeframe > 0) {
+      const m = latestData.markers.find(mk => Math.abs(mk.time - c.time) < selectedTimeframe * 60);
+      if (m) {
+        ctx.font = "bold 10px sans-serif";
+        if (m.type === "BUY") {
+          ctx.fillStyle = "#0ecb81";
+          ctx.fillText("▲ BUY", cx - 16, yOf(c.low) + 12);
+        } else {
+          ctx.fillStyle = "#f6465d";
+          ctx.fillText("▼ SELL", cx - 18, yOf(c.high) - 6);
+        }
+      }
+    }
+  });
+
+  // 4. Smooth EMA 9 & EMA 21 Lines
+  const drawSmoothEMA = (arr, color) => {
+    if (arr.length < 2) return;
     ctx.beginPath();
     arr.forEach((val, i) => {
       const x = offsetX + i * step + step / 2;
@@ -877,36 +1002,86 @@ function drawCandlestickChart(currentPrice) {
       i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
     });
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.3;
+    ctx.lineWidth = 1.4;
     ctx.stroke();
   };
-  drawLine(ema9, "#38bdf8");
-  drawLine(ema21, "#fbbf24");
+  drawSmoothEMA(ema9, "#38bdf8");
+  drawSmoothEMA(ema21, "#f59e0b");
 
-  // Trade Levels
+  // 5. Active Trade Levels (Entry, TP, SL)
   if (ep > 0 && latestData?.position === "SOL") {
     const drawLevel = (price, color, label) => {
-      const y = yOf(price);
+      const y = Math.round(yOf(price)) + 0.5;
+      ctx.save();
       ctx.setLineDash([4, 4]);
       ctx.strokeStyle = color;
       ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.restore();
       ctx.fillStyle = color;
-      ctx.fillText(label, padL + 4, y - 3);
+      ctx.font = "bold 10px 'JetBrains Mono', monospace";
+      ctx.fillText(label, padL + 6, y - 4);
     };
-    drawLevel(ep, "#a78bfa", `Entry $${ep.toFixed(2)}`);
-    drawLevel(tp, "#4fd1c5", `TP $${tp.toFixed(2)}`);
-    drawLevel(sl, "#f56565", `SL $${sl.toFixed(2)}`);
+    drawLevel(ep, "#a78bfa", `ENTRY ${ep.toFixed(2)}`);
+    drawLevel(tp, "#0ecb81", `TP ${tp.toFixed(2)}`);
+    drawLevel(sl, "#f6465d", `SL ${sl.toFixed(2)}`);
   }
 
-  // Hover Tooltip on Candles
+  // 6. Live Price Line & Right Axis Tag
+  if (currentPrice > 0 && panOffset === 0) {
+    const lastC = list[list.length - 1];
+    const priceCol = lastC && lastC.close >= lastC.open ? "#0ecb81" : "#f6465d";
+    const cy = Math.round(yOf(currentPrice)) + 0.5;
+
+    ctx.save();
+    ctx.setLineDash([2, 3]);
+    ctx.strokeStyle = priceCol;
+    ctx.beginPath(); ctx.moveTo(padL, cy); ctx.lineTo(W - padR, cy); ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = priceCol;
+    ctx.fillRect(W - padR + 2, cy - 9, 62, 18);
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 10px 'JetBrains Mono', monospace";
+    ctx.fillText(currentPrice.toFixed(2), W - padR + 8, cy + 3);
+  }
+
+  // 7. Interactive Crosshair & OHLC Ribbon Update
+  let inspectedCandle = list[list.length - 1];
   if (hoverCandleX >= offsetX && hoverCandleX <= W - padR) {
     const idx = Math.min(list.length - 1, Math.max(0, Math.floor((hoverCandleX - offsetX) / step)));
-    const c = list[idx];
-    if (c) {
-      tip.style.display = "block";
-      tip.innerText = `Candle #${idx + 1} | O:${c.open.toFixed(2)} H:${c.high.toFixed(2)} L:${c.low.toFixed(2)} C:${c.close.toFixed(2)}`;
+    inspectedCandle = list[idx];
+    const cx = Math.round(offsetX + idx * step + step / 2) + 0.5;
+
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = "rgba(226, 232, 240, 0.35)";
+    ctx.beginPath(); ctx.moveTo(cx, padT); ctx.lineTo(cx, H - padB); ctx.stroke();
+    if (hoverCandleY >= padT && hoverCandleY <= H - padB) {
+      const hy = Math.round(hoverCandleY) + 0.5;
+      ctx.beginPath(); ctx.moveTo(padL, hy); ctx.lineTo(W - padR, hy); ctx.stroke();
+      const hoverPrice = maxP - ((hy - padT) / plotH) * (maxP - minP);
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(W - padR + 2, hy - 9, 62, 18);
+      ctx.fillStyle = "#f8fafc";
+      ctx.fillText(hoverPrice.toFixed(2), W - padR + 8, hy + 3);
     }
+    ctx.restore();
+  }
+
+  if (inspectedCandle) {
+    const isUp = inspectedCandle.close >= inspectedCandle.open;
+    const chgPct = ((inspectedCandle.close - inspectedCandle.open) / inspectedCandle.open) * 100;
+    const cHex = isUp ? "#0ecb81" : "#f6465d";
+    ohlcBar.innerHTML = `
+      <span style="color:#94a3b8;font-weight:700">SOL/USD</span>
+      <span>O: <b style="color:${cHex}">${inspectedCandle.open.toFixed(2)}</b></span>
+      <span>H: <b style="color:${cHex}">${inspectedCandle.high.toFixed(2)}</b></span>
+      <span>L: <b style="color:${cHex}">${inspectedCandle.low.toFixed(2)}</b></span>
+      <span>C: <b style="color:${cHex}">${inspectedCandle.close.toFixed(2)}</b></span>
+      <span style="color:${cHex}">(${chgPct >= 0 ? "+" : ""}${chgPct.toFixed(2)}%)</span>
+      <span style="color:#38bdf8">EMA9: ${(ema9[ema9.length - 1] || 0).toFixed(2)}</span>
+      <span style="color:#f59e0b">EMA21: ${(ema21[ema21.length - 1] || 0).toFixed(2)}</span>
+    `;
   }
 
   ctx.restore();
@@ -919,6 +1094,26 @@ function renderLoop() {
 
   const currentPrice = liveWsPrice || Number(latestData?.lastPrice || 0);
   if (!liveWsPrice && currentPrice > 0) pV.innerText = "$" + currentPrice.toFixed(3);
+
+  // Update Active Position PnL & Total Portfolio Value
+  if (latestData) {
+    const ep = Number(latestData.entryPrice || 0);
+    if (latestData.position === "SOL" && ep > 0 && currentPrice > 0) {
+      const pct = ((currentPrice - ep) / ep) * 100;
+      activePnlV.innerText = (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%";
+      activePnlV.style.color = pct >= 0 ? "#0ecb81" : "#f6465d";
+    } else {
+      activePnlV.innerText = "لا توجد صفقة";
+      activePnlV.style.color = "var(--text-muted)";
+    }
+
+    if (latestData.usdcBalance !== undefined && latestData.solBalance !== undefined && currentPrice > 0) {
+      const totalUsd = Number(latestData.usdcBalance) + (Number(latestData.solBalance) * currentPrice);
+      totalBalV.innerText = "$" + totalUsd.toFixed(2);
+    } else {
+      totalBalV.innerText = "🔒";
+    }
+  }
 
   if (currentPrice > 0) drawBaselineChart(currentPrice);
   drawCandlestickChart(currentPrice);
@@ -940,7 +1135,7 @@ async function ref() {
     bdg.innerText = d.paused ? "⏸️ متوقف" : "🟢 يعمل الآن";
     posV.innerText = d.position || "USDC";
     pnlV.innerText = (d.netPnl >= 0 ? "+" : "") + "$" + Number(d.netPnl || 0).toFixed(2);
-    pnlV.style.color = (d.netPnl || 0) >= 0 ? "#4fd1c5" : "#f56565";
+    pnlV.style.color = (d.netPnl || 0) >= 0 ? "#0ecb81" : "#f6465d";
     winV.innerText = (d.winRate || 0) + "%";
     uV.innerText = d.usdcBalance !== undefined ? "$" + Number(d.usdcBalance).toFixed(2) : "🔒";
     sV.innerText = d.solBalance !== undefined ? Number(d.solBalance).toFixed(3) : "🔒";
