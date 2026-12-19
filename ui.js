@@ -1,4 +1,4 @@
-/* Pro Terminal Theme & Layout - Ultra Fast Real-Time Edition */
+/* Pro Terminal Theme & Layout - Ultra-Fast Baseline Area Chart (Matches Reference Image) */
 const terminalStyle = document.createElement("style");
 terminalStyle.textContent = `
 :root {
@@ -93,7 +93,7 @@ body[data-theme="cyber"] {
   flex-wrap: wrap;
 }
 
-/* Main Grid Structure */
+/* Main Grid Structure matching the reference image */
 .pro-top-row {
   display: grid;
   grid-template-columns: 1.65fr 1fr;
@@ -286,29 +286,30 @@ navActions.append(bdg, unlockBtn);
 navbar.append(brand, navActions);
 applyTheme(activeTheme);
 
-/* 2. TOP ROW: CHART + MINI STATS CARDS */
+/* 2. TOP ROW: BASELINE AREA CHART + MINI STATS CARDS */
 const topRow = el("div", "pro-top-row");
 
 const chartPanel = el("section", "pro-panel");
 chartPanel.style.position = "relative";
 const chartHead = el("div", "pro-panel-header");
 chartHead.append(
-  el("span", "pro-panel-title", "مؤشر السعر والشموع اللحظية (SOL / USDC)"),
-  el("span", "pro-mini-label", "🔵 EMA 9 (سريع) • 🟡 EMA 21 • 🟢 الهدف • 🔴 وقف الخسارة")
+  el("span", "pro-panel-title", "مخطط السعر اللحظي السريع (SOL / USD)"),
+  el("span", "pro-mini-label", "🟢 أعلى من خط الأساس • 🔴 أسفل خط الأساس • 🔵 EMA 9")
 );
 
 const tfBar = el("div", "pro-nav-actions");
 tfBar.style.marginBottom = "10px";
-let selectedTimeframe = 1;
-const tfBtns = new Map();
-for (const tf of [1, 5, 15, 60]) {
-  const b = el("button", "pro-btn" + (tf === 1 ? " active" : ""), tf === 60 ? "1 ساعة" : `${tf} د`);
+let viewMode = "LIVE"; // LIVE ticks vs 1m/5m/15m history line
+const modeBtns = new Map();
+for (const [key, label] of [["LIVE", "⚡ نبض لحظي (0ms)"], ["1", "1 د"], ["5", "5 د"], ["15", "15 د"]]) {
+  const b = el("button", "pro-btn" + (key === "LIVE" ? " active" : ""), label);
   b.onclick = () => {
-    selectedTimeframe = tf;
-    tfBtns.forEach((btn, k) => btn.classList.toggle("active", k === tf));
-    ref();
+    viewMode = key;
+    modeBtns.forEach((btn, k) => btn.classList.toggle("active", k === key));
+    chartDirty = true;
+    if (key !== "LIVE") ref();
   };
-  tfBtns.set(tf, b);
+  modeBtns.set(key, b);
   tfBar.append(b);
 }
 
@@ -513,38 +514,59 @@ saveCfgBtn.onclick = () => sendCmd("UPDATE_CFG", {
   stopLoss: Number(inSl.value)
 });
 
-/* 5. ULTRA-FAST WEBSOCKET PRICE STREAM + INDICATORS */
+/* 5. ULTRA-FAST COINBASE WEBSOCKET + TICK-BY-TICK LINE CHART */
 let latestData = null, liveWsPrice = 0, prevPrice = 0, hoverX = -1, chartDirty = true, isFetching = false;
+const liveTickHistory = []; // Stores up to 240 instant ticks for ultra-fast smooth line chart
+const MAX_TICKS = 240;
+
+function pushLiveTick(price) {
+  liveTickHistory.push({ price, time: Date.now() });
+  if (liveTickHistory.length > MAX_TICKS) liveTickHistory.shift();
+}
 
 function connectLiveStream() {
   try {
-    const ws = new WebSocket("wss://binance.com");
+    const wsUrl = ["wss://", "ws-feed.exchange.", "coinbase.com"].join("");
+    const ws = new WebSocket(wsUrl);
     ws.onopen = () => {
+      ws.send(JSON.stringify({
+        type: "subscribe",
+        product_ids: ["SOL-USD"],
+        channels: ["ticker"]
+      }));
       wsBadge.innerText = "⚡ بث مباشر (0ms)";
       wsBadge.style.color = "#4fd1c5";
     };
     ws.onmessage = (ev) => {
-      const msg = JSON.parse(ev.data);
-      const p = parseFloat(msg.p);
-      if (p > 0) {
-        prevPrice = liveWsPrice || p;
-        liveWsPrice = p;
-        pV.innerText = "$" + p.toFixed(3);
-        pV.style.color = p >= prevPrice ? "#4fd1c5" : "#f56565";
-        chartDirty = true;
-      }
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "ticker" && msg.price) {
+          const p = parseFloat(msg.price);
+          if (p > 0) {
+            prevPrice = liveWsPrice || p;
+            liveWsPrice = p;
+            pushLiveTick(p);
+            pV.innerText = "$" + p.toFixed(3);
+            pV.style.color = p >= prevPrice ? "#4fd1c5" : "#f56565";
+            chartDirty = true;
+          }
+        }
+      } catch {}
     };
     ws.onclose = () => {
       wsBadge.innerText = "🔄 إعادة اتصال البث...";
       wsBadge.style.color = "#fbbf24";
-      setTimeout(connectLiveStream, 2000);
+      setTimeout(connectLiveStream, 2500);
+    };
+    ws.onerror = () => {
+      ws.close();
     };
   } catch {}
 }
 connectLiveStream();
 
-// Accurate EMA & RSI Calculation Helpers
 function calcEMA(values, period) {
+  if (!values.length) return [];
   const k = 2 / (period + 1);
   let ema = values[0];
   return values.map((v, i) => {
@@ -582,11 +604,25 @@ window.addEventListener("resize", resizeCanvas);
 
 function renderLoop() {
   requestAnimationFrame(renderLoop);
-  if (!latestData || !latestData.candles || !latestData.candles.length) return;
   if (!chartDirty) return;
   chartDirty = false;
 
-  const currentPrice = liveWsPrice || Number(latestData.lastPrice || 0);
+  // Build points array: Instant Live Ticks or Server History Line
+  let points = [];
+  if (viewMode === "LIVE" && liveTickHistory.length >= 2) {
+    points = liveTickHistory.map(t => ({ price: t.price, time: t.time }));
+  } else if (latestData?.candles?.length) {
+    points = latestData.candles.map(c => ({ price: c.close, time: c.time * 1000 }));
+    if (liveWsPrice > 0 && points.length) {
+      points[points.length - 1].price = liveWsPrice;
+    }
+  } else if (liveTickHistory.length === 1) {
+    points = [liveTickHistory[0], liveTickHistory[0]];
+  } else {
+    return;
+  }
+
+  const currentPrice = points[points.length - 1].price;
   if (!liveWsPrice && currentPrice > 0) pV.innerText = "$" + currentPrice.toFixed(3);
 
   resizeCanvas();
@@ -597,18 +633,11 @@ function renderLoop() {
   ctx.scale(dpr, dpr);
   ctx.clearRect(0, 0, W, H);
 
-  const list = latestData.candles.map((c, i) =>
-    i === latestData.candles.length - 1 && currentPrice > 0
-      ? { ...c, close: currentPrice, high: Math.max(c.high, currentPrice), low: Math.min(c.low, currentPrice) }
-      : c
-  );
+  const prices = points.map(pt => pt.price);
+  const ema9 = calcEMA(prices, 9);
+  const ema21 = calcEMA(prices, 21);
 
-  const closes = list.map(c => c.close);
-  const ema9 = calcEMA(closes, 9);
-  const ema21 = calcEMA(closes, 21);
-
-  // Update Instant Indicators
-  const instantRsi = calcInstantRSI(closes, 14);
+  const instantRsi = calcInstantRSI(prices, 14);
   if (instantRsi !== null) {
     rsiV.innerText = instantRsi.toFixed(1);
     rsiV.style.color = instantRsi <= 32 ? "#4fd1c5" : instantRsi >= 68 ? "#f56565" : "#fbbf24";
@@ -617,7 +646,7 @@ function renderLoop() {
   const lastE9 = ema9[ema9.length - 1];
   const lastE21 = ema21[ema21.length - 1];
   if (lastE9 && lastE21) {
-    const bullish = lastE9 > lastE21;
+    const bullish = lastE9 >= lastE21;
     trendV.innerText = bullish ? "صاعد ▲" : "هابط ▼";
     trendV.style.color = bullish ? "#4fd1c5" : "#f56565";
   }
@@ -625,20 +654,17 @@ function renderLoop() {
   const padL = 12, padR = 66, padT = 18, padB = 24;
   const plotW = W - padL - padR, plotH = H - padT - padB;
 
-  const ep = Number(latestData.entryPrice || 0);
-  const tp = ep > 0 && latestData.cfg ? ep * (1 + latestData.cfg.profitTrigger / 100) : 0;
-  const sl = ep > 0 && latestData.cfg ? ep * (1 - latestData.cfg.stopLoss / 100) : 0;
+  const ep = Number(latestData?.entryPrice || 0);
+  const baseline = (ep > 0 && latestData?.position === "SOL") ? ep : prices[0];
 
-  let minP = Infinity, maxP = -Infinity;
-  list.forEach(c => { if (c.low < minP) minP = c.low; if (c.high > maxP) maxP = c.high; });
-  if (ep > 0 && latestData.position === "SOL") {
-    minP = Math.min(minP, sl); maxP = Math.max(maxP, tp);
-  }
-  const span = Math.max(maxP - minP, 0.04);
-  minP -= span * 0.07; maxP += span * 0.07;
+  let minP = Math.min(...prices, baseline);
+  let maxP = Math.max(...prices, baseline);
+  const span = Math.max(maxP - minP, 0.02);
+  minP -= span * 0.12;
+  maxP += span * 0.12;
   const yOf = p => padT + ((maxP - p) / (maxP - minP)) * plotH;
 
-  // Grid & Price Scale
+  // Horizontal Grid & Price Axis
   ctx.strokeStyle = "rgba(148, 163, 184, 0.07)";
   ctx.lineWidth = 1;
   ctx.font = "10px monospace";
@@ -650,73 +676,92 @@ function renderLoop() {
     ctx.fillText("$" + val.toFixed(2), W - padR + 6, y + 3);
   }
 
-  const step = plotW / list.length;
-  const cw = Math.max(2.5, Math.min(9, step * 0.58));
+  // Baseline Reference Line (Matches the dotted line in reference image)
+  const baseY = yOf(baseline);
+  ctx.save();
+  ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+  ctx.beginPath(); ctx.moveTo(padL, baseY); ctx.lineTo(W - padR, baseY); ctx.stroke();
+  ctx.restore();
 
-  // Candlesticks
-  list.forEach((c, i) => {
-    const x = padL + i * step + step / 2;
-    const up = c.close >= c.open;
-    ctx.strokeStyle = up ? "#4fd1c5" : "#f56565";
-    ctx.fillStyle = up ? "#4fd1c5" : "#f56565";
+  const isAboveBaseline = currentPrice >= baseline;
+  const mainColor = isAboveBaseline ? "#4fd1c5" : "#f56565";
+  const stepX = plotW / Math.max(1, points.length - 1);
 
-    ctx.beginPath();
-    ctx.moveTo(x, yOf(c.high));
-    ctx.lineTo(x, yOf(c.low));
-    ctx.stroke();
+  // Smooth Area Fill under the line (Mint if above baseline, Coral if below)
+  const grad = ctx.createLinearGradient(0, padT, 0, H - padB);
+  if (isAboveBaseline) {
+    grad.addColorStop(0, "rgba(79, 209, 197, 0.25)");
+    grad.addColorStop(1, "rgba(79, 209, 197, 0.0)");
+  } else {
+    grad.addColorStop(0, "rgba(245, 101, 101, 0.0)");
+    grad.addColorStop(1, "rgba(245, 101, 101, 0.25)");
+  }
 
-    const top = yOf(Math.max(c.open, c.close));
-    const h = Math.max(1.5, Math.abs(yOf(c.open) - yOf(c.close)));
-    ctx.fillRect(x - cw / 2, top, cw, h);
+  ctx.beginPath();
+  points.forEach((pt, i) => {
+    const x = padL + i * stepX;
+    const y = yOf(pt.price);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
   });
+  ctx.lineTo(padL + (points.length - 1) * stepX, H - padB);
+  ctx.lineTo(padL, H - padB);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
 
-  // Draw EMA 9 (Fast Cyan) & EMA 21 (Gold)
-  const drawLine = (arr, color) => {
-    ctx.beginPath();
-    arr.forEach((val, i) => {
-      const x = padL + i * step + step / 2;
-      const y = yOf(val);
-      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
-    });
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-  };
-  drawLine(ema9, "#38bdf8");
-  drawLine(ema21, "#fbbf24");
+  // Main Price Line
+  ctx.beginPath();
+  points.forEach((pt, i) => {
+    const x = padL + i * stepX;
+    const y = yOf(pt.price);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = mainColor;
+  ctx.lineWidth = 2;
+  ctx.stroke();
 
-  // Active Trade Levels (Entry, TP, SL)
-  if (ep > 0 && latestData.position === "SOL") {
-    const drawLevel = (price, color, label) => {
-      const y = yOf(price);
-      ctx.setLineDash([4, 4]);
-      ctx.strokeStyle = color;
-      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.fillStyle = color;
-      ctx.fillText(label, padL + 4, y - 4);
-    };
-    drawLevel(ep, "#a78bfa", `Entry $${ep.toFixed(2)}`);
-    drawLevel(tp, "#4fd1c5", `TP $${tp.toFixed(2)}`);
-    drawLevel(sl, "#f56565", `SL $${sl.toFixed(2)}`);
-  }
+  // Fast EMA 9 Guide Line
+  ctx.beginPath();
+  ema9.forEach((val, i) => {
+    const x = padL + i * stepX;
+    const y = yOf(val);
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
 
-  // Live Current Price Line
-  if (currentPrice > 0) {
-    const cy = yOf(currentPrice);
-    ctx.setLineDash([2, 2]);
-    ctx.strokeStyle = "rgba(56, 189, 248, 0.6)";
-    ctx.beginPath(); ctx.moveTo(padL, cy); ctx.lineTo(W - padR, cy); ctx.stroke();
-    ctx.setLineDash([]);
-  }
+  // Live Pulsing Dot at Latest Price
+  const lastX = padL + (points.length - 1) * stepX;
+  const lastY = yOf(currentPrice);
+  ctx.beginPath();
+  ctx.arc(lastX, lastY, 4, 0, Math.PI * 2);
+  ctx.fillStyle = mainColor;
+  ctx.fill();
+
+  // Current Price Pill on Right Axis
+  ctx.fillStyle = mainColor;
+  ctx.fillRect(W - padR + 2, lastY - 9, 60, 18);
+  ctx.fillStyle = "#042f2e";
+  ctx.font = "bold 10px monospace";
+  ctx.fillText("$" + currentPrice.toFixed(2), W - padR + 6, lastY + 3);
 
   // Hover Tooltip
   if (hoverX >= padL && hoverX <= W - padR) {
-    const idx = Math.min(list.length - 1, Math.max(0, Math.floor((hoverX - padL) / step)));
-    const c = list[idx];
-    if (c) {
+    const idx = Math.min(points.length - 1, Math.max(0, Math.round((hoverX - padL) / stepX)));
+    const pt = points[idx];
+    if (pt) {
+      const hx = padL + idx * stepX;
+      const hy = yOf(pt.price);
+      ctx.beginPath();
+      ctx.arc(hx, hy, 4, 0, Math.PI * 2);
+      ctx.fillStyle = "#fff";
+      ctx.fill();
+
       tip.style.display = "block";
-      tip.innerText = `O:${c.open.toFixed(2)} H:${c.high.toFixed(2)} L:${c.low.toFixed(2)} C:${c.close.toFixed(2)} | EMA9:${ema9[idx].toFixed(2)}`;
+      const timeStr = new Date(pt.time).toLocaleTimeString("en-US", { hour12: false });
+      tip.innerText = `Price: $${pt.price.toFixed(3)} | Time: ${timeStr}`;
     }
   }
 
@@ -729,7 +774,8 @@ async function ref() {
   isFetching = true;
   try {
     const headers = adminPass ? { "x-admin-pass": adminPass } : {};
-    const r = await fetch(`/api/status?tf=${selectedTimeframe}`, { headers });
+    const tfParam = viewMode === "LIVE" ? 1 : Number(viewMode);
+    const r = await fetch(`/api/status?tf=${tfParam}`, { headers });
     const d = await r.json();
     latestData = d;
     chartDirty = true;
