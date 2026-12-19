@@ -51,12 +51,16 @@ const GECKO_REQUEST_GAP_MS = 1200;
 const JUP_ORDER_API = "https://jup.ag";
 const JUP_EXECUTE_API = "https://jup.ag";
 const JUP_PRICE_API = `https://jup.ag{SOL_MINT}`;
+const JUP_LITE_QUOTE = "https://jup.ag";
+const DEXSCREENER_SOL = `https://dexscreener.com{SOL_POOL}`;
 const RAY_API = "https://raydium.io";
 const FEE_API = "https://raydium.io";
 const TG_API = "https://telegram.org";
 const SCAN_URL = "https://solscan.io";
-const GECKO_OHLCV = (timeframe: "minute" | "hour", aggregate: number) =>
-  `https://geckoterminal.com{SOL_POOL}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${MAX_CANDLES}&currency=usd`;
+
+function buildGeckoUrl(timeframe: "minute" | "hour", aggregate: number): string {
+  return `https://geckoterminal.com{SOL_POOL}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${MAX_CANDLES}&currency=usd`;
+}
 
 let isTrading = false;
 let isPaused = !AUTO_START;
@@ -79,7 +83,7 @@ let lossCount = 0;
 let consecutiveLosses = 0;
 let dailyPnL = 0;
 let dailyResetAt = startOfUtcDay(Date.now());
-let activeSource = "Jupiter";
+let activeSource = "Coinbase WS";
 let lastMonitorLogAt = 0;
 let lastMonitorKey = "";
 
@@ -138,26 +142,32 @@ function softLog(key: string, message: string, minIntervalMs = 12000) {
   addLog(message);
 }
 
-/* Ultra-Fast Server-Side Binance WebSocket */
-function startBinanceWebSocket() {
+/* US-Compatible Real-Time WebSocket (Coinbase Exchange - Works 100% on Render US) */
+function startMarketWebSocket() {
   try {
-    const ws = new WebSocket("wss://binance.com");
+    const ws = new WebSocket("wss://coinbase.com");
     ws.onopen = () => {
       wsConnected = true;
-      activeSource = "Binance WS";
-      addLog("⚡ تم ربط البث المباشر للأسعار في السيرفر (تحديث لحظي 0ms)");
+      activeSource = "Coinbase WS";
+      ws.send(JSON.stringify({
+        type: "subscribe",
+        product_ids: ["SOL-USD"],
+        channels: ["ticker"]
+      }));
+      addLog("⚡ تم ربط البث المباشر للأسعار (Coinbase WS - 0ms)");
     };
     ws.onmessage = (event) => {
       try {
         const data = JSON.parse(String(event.data));
-        const price = Number(data?.p);
-        if (price > 0) wsLivePrice = price;
+        if (data?.type === "ticker" && data?.price) {
+          const price = Number(data.price);
+          if (price > 0) wsLivePrice = price;
+        }
       } catch {}
     };
     ws.onclose = () => {
       wsConnected = false;
-      addLog("🔄 انقطع البث المباشر، جاري إعادة الاتصال...");
-      setTimeout(startBinanceWebSocket, 2500);
+      setTimeout(startMarketWebSocket, 3000);
     };
     ws.onerror = () => {
       wsConnected = false;
@@ -259,9 +269,10 @@ const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 async function fetchGeckoHistory(unit: "minute" | "hour", aggregate: number): Promise<Candle[]> {
   let lastError: unknown = "unknown error";
+  const targetUrl = buildGeckoUrl(unit, aggregate);
   for (let attempt = 0; attempt < GECKO_RETRIES; attempt++) {
     try {
-      const response = await fetch(GECKO_OHLCV(unit, aggregate), {
+      const response = await fetch(targetUrl, {
         headers: { "Accept": "application/json;version=20230203" },
         signal: AbortSignal.timeout(12000)
       });
@@ -416,28 +427,52 @@ async function reclaimRent(): Promise<{ closed: number; reclaimedSol: number }> 
   return { closed: batch.length, reclaimedSol };
 }
 
+/* Multi-Source Resilient Live Price Fetcher */
 async function getLivePrice(): Promise<number> {
+  // 1. Primary: Instant Coinbase WebSocket (0ms, no rate limits)
   if (wsConnected && wsLivePrice > 0) {
-    activeSource = "Binance WS";
+    activeSource = "Coinbase WS";
     return wsLivePrice;
   }
-  if (cfg.dexEngine === "JUPITER") {
+
+  // 2. Fallback A: DexScreener Solana SOL/USDC Pool (Free, no key required)
+  try {
+    const dsRes = await fetch(DEXSCREENER_SOL, { signal: AbortSignal.timeout(4000) });
+    if (dsRes.ok) {
+      const dsJson = await dsRes.json();
+      const p = Number(dsJson?.pair?.priceUsd || 0);
+      if (p > 0) { activeSource = "DexScreener"; return p; }
+    }
+  } catch {}
+
+  // 3. Fallback B: Jupiter Lite Quote API (Free, no key required)
+  try {
+    const jupRes = await fetch(`${JUP_LITE_QUOTE}?inputMint=${SOL_MINT}&outputMint=${USDC_MINT}&amount=1000000000`, {
+      signal: AbortSignal.timeout(4000)
+    });
+    if (jupRes.ok) {
+      const jupJson = await jupRes.json();
+      const p = Number(jupJson?.outAmount || 0) / 1e6;
+      if (p > 0) { activeSource = "Jupiter Quote"; return p; }
+    }
+  } catch {}
+
+  // 4. Fallback C: Jupiter Price V3 (if API Key is provided)
+  if (JUPITER_API_KEY) {
     try {
-      const headers: Record<string, string> = {};
-      if (JUPITER_API_KEY) headers["x-api-key"] = JUPITER_API_KEY;
-      const r = await fetch(JUP_PRICE_API, { headers, signal: AbortSignal.timeout(4000) });
+      const r = await fetch(JUP_PRICE_API, {
+        headers: { "x-api-key": JUPITER_API_KEY },
+        signal: AbortSignal.timeout(4000)
+      });
       if (r.ok) {
         const j = await r.json();
         const p = Number(j?.[SOL_MINT]?.usdPrice || 0);
-        if (p > 0) { activeSource = "Jupiter"; return p; }
+        if (p > 0) { activeSource = "Jupiter V3"; return p; }
       }
     } catch {}
   }
-  const q = await swapRaydium(SOL_MINT, USDC_MINT, 1e9, false);
-  const p = Number(q.outputAmount) / 1e6;
-  if (p <= 0) throw new Error("فشل جلب السعر من جميع المصادر");
-  activeSource = "Raydium";
-  return p;
+
+  throw new Error("تعذر جلب السعر من جميع المصادر الاحتياطية");
 }
 
 async function syncState(p: number) {
@@ -763,7 +798,7 @@ async function tick() {
       }
     }
   } catch (e) {
-    addLog(`⚠️ خطأ في الدورة: ${e}`);
+    softLog("tick_err", `⚠️ خطأ في الدورة: ${e}`, 10000);
   } finally {
     isTrading = false;
   }
@@ -854,7 +889,6 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     }
   }
 
-  // Serve UI script if requested as /ui.js or serve HTML shell on /
   if (url.pathname === "/ui.js") {
     try {
       const js = await Deno.readTextFile("./ui.js");
@@ -880,7 +914,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
 
 /* Bootstrap */
 (async () => {
-  startBinanceWebSocket();
+  startMarketWebSocket();
   await loadHistory();
   try {
     const initialPrice = await getLivePrice();
