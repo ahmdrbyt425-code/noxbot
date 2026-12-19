@@ -1,926 +1,765 @@
-import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction, clusterApiUrl } from "npm:@solana/web3.js@1.95.8";
+/* Pro Terminal Theme & Layout - Ultra Fast Real-Time Edition (Coinbase WS) */
+const terminalStyle = document.createElement("style");
+terminalStyle.textContent = `
+:root {
+  color-scheme: dark;
+  --bg-main: #060913;
+  --bg-card: #0c1120;
+  --bg-card-inner: #12192e;
+  --border-subtle: rgba(148, 163, 184, 0.12);
+  --text-primary: #f1f5f9;
+  --text-muted: #7c89a6;
+  --accent-mint: #4fd1c5;
+  --accent-coral: #f56565;
+  --accent-blue: #38bdf8;
+  --accent-purple: #8b5cf6;
+}
 
-const PORT = Number(Deno.env.get("PORT")) || 3000;
-const RPC_URL = Deno.env.get("SOLANA_RPC_URL") || clusterApiUrl("mainnet-beta");
-const PRIVATE_KEY = Deno.env.get("PRIVATE_KEY");
-const JUPITER_API_KEY = Deno.env.get("JUPITER_API_KEY") || "";
-const ADMIN_PASS = (Deno.env.get("ADMIN_PASS") || "").trim();
-const AUTO_START = Deno.env.get("AUTO_START") === "true";
-const TG_TOKEN = Deno.env.get("TG_BOT_TOKEN");
-const TG_CHAT = Deno.env.get("TG_CHAT_ID");
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  background: radial-gradient(circle at 20% 0%, #111936 0%, var(--bg-main) 55%) !important;
+  color: var(--text-primary) !important;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
+}
 
-const SOL_MINT = "So11111111111111111111111111111111111111112";
-const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
-const SOL_POOL = "58oQChx4yWmvKdwLLZzBi4ChoCc2fqCUWBkwMihLYQo2";
-const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+body {
+  max-width: 1580px;
+  margin: 0 auto !important;
+  padding: 14px 18px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
 
-const cfg = {
-  dexEngine: "JUPITER" as "JUPITER" | "RAYDIUM",
-  maxFeeMicroLamports: 35000,
-  slippageBps: 100,
-  tradeSol: 0.05,
-  useDynamicSize: true,
-  sizePctOfBalance: 25,
-  dipTrigger: 1.6,
-  buyBounce: 0.40,
-  cancelDipBounce: 2.2,
-  rsiMaxBuy: 38,
-  rsiPeriod: 14,
-  profitTrigger: 2.6,
-  trailDrop: 0.45,
-  stopLoss: 2.0,
-  maxConsecutiveLoss: 2,
-  cooldownMinutes: 18,
-  maxDailyLoss: 4.0,
-  requireUptrend: true,
-  emaTrendGapPct: 0.8,
-  minNetProfitPct: 0.35
+/* Themes */
+body[data-theme="light"] {
+  --bg-main: #eef2f6;
+  --bg-card: #ffffff;
+  --bg-card-inner: #f8fafc;
+  --border-subtle: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-muted: #64748b;
+  background: #eef2f6 !important;
+}
+body[data-theme="emerald"] {
+  --bg-main: #04100e;
+  --bg-card: #081c18;
+  --bg-card-inner: #0d2923;
+  background: radial-gradient(circle at 20% 0%, #09362c 0%, #04100e 60%) !important;
+}
+body[data-theme="cyber"] {
+  --bg-main: #090514;
+  --bg-card: #120a24;
+  --bg-card-inner: #1b1036;
+  background: radial-gradient(circle at 20% 0%, #2b1055 0%, #090514 60%) !important;
+}
+
+/* Top Navbar */
+.pro-navbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 14px;
+  padding: 10px 18px;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pro-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 16px;
+}
+.pro-logo-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #f97316, #ec4899);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  color: #fff;
+}
+.pro-nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Main Grid Structure */
+.pro-top-row {
+  display: grid;
+  grid-template-columns: 1.65fr 1fr;
+  gap: 14px;
+}
+.pro-bottom-row {
+  display: grid;
+  grid-template-columns: 0.9fr 1.75fr;
+  gap: 14px;
+}
+
+.pro-panel {
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+}
+.pro-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pro-panel-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+/* Stats Mini Grid */
+.pro-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 4px;
+}
+.pro-mini-card {
+  background: var(--bg-card-inner);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 10px 8px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+.pro-mini-label {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.pro-mini-val {
+  font-size: 13px;
+  font-weight: 700;
+  font-family: 'JetBrains Mono', monospace;
+  transition: color 0.15s ease;
+}
+
+/* Action Buttons */
+.pro-trade-pills {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 12px 0;
+}
+.btn-mint {
+  background: var(--accent-mint) !important;
+  color: #042f2e !important;
+  border: none !important;
+  border-radius: 999px !important;
+  padding: 11px !important;
+  font-weight: 700 !important;
+  font-size: 13px !important;
+  cursor: pointer;
+}
+.btn-coral {
+  background: var(--accent-coral) !important;
+  color: #fff !important;
+  border: none !important;
+  border-radius: 999px !important;
+  padding: 11px !important;
+  font-weight: 700 !important;
+  font-size: 13px !important;
+  cursor: pointer;
+}
+
+.pro-btn {
+  background: var(--bg-card-inner);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  border-radius: 8px;
+  padding: 6px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.15s ease;
+}
+.pro-btn:hover { filter: brightness(1.15); }
+.pro-btn.active {
+  background: rgba(56, 189, 248, 0.15);
+  border-color: var(--accent-blue);
+  color: var(--accent-blue);
+}
+
+input, select {
+  width: 100%;
+  background: var(--bg-card-inner);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 12px;
+  margin-top: 4px;
+}
+
+.pro-log-table {
+  width: 100%;
+  max-height: 290px;
+  overflow-y: auto;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11.5px;
+}
+.pro-log-row {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.pro-log-row:hover {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+@media (max-width: 1080px) {
+  .pro-top-row, .pro-bottom-row { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .pro-stats-grid { grid-template-columns: repeat(2, 1fr); }
+}
+`;
+document.head.append(terminalStyle);
+
+document.documentElement.dir = "rtl";
+const el = (tag, cls = "", txt = "") => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (txt) e.innerText = txt;
+  return e;
 };
 
-const MIN_FEES = 0.012;
-const ROUND_TRIP_FEE_PCT = 0.18;
-const MAX_CANDLES = Math.max(50, Math.min(1000, Number(Deno.env.get("MAX_CANDLES")) || 200));
-const MAX_MARKERS = 100;
-const MAX_LOGS = 120;
-const CHART_TIMEFRAMES = [1, 5, 15, 60] as const;
-const CHART_RESET_INTERVAL_MS = 60 * 60 * 1000;
-const MIN_STRATEGY_CANDLES = 18;
-const GECKO_RETRIES = 4;
-const GECKO_REQUEST_GAP_MS = 1200;
+/* 1. TOP NAVBAR */
+const navbar = el("header", "pro-navbar");
+const brand = el("div", "pro-brand");
+const wsBadge = el("span", "pro-mini-label", "⚡ بث مباشر: جاري الربط");
+wsBadge.style.color = "#fbbf24";
+brand.append(el("div", "pro-logo-dot", "⚡"), el("span", "", "SOLANA PRO TERMINAL"), wsBadge);
 
-const JUP_ORDER_API = "https://jup.ag";
-const JUP_EXECUTE_API = "https://jup.ag";
-const JUP_PRICE_API = `https://jup.ag{SOL_MINT}`;
-const JUP_LITE_QUOTE = "https://jup.ag";
-const DEXSCREENER_SOL = `https://dexscreener.com{SOL_POOL}`;
-const RAY_API = "https://raydium.io";
-const FEE_API = "https://raydium.io";
-const TG_API = "https://telegram.org";
-const SCAN_URL = "https://solscan.io";
+const navActions = el("div", "pro-nav-actions");
+const bdg = el("span", "pro-btn", "جاري الاتصال...");
+bdg.style.color = "#4fd1c5";
 
-function buildGeckoUrl(timeframe: "minute" | "hour", aggregate: number): string {
-  return `https://geckoterminal.com{SOL_POOL}/ohlcv/${timeframe}?aggregate=${aggregate}&limit=${MAX_CANDLES}&currency=usd`;
+const themes = [
+  ["midnight", "ليلي"],
+  ["light", "فاتح"],
+  ["emerald", "زمردي"],
+  ["cyber", "سايبر"]
+];
+let activeTheme = localStorage.getItem("noxbot_theme") || "midnight";
+const themeBtns = [];
+function applyTheme(name) {
+  activeTheme = name;
+  document.body.dataset.theme = name;
+  localStorage.setItem("noxbot_theme", name);
+  themeBtns.forEach(b => b.classList.toggle("active", b.dataset.theme === name));
+}
+themes.forEach(([id, label]) => {
+  const b = el("button", "pro-btn", label);
+  b.dataset.theme = id;
+  b.onclick = () => applyTheme(id);
+  themeBtns.push(b);
+  navActions.append(b);
+});
+
+const unlockBtn = el("button", "pro-btn active", "🔑 فتح القفل");
+navActions.append(bdg, unlockBtn);
+navbar.append(brand, navActions);
+applyTheme(activeTheme);
+
+/* 2. TOP ROW: CHART + MINI STATS CARDS */
+const topRow = el("div", "pro-top-row");
+
+const chartPanel = el("section", "pro-panel");
+chartPanel.style.position = "relative";
+const chartHead = el("div", "pro-panel-header");
+chartHead.append(
+  el("span", "pro-panel-title", "مؤشر السعر والشموع اللحظية (SOL / USDC)"),
+  el("span", "pro-mini-label", "🔵 EMA 9 (سريع) • 🟡 EMA 21 • 🟢 الهدف • 🔴 وقف الخسارة")
+);
+
+const tfBar = el("div", "pro-nav-actions");
+tfBar.style.marginBottom = "10px";
+let selectedTimeframe = 1;
+const tfBtns = new Map();
+for (const tf of [1, 5, 15, 60]) {
+  const b = el("button", "pro-btn" + (tf === 1 ? " active" : ""), tf === 60 ? "1 ساعة" : `${tf} د`);
+  b.onclick = () => {
+    selectedTimeframe = tf;
+    tfBtns.forEach((btn, k) => btn.classList.toggle("active", k === tf));
+    ref();
+  };
+  tfBtns.set(tf, b);
+  tfBar.append(b);
 }
 
-let isTrading = false;
-let isPaused = !AUTO_START;
-let pos: "SOL" | "USDC" = "USDC";
-let lastPrice = 0;
-let highPrice = 0;
-let lowPrice = 0;
-let entryPrice = 0;
-let peakProfitPrice = 0;
-let currentRSI = 50;
-let heldSolAmount = cfg.tradeSol;
-let dipActive = false;
-let profitTrailActive = false;
-let cooldownUntil = 0;
-let usdcBal = 100.0;
-let solBal = 0.0;
-let totalPnL = 0;
-let winCount = 0;
-let lossCount = 0;
-let consecutiveLosses = 0;
-let dailyPnL = 0;
-let dailyResetAt = startOfUtcDay(Date.now());
-let activeSource = "Coinbase WS";
-let lastMonitorLogAt = 0;
-let lastMonitorKey = "";
+const tip = el("div", "");
+tip.style.cssText = "position:absolute;top:75px;right:24px;background:rgba(12,17,32,0.95);border:1px solid #38bdf8;padding:6px 10px;border-radius:8px;font-size:11px;font-family:monospace;pointer-events:none;display:none;direction:ltr;z-index:10";
 
-interface Candle { time: number; open: number; high: number; low: number; close: number; }
-interface Marker { time: number; type: "BUY" | "SELL"; price: number; }
+const cvs = document.createElement("canvas");
+cvs.style.cssText = "width:100%;height:310px;display:block;border-radius:10px;background:rgba(6,9,19,0.65);cursor:crosshair";
+chartPanel.append(chartHead, tfBar, tip, cvs);
 
-const logs: string[] = [];
-const candles: Candle[] = [];
-const markers: Marker[] = [];
-const emaLine: number[] = [];
-const ema9Line: number[] = [];
-const ema21Line: number[] = [];
-const chartSeries: Record<number, Candle[]> = { 1: candles, 5: [], 15: [], 60: [] };
-let lastChartResetAt = Date.now();
-let wsLivePrice = 0;
-let wsConnected = false;
+const statsPanel = el("section", "pro-panel");
+statsPanel.append(el("div", "pro-panel-header", "المؤشرات اللحظية والمحفظة"));
+const statsGrid = el("div", "pro-stats-grid");
 
-function startOfUtcDay(ts: number): number {
-  const d = new Date(ts);
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-}
+const mkMiniCard = (label, color = "var(--text-primary)") => {
+  const card = el("div", "pro-mini-card");
+  const val = el("div", "pro-mini-val", "-");
+  val.style.color = color;
+  card.append(el("div", "pro-mini-label", label), val);
+  statsGrid.append(card);
+  return val;
+};
 
-function ensureDailyReset() {
-  const today = startOfUtcDay(Date.now());
-  if (today !== dailyResetAt) {
-    dailyPnL = 0;
-    dailyResetAt = today;
-    addLog("📅 تم تصفير الخسارة/الربح اليومي مع بداية يوم جديد (UTC).");
+const pV = mkMiniCard("سعر SOL اللحظي", "#38bdf8");
+const rsiV = mkMiniCard("RSI (14) فوري", "#fbbf24");
+const trendV = mkMiniCard("إشارة EMA 9/21", "#4fd1c5");
+const posV = mkMiniCard("وضع البوت", "#a78bfa");
+const pnlV = mkMiniCard("صافي الربح", "#4fd1c5");
+const winV = mkMiniCard("نسبة النجاح", "#8b5cf6");
+const uV = mkMiniCard("رصيد USDC", "#34d399");
+const sV = mkMiniCard("رصيد SOL", "#c084fc");
+
+statsPanel.append(statsGrid);
+topRow.append(chartPanel, statsPanel);
+
+/* 3. BOTTOM ROW: EXECUTION CONTROLS + LIVE LOGS TABLE */
+const bottomRow = el("div", "pro-bottom-row");
+
+const ctrlPanel = el("section", "pro-panel");
+const ctrlHead = el("div", "pro-panel-header");
+const lockInfo = el("span", "pro-mini-label", "🔒 أدخل كلمة المرور لتفعيل التداول");
+ctrlHead.append(el("span", "pro-panel-title", "لوحة التنفيذ السريع"), lockInfo);
+
+const tradePills = el("div", "pro-trade-pills");
+const buyBtn = el("button", "btn-mint", "شراء فوري (BUY)");
+const sellBtn = el("button", "btn-coral", "بيع طارئ (SELL)");
+tradePills.append(buyBtn, sellBtn);
+
+const quickTools = el("div", "pro-nav-actions");
+quickTools.style.marginTop = "6px";
+const pauseBtn = el("button", "pro-btn", "⏯️ تشغيل / إيقاف");
+const settingsToggleBtn = el("button", "pro-btn", "⚙️ الإعدادات المتقدمة");
+const reclaimBtn = el("button", "pro-btn", "♻️ استرداد الإيجار");
+const resetBtn = el("button", "pro-btn", "🧹 مسح السجل");
+quickTools.append(pauseBtn, settingsToggleBtn, reclaimBtn, resetBtn);
+
+const adminEls = [tradePills, quickTools];
+adminEls.forEach(e => e.style.display = "none");
+
+const settingsPanel = el("div", "");
+settingsPanel.style.cssText = "display:none;margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle)";
+const spGrid = el("div", "");
+spGrid.style.cssText = "display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px";
+
+const mkField = (label, type = "number", step = "0.01", options = null) => {
+  const box = el("div", "");
+  box.append(el("label", "pro-mini-label", label));
+  let inp;
+  if (options) {
+    inp = document.createElement("select");
+    options.forEach(o => {
+      const opt = document.createElement("option");
+      opt.value = o.val; opt.innerText = o.txt;
+      inp.append(opt);
+    });
+  } else {
+    inp = document.createElement("input");
+    inp.type = type; inp.step = step;
   }
-}
-
-const addLog = (m: string) => {
-  const t = new Date().toLocaleTimeString("en-US", { hour12: false });
-  logs.unshift(`[${t}] ${m}`);
-  while (logs.length > MAX_LOGS) logs.pop();
-  console.log(m);
+  box.append(inp);
+  spGrid.append(box);
+  return inp;
 };
 
-const notify = async (m: string) => {
-  addLog(m);
-  if (TG_TOKEN && TG_CHAT) {
-    fetch(`${TG_API}${TG_TOKEN}/sendMessage`, {
+const inDex = mkField("منفذ DEX", "select", "", [{ val: "JUPITER", txt: "Jupiter" }, { val: "RAYDIUM", txt: "Raydium" }]);
+const inFee = mkField("رسوم الغاز", "select", "", [{ val: "20000", txt: "اقتصادي" }, { val: "35000", txt: "متوازن" }, { val: "80000", txt: "سريع" }]);
+const inTradeSol = mkField("حجم الصفقة (SOL)");
+const inSlippage = mkField("الانزلاق (%)");
+const inDip = mkField("نسبة الهبوط (%)");
+const inBounce = mkField("نسبة الارتداد (%)");
+const inRsi = mkField("حد RSI", "number", "1");
+const inTp = mkField("جني الربح (%)");
+const inTrail = mkField("التتبع (%)");
+const inSl = mkField("وقف الخسارة (%)");
+
+const saveCfgBtn = el("button", "btn-mint", "💾 حفظ وتطبيق الإعدادات");
+saveCfgBtn.style.width = "100%";
+settingsPanel.append(spGrid, saveCfgBtn);
+
+ctrlPanel.append(ctrlHead, tradePills, quickTools, settingsPanel);
+
+const logPanel = el("section", "pro-panel");
+const logHead = el("div", "pro-panel-header");
+logHead.append(
+  el("span", "pro-panel-title", "سجل العمليات والمؤشرات الحية"),
+  el("span", "pro-mini-label", "تحديث 1 ثانية • بث مباشر")
+);
+const lLst = el("div", "pro-log-table");
+logPanel.append(logHead, lLst);
+
+bottomRow.append(ctrlPanel, logPanel);
+document.body.append(navbar, topRow, bottomRow);
+
+/* 4. LOGIC & INTERACTION */
+let adminPass = sessionStorage.getItem("sol_admin_pass") || "";
+function updateLockUI() {
+  const unlocked = Boolean(adminPass);
+  unlockBtn.innerText = unlocked ? "🔒 قفل" : "🔑 فتح القفل";
+  lockInfo.innerText = unlocked ? "🛡️ الوضع الكامل مفعل" : "🔒 مقفل بكلمة مرور";
+  lockInfo.style.color = unlocked ? "#4fd1c5" : "var(--text-muted)";
+  adminEls.forEach(e => e.style.display = unlocked ? "grid" : "none");
+  if (unlocked) quickTools.style.display = "flex";
+  if (!unlocked) settingsPanel.style.display = "none";
+}
+updateLockUI();
+
+unlockBtn.onclick = () => {
+  if (adminPass) {
+    adminPass = "";
+    sessionStorage.removeItem("sol_admin_pass");
+    updateLockUI();
+    return;
+  }
+  const p = prompt("أدخل كلمة المرور (ADMIN_PASS):");
+  if (p && p.trim()) {
+    adminPass = p.trim();
+    sessionStorage.setItem("sol_admin_pass", adminPass);
+    updateLockUI();
+  }
+};
+
+settingsToggleBtn.onclick = () => {
+  const show = settingsPanel.style.display === "none";
+  settingsPanel.style.display = show ? "block" : "none";
+  if (show && latestData?.cfg) {
+    const c = latestData.cfg;
+    inDex.value = c.dexEngine;
+    inFee.value = String(c.maxFeeMicroLamports);
+    inTradeSol.value = c.tradeSol;
+    inSlippage.value = (c.slippageBps / 100).toFixed(2);
+    inDip.value = c.dipTrigger;
+    inBounce.value = c.buyBounce;
+    inRsi.value = c.rsiMaxBuy;
+    inTp.value = c.profitTrigger;
+    inTrail.value = c.trailDrop;
+    inSl.value = c.stopLoss;
+  }
+};
+
+async function sendCmd(action, payload = {}) {
+  if (!adminPass) return alert("يرجى فتح القفل أولاً");
+  if (["BUY", "SELL", "RESET_STATS", "RECLAIM_RENT"].includes(action) && !confirm("تأكيد تنفيذ: " + action + "؟")) return;
+  try {
+    const res = await fetch("/api/control", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: TG_CHAT, text: m }),
-      signal: AbortSignal.timeout(4000)
-    }).catch(() => {});
+      headers: { "Content-Type": "application/json", "x-admin-pass": adminPass },
+      body: JSON.stringify({ action, ...payload })
+    });
+    const j = await res.json();
+    if (!res.ok) {
+      alert("❌ " + (j.error || "خطأ"));
+      if (res.status === 401) {
+        adminPass = "";
+        sessionStorage.removeItem("sol_admin_pass");
+        updateLockUI();
+      }
+      return;
+    }
+    if (j.msg) alert(j.msg);
+    ref();
+  } catch {
+    alert("⚠️ تعذر الاتصال بالخادم");
   }
-};
-
-function softLog(key: string, message: string, minIntervalMs = 12000) {
-  const now = Date.now();
-  if (key === lastMonitorKey && now - lastMonitorLogAt < minIntervalMs) return;
-  lastMonitorKey = key;
-  lastMonitorLogAt = now;
-  addLog(message);
 }
 
-/* US-Compatible Real-Time WebSocket (Coinbase Exchange - Works 100% on Render US) */
-function startMarketWebSocket() {
+pauseBtn.onclick = () => sendCmd("TOGGLE_PAUSE");
+buyBtn.onclick = () => sendCmd("BUY");
+sellBtn.onclick = () => sendCmd("SELL");
+reclaimBtn.onclick = () => sendCmd("RECLAIM_RENT");
+resetBtn.onclick = () => sendCmd("RESET_STATS");
+
+saveCfgBtn.onclick = () => sendCmd("UPDATE_CFG", {
+  dexEngine: inDex.value,
+  maxFeeMicroLamports: Number(inFee.value),
+  tradeSol: Number(inTradeSol.value),
+  slippageBps: Math.round(Number(inSlippage.value) * 100),
+  dipTrigger: Number(inDip.value),
+  buyBounce: Number(inBounce.value),
+  rsiMaxBuy: Number(inRsi.value),
+  profitTrigger: Number(inTp.value),
+  trailDrop: Number(inTrail.value),
+  stopLoss: Number(inSl.value)
+});
+
+/* 5. ULTRA-FAST COINBASE WEBSOCKET PRICE STREAM + INDICATORS */
+let latestData = null, liveWsPrice = 0, prevPrice = 0, hoverX = -1, chartDirty = true, isFetching = false;
+
+function connectLiveStream() {
   try {
     const ws = new WebSocket("wss://coinbase.com");
     ws.onopen = () => {
-      wsConnected = true;
-      activeSource = "Coinbase WS";
       ws.send(JSON.stringify({
         type: "subscribe",
         product_ids: ["SOL-USD"],
         channels: ["ticker"]
       }));
-      addLog("⚡ تم ربط البث المباشر للأسعار (Coinbase WS - 0ms)");
+      wsBadge.innerText = "⚡ بث مباشر Coinbase (0ms)";
+      wsBadge.style.color = "#4fd1c5";
     };
-    ws.onmessage = (event) => {
+    ws.onmessage = (ev) => {
       try {
-        const data = JSON.parse(String(event.data));
-        if (data?.type === "ticker" && data?.price) {
-          const price = Number(data.price);
-          if (price > 0) wsLivePrice = price;
+        const msg = JSON.parse(ev.data);
+        if (msg.type === "ticker" && msg.price) {
+          const p = parseFloat(msg.price);
+          if (p > 0) {
+            prevPrice = liveWsPrice || p;
+            liveWsPrice = p;
+            pV.innerText = "$" + p.toFixed(3);
+            pV.style.color = p >= prevPrice ? "#4fd1c5" : "#f56565";
+            chartDirty = true;
+          }
         }
       } catch {}
     };
     ws.onclose = () => {
-      wsConnected = false;
-      setTimeout(startMarketWebSocket, 3000);
+      wsBadge.innerText = "🔄 إعادة اتصال البث...";
+      wsBadge.style.color = "#fbbf24";
+      setTimeout(connectLiveStream, 2500);
     };
     ws.onerror = () => {
-      wsConnected = false;
+      ws.close();
     };
-  } catch {
-    wsConnected = false;
-  }
+  } catch {}
+}
+connectLiveStream();
+
+// Accurate EMA & RSI Calculation Helpers
+function calcEMA(values, period) {
+  const k = 2 / (period + 1);
+  let ema = values[0];
+  return values.map((v, i) => {
+    if (i === 0) return ema;
+    ema = v * k + ema * (1 - k);
+    return ema;
+  });
 }
 
-function cleanupOldData() {
-  for (const series of Object.values(chartSeries)) {
-    while (series.length > MAX_CANDLES) series.shift();
+function calcInstantRSI(closes, period = 14) {
+  if (closes.length <= period) return null;
+  let gains = 0, losses = 0;
+  for (let i = closes.length - period; i < closes.length; i++) {
+    const diff = closes[i] - closes[i - 1];
+    if (diff >= 0) gains += diff;
+    else losses -= diff;
   }
-  while (emaLine.length > MAX_CANDLES) emaLine.shift();
-  while (ema9Line.length > MAX_CANDLES) ema9Line.shift();
-  while (ema21Line.length > MAX_CANDLES) ema21Line.shift();
-  while (logs.length > MAX_LOGS) logs.pop();
-  const oldestTime = candles.length ? candles[0].time : 0;
-  while (markers.length && (markers.length > MAX_MARKERS || markers[0].time < oldestTime)) markers.shift();
-}
-
-function clearHourlyChartMemory() {
-  cleanupOldData();
-  rebuildEMA();
-  currentRSI = calcRSI(candles, cfg.rsiPeriod);
-  lastChartResetAt = Date.now();
-  addLog(`🧹 تمت صيانة ذاكرة الرسم؛ الاحتفاظ بآخر ${candles.length} شمعة في RAM.`);
-}
-
-/* Wilder's RSI */
-function calcRSI(data: Candle[], period = 14): number {
-  if (data.length <= period) return 50;
-  let avgGain = 0;
-  let avgLoss = 0;
-
-  for (let i = 1; i <= period; i++) {
-    const diff = data[i].close - data[i - 1].close;
-    if (diff >= 0) avgGain += diff;
-    else avgLoss -= diff;
-  }
-  avgGain /= period;
-  avgLoss /= period;
-
-  for (let i = period + 1; i < data.length; i++) {
-    const diff = data[i].close - data[i - 1].close;
-    const gain = diff > 0 ? diff : 0;
-    const loss = diff < 0 ? -diff : 0;
-    avgGain = (avgGain * (period - 1) + gain) / period;
-    avgLoss = (avgLoss * (period - 1) + loss) / period;
-  }
-
-  if (avgGain === 0 && avgLoss === 0) return 50;
-  if (avgLoss === 0) return 100;
-  if (avgGain === 0) return 0;
-  const rs = avgGain / avgLoss;
+  if (losses === 0) return 100;
+  const rs = (gains / period) / (losses / period);
   return 100 - (100 / (1 + rs));
 }
 
-function hasEnoughStrategyData(): boolean {
-  if (candles.length < MIN_STRATEGY_CANDLES + 1) return false;
-  const currentBucket = Math.floor(Date.now() / 60000) * 60;
-  return candles.filter(c => c.time < currentBucket).length >= MIN_STRATEGY_CANDLES;
-}
+cvs.addEventListener("mousemove", e => { const r = cvs.getBoundingClientRect(); hoverX = e.clientX - r.left; chartDirty = true; });
+cvs.addEventListener("mouseleave", () => { hoverX = -1; tip.style.display = "none"; chartDirty = true; });
 
-function calculateEMA(source: Candle[], period = 20): number[] {
-  const values: number[] = [];
-  const k = 2 / (period + 1);
-  for (let i = 0; i < source.length; i++) {
-    const close = source[i].close;
-    values.push(i === 0 ? close : close * k + values[i - 1] * (1 - k));
-  }
-  return values;
-}
-
-function rebuildEMA() {
-  emaLine.length = 0;
-  ema9Line.length = 0;
-  ema21Line.length = 0;
-  emaLine.push(...calculateEMA(candles, 20));
-  ema9Line.push(...calculateEMA(candles, 9));
-  ema21Line.push(...calculateEMA(candles, 21));
-}
-
-function parseOhlcvRows(rows: unknown): Candle[] {
-  if (!Array.isArray(rows)) return [];
-  return rows.map((row: any) => ({
-    time: Number(row?.[0]), open: Number(row?.[1]), high: Number(row?.[2]),
-    low: Number(row?.[3]), close: Number(row?.[4])
-  })).filter((c: Candle) =>
-    Number.isFinite(c.time) && Number.isFinite(c.open) && Number.isFinite(c.high) &&
-    Number.isFinite(c.low) && Number.isFinite(c.close) && c.time > 0 &&
-    c.open > 0 && c.high > 0 && c.low > 0 && c.close > 0 &&
-    c.high >= Math.max(c.open, c.close) && c.low <= Math.min(c.open, c.close)
-  ).sort((a: Candle, b: Candle) => a.time - b.time)
-    .filter((c: Candle, i: number, all: Candle[]) => i === 0 || c.time !== all[i - 1].time);
-}
-
-const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-
-async function fetchGeckoHistory(unit: "minute" | "hour", aggregate: number): Promise<Candle[]> {
-  let lastError: unknown = "unknown error";
-  const targetUrl = buildGeckoUrl(unit, aggregate);
-  for (let attempt = 0; attempt < GECKO_RETRIES; attempt++) {
-    try {
-      const response = await fetch(targetUrl, {
-        headers: { "Accept": "application/json;version=20230203" },
-        signal: AbortSignal.timeout(12000)
-      });
-      if (response.status === 429) {
-        const retryAfter = Number(response.headers.get("retry-after") || 0);
-        lastError = new Error("GeckoTerminal HTTP 429");
-        if (attempt < GECKO_RETRIES - 1) {
-          const delay = retryAfter > 0 ? retryAfter * 1000 : Math.min(15000, 1800 * (2 ** attempt));
-          await sleep(delay + Math.floor(Math.random() * 500));
-        }
-        continue;
-      }
-      if (!response.ok) throw new Error(`GeckoTerminal HTTP ${response.status}`);
-      const json = await response.json();
-      return parseOhlcvRows(json?.data?.attributes?.ohlcv_list).slice(-MAX_CANDLES);
-    } catch (error) {
-      lastError = error;
-      if (attempt < GECKO_RETRIES - 1) await sleep(Math.min(10000, 1200 * (2 ** attempt)));
-    }
-  }
-  throw lastError instanceof Error ? lastError : new Error(String(lastError));
-}
-
-async function loadHistory() {
-  const requests: Array<[number, "minute" | "hour", number]> = [
-    [1, "minute", 1], [5, "minute", 5], [15, "minute", 15], [60, "hour", 1]
-  ];
-  let loaded = 0;
-  for (const [timeframe, unit, aggregate] of requests) {
-    try {
-      const history = await fetchGeckoHistory(unit, aggregate);
-      if (history.length) {
-        chartSeries[timeframe].length = 0;
-        chartSeries[timeframe].push(...history);
-        loaded++;
-        addLog(`📊 تم تحميل ${history.length} شمعة تاريخية (${timeframe}m) إلى RAM`);
-      }
-    } catch (error) {
-      addLog(`⚠️ تعذر تحميل تاريخ ${timeframe}m: ${error}`);
-    }
-    await sleep(GECKO_REQUEST_GAP_MS);
-  }
-  cleanupOldData();
-  rebuildEMA();
-  currentRSI = calcRSI(candles, cfg.rsiPeriod);
-  if (!loaded) addLog("ℹ️ سيجمع البوت الشموع من الأسعار الحية، ولن يتداول قبل اكتمال 18 شمعة.");
-}
-
-function recordSeriesCandle(series: Candle[], price: number, intervalMinutes: number) {
-  const seconds = intervalMinutes * 60;
-  const bucket = Math.floor(Date.now() / (seconds * 1000)) * seconds;
-  const last = series[series.length - 1];
-  if (last && last.time === bucket) {
-    last.high = Math.max(last.high, price);
-    last.low = Math.min(last.low, price);
-    last.close = price;
-  } else {
-    const open = last ? last.close : price;
-    series.push({ time: bucket, open, high: Math.max(open, price), low: Math.min(open, price), close: price });
-    while (series.length > MAX_CANDLES) series.shift();
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  const W = cvs.clientWidth, H = cvs.clientHeight || 310;
+  if (cvs.width !== Math.round(W * dpr) || cvs.height !== Math.round(H * dpr)) {
+    cvs.width = W * dpr; cvs.height = H * dpr;
+    chartDirty = true;
   }
 }
+window.addEventListener("resize", resizeCanvas);
 
-function recordCandle(price: number) {
-  for (const timeframe of CHART_TIMEFRAMES) recordSeriesCandle(chartSeries[timeframe], price, timeframe);
-  rebuildEMA();
-  currentRSI = calcRSI(candles, cfg.rsiPeriod);
-}
+function renderLoop() {
+  requestAnimationFrame(renderLoop);
+  if (!latestData || !latestData.candles || !latestData.candles.length) return;
+  if (!chartDirty) return;
+  chartDirty = false;
 
-function recordMarker(type: "BUY" | "SELL", price: number) {
-  markers.push({ time: Math.floor(Date.now() / 60000) * 60, type, price });
-  cleanupOldData();
-}
+  const currentPrice = liveWsPrice || Number(latestData.lastPrice || 0);
+  if (!liveWsPrice && currentPrice > 0) pV.innerText = "$" + currentPrice.toFixed(3);
 
-function decodeB58(s: string): Uint8Array {
-  const A = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz", b: number[] = [];
-  for (let i = 0; i < s.length; i++) {
-    let c = A.indexOf(s[i]);
-    if (c < 0) throw new Error("مفتاح Base58 غير صالح");
-    for (let j = 0; j < b.length; j++) { c += b[j] * 58; b[j] = c & 255; c >>= 8; }
-    while (c > 0) { b.push(c & 255); c >>= 8; }
-  }
-  for (let i = 0; i < s.length && s[i] === "1"; i++) b.push(0);
-  return new Uint8Array(b.reverse());
-}
+  resizeCanvas();
+  const dpr = window.devicePixelRatio || 1;
+  const W = cvs.clientWidth, H = cvs.clientHeight || 310;
+  const ctx = cvs.getContext("2d");
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, W, H);
 
-const conn = new Connection(RPC_URL, "confirmed");
-let wallet: Keypair | null = null;
-if (PRIVATE_KEY) {
-  try {
-    wallet = Keypair.fromSecretKey(PRIVATE_KEY.startsWith("[") ? Uint8Array.from(JSON.parse(PRIVATE_KEY)) : decodeB58(PRIVATE_KEY.trim()));
-    addLog(`✅ محفظة حقيقية متصلة: ${wallet.publicKey.toBase58().slice(0, 6)}...`);
-  } catch (e) { addLog(`❌ خطأ المفتاح: ${e}`); }
-} else { addLog("🧪 وضع المحاكاة التجريبي نشط ($100 افتراضي)"); }
+  const list = latestData.candles.map((c, i) =>
+    i === latestData.candles.length - 1 && currentPrice > 0
+      ? { ...c, close: currentPrice, high: Math.max(c.high, currentPrice), low: Math.min(c.low, currentPrice) }
+      : c
+  );
 
-async function refreshBalances() {
-  if (!wallet) return;
-  const [lamports, acc] = await Promise.all([
-    conn.getBalance(wallet.publicKey),
-    conn.getParsedTokenAccountsByOwner(wallet.publicKey, { mint: new PublicKey(USDC_MINT) })
-  ]);
-  solBal = lamports / 1e9;
-  usdcBal = acc.value.reduce((sum, item) =>
-    sum + Number(item.account.data.parsed.info.tokenAmount.uiAmount || 0), 0);
-}
+  const closes = list.map(c => c.close);
+  const ema9 = calcEMA(closes, 9);
+  const ema21 = calcEMA(closes, 21);
 
-function resolveTradeSol(price: number): number {
-  if (!cfg.useDynamicSize || price <= 0) return cfg.tradeSol;
-  const usableUsdc = Math.max(0, usdcBal * 0.97);
-  const byPct = (usableUsdc * (cfg.sizePctOfBalance / 100)) / price;
-  const size = Math.min(cfg.tradeSol, byPct);
-  return Math.max(0.01, Number(size.toFixed(4)));
-}
-
-function estimateRoundTripFeesUsd(solAmount: number, price: number): number {
-  return (solAmount * price) * (ROUND_TRIP_FEE_PCT / 100) + 0.02;
-}
-
-async function reclaimRent(): Promise<{ closed: number; reclaimedSol: number }> {
-  if (!wallet) throw new Error("تعمل مع المحفظة الحقيقية فقط");
-  const tokenAccounts = await conn.getParsedTokenAccountsByOwner(wallet.publicKey, { programId: TOKEN_PROGRAM_ID });
-  const emptyAccounts: Array<{ pubkey: PublicKey; lamports: number }> = [];
-  for (const item of tokenAccounts.value) {
-    const info = item.account.data.parsed.info;
-    if (Number(info.tokenAmount.uiAmount || 0) === 0 && info.mint !== USDC_MINT) {
-      emptyAccounts.push({ pubkey: item.pubkey, lamports: Number(item.account.lamports || 0) });
-    }
-  }
-  if (emptyAccounts.length === 0) return { closed: 0, reclaimedSol: 0 };
-
-  const batch = emptyAccounts.slice(0, 12);
-  const tx = new Transaction();
-  for (const account of batch) {
-    const pubkey = account.pubkey;
-    tx.add({
-      keys: [
-        { pubkey, isSigner: false, isWritable: true },
-        { pubkey: wallet.publicKey, isSigner: false, isWritable: true },
-        { pubkey: wallet.publicKey, isSigner: true, isWritable: false }
-      ],
-      programId: TOKEN_PROGRAM_ID,
-      data: Uint8Array.of(9)
-    });
-  }
-  const bh = await conn.getLatestBlockhash("confirmed");
-  tx.recentBlockhash = bh.blockhash; tx.feePayer = wallet.publicKey; tx.sign(wallet);
-  const sig = await conn.sendRawTransaction(tx.serialize(), { skipPreflight: true });
-  await conn.confirmTransaction({ signature: sig, blockhash: bh.blockhash, lastValidBlockHeight: bh.lastValidBlockHeight }, "confirmed");
-  await refreshBalances();
-  const reclaimedSol = batch.reduce((sum, account) => sum + account.lamports, 0) / 1e9;
-  await notify(`♻️ تم إغلاق ${batch.length} حساب فارغ واسترداد ~${reclaimedSol.toFixed(4)} SOL! ${SCAN_URL}${sig}`);
-  return { closed: batch.length, reclaimedSol };
-}
-
-/* Multi-Source Resilient Live Price Fetcher */
-async function getLivePrice(): Promise<number> {
-  // 1. Primary: Instant Coinbase WebSocket (0ms, no rate limits)
-  if (wsConnected && wsLivePrice > 0) {
-    activeSource = "Coinbase WS";
-    return wsLivePrice;
+  // Update Instant Indicators
+  const instantRsi = calcInstantRSI(closes, 14);
+  if (instantRsi !== null) {
+    rsiV.innerText = instantRsi.toFixed(1);
+    rsiV.style.color = instantRsi <= 32 ? "#4fd1c5" : instantRsi >= 68 ? "#f56565" : "#fbbf24";
   }
 
-  // 2. Fallback A: DexScreener Solana SOL/USDC Pool (Free, no key required)
-  try {
-    const dsRes = await fetch(DEXSCREENER_SOL, { signal: AbortSignal.timeout(4000) });
-    if (dsRes.ok) {
-      const dsJson = await dsRes.json();
-      const p = Number(dsJson?.pair?.priceUsd || 0);
-      if (p > 0) { activeSource = "DexScreener"; return p; }
-    }
-  } catch {}
-
-  // 3. Fallback B: Jupiter Lite Quote API (Free, no key required)
-  try {
-    const jupRes = await fetch(`${JUP_LITE_QUOTE}?inputMint=${SOL_MINT}&outputMint=${USDC_MINT}&amount=1000000000`, {
-      signal: AbortSignal.timeout(4000)
-    });
-    if (jupRes.ok) {
-      const jupJson = await jupRes.json();
-      const p = Number(jupJson?.outAmount || 0) / 1e6;
-      if (p > 0) { activeSource = "Jupiter Quote"; return p; }
-    }
-  } catch {}
-
-  // 4. Fallback C: Jupiter Price V3 (if API Key is provided)
-  if (JUPITER_API_KEY) {
-    try {
-      const r = await fetch(JUP_PRICE_API, {
-        headers: { "x-api-key": JUPITER_API_KEY },
-        signal: AbortSignal.timeout(4000)
-      });
-      if (r.ok) {
-        const j = await r.json();
-        const p = Number(j?.[SOL_MINT]?.usdPrice || 0);
-        if (p > 0) { activeSource = "Jupiter V3"; return p; }
-      }
-    } catch {}
+  const lastE9 = ema9[ema9.length - 1];
+  const lastE21 = ema21[ema21.length - 1];
+  if (lastE9 && lastE21) {
+    const bullish = lastE9 > lastE21;
+    trendV.innerText = bullish ? "صاعد ▲" : "هابط ▼";
+    trendV.style.color = bullish ? "#4fd1c5" : "#f56565";
   }
 
-  throw new Error("تعذر جلب السعر من جميع المصادر الاحتياطية");
-}
+  const padL = 12, padR = 66, padT = 18, padB = 24;
+  const plotW = W - padL - padR, plotH = H - padT - padB;
 
-async function syncState(p: number) {
-  lastPrice = p;
-  recordCandle(p);
-  if (!wallet) {
-    pos = "USDC";
-    highPrice = p;
-    return await notify(`🧪 بدأ الوضع التجريبي | ${isPaused ? "متوقف" : "نشط"} | السعر: $${p.toFixed(2)}`);
+  const ep = Number(latestData.entryPrice || 0);
+  const tp = ep > 0 && latestData.cfg ? ep * (1 + latestData.cfg.profitTrigger / 100) : 0;
+  const sl = ep > 0 && latestData.cfg ? ep * (1 - latestData.cfg.stopLoss / 100) : 0;
+
+  let minP = Infinity, maxP = -Infinity;
+  list.forEach(c => { if (c.low < minP) minP = c.low; if (c.high > maxP) maxP = c.high; });
+  if (ep > 0 && latestData.position === "SOL") {
+    minP = Math.min(minP, sl); maxP = Math.max(maxP, tp);
   }
-  try {
-    await refreshBalances();
-    pos = "USDC";
-    entryPrice = 0;
-    peakProfitPrice = 0;
-    heldSolAmount = 0;
-    highPrice = p;
-    const spendableSol = Math.max(0, solBal - MIN_FEES);
-    if (spendableSol > 0.001) {
-      isPaused = true;
-      await notify(`⚠️ وُجد رصيد SOL سابق (${spendableSol.toFixed(4)} SOL). تم إيقاف التداول تلقائياً للحماية.`);
-    } else {
-      await notify(`🟢 المحفظة متصلة | ${isPaused ? "وضع الاستعداد" : "التداول الآلي"}\nSOL: ${solBal.toFixed(4)} | USDC: ${usdcBal.toFixed(2)}`);
-    }
-  } catch (e) {
-    isPaused = true;
-    addLog(`⚠️ تعذرت مزامنة المحفظة؛ تم إيقاف التداول للحماية: ${e}`);
+  const span = Math.max(maxP - minP, 0.04);
+  minP -= span * 0.07; maxP += span * 0.07;
+  const yOf = p => padT + ((maxP - p) / (maxP - minP)) * plotH;
+
+  // Grid & Price Scale
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.07)";
+  ctx.lineWidth = 1;
+  ctx.font = "10px monospace";
+  ctx.fillStyle = "#7c89a6";
+  for (let i = 0; i <= 5; i++) {
+    const val = minP + ((maxP - minP) * (i / 5));
+    const y = yOf(val);
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+    ctx.fillText("$" + val.toFixed(2), W - padR + 6, y + 3);
   }
-}
 
-class SwapSubmittedError extends Error {
-  constructor(message: string) { super(message); this.name = "SwapSubmittedError"; }
-}
+  const step = plotW / list.length;
+  const cw = Math.max(2.5, Math.min(9, step * 0.58));
 
-function encodeBase64(bytes: Uint8Array): string {
-  let binary = "";
-  const chunkSize = 0x8000;
-  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunkSize, bytes.length)));
-  }
-  return btoa(binary);
-}
+  // Candlesticks
+  list.forEach((c, i) => {
+    const x = padL + i * step + step / 2;
+    const up = c.close >= c.open;
+    ctx.strokeStyle = up ? "#4fd1c5" : "#f56565";
+    ctx.fillStyle = up ? "#4fd1c5" : "#f56565";
 
-async function swapJupiter(inMint: string, outMint: string, amt: number) {
-  if (!JUPITER_API_KEY) throw new Error("JUPITER_API_KEY مطلوب لاستخدام Jupiter V2");
-  if (!wallet) throw new Error("المحاكاة لا ترسل معاملات.");
-  const headers = { "x-api-key": JUPITER_API_KEY };
-  const params = new URLSearchParams({
-    inputMint: inMint,
-    outputMint: outMint,
-    amount: String(Math.floor(amt)),
-    taker: wallet.publicKey.toBase58(),
-    slippageBps: String(cfg.slippageBps)
+    ctx.beginPath();
+    ctx.moveTo(x, yOf(c.high));
+    ctx.lineTo(x, yOf(c.low));
+    ctx.stroke();
+
+    const top = yOf(Math.max(c.open, c.close));
+    const h = Math.max(1.5, Math.abs(yOf(c.open) - yOf(c.close)));
+    ctx.fillRect(x - cw / 2, top, cw, h);
   });
-  const orderRes = await fetch(`${JUP_ORDER_API}?${params.toString()}`, {
-    headers,
-    signal: AbortSignal.timeout(10000)
-  });
-  const order = await orderRes.json();
-  if (!orderRes.ok || !order?.transaction || !order?.requestId) {
-    throw new Error(`Jupiter order failed (${orderRes.status}): ${order?.errorMessage || "no tx"}`);
-  }
 
-  const tx = VersionedTransaction.deserialize(Uint8Array.from(atob(order.transaction), c => c.charCodeAt(0)));
-  tx.sign([wallet]);
-  const signedTransaction = encodeBase64(tx.serialize());
-
-  let executeRes: Response;
-  try {
-    executeRes = await fetch(JUP_EXECUTE_API, {
-      method: "POST",
-      headers: { ...headers, "Content-Type": "application/json" },
-      body: JSON.stringify({ signedTransaction, requestId: order.requestId }),
-      signal: AbortSignal.timeout(30000)
+  // Draw EMA 9 (Fast Cyan) & EMA 21 (Gold)
+  const drawLine = (arr, color) => {
+    ctx.beginPath();
+    arr.forEach((val, i) => {
+      const x = padL + i * step + step / 2;
+      const y = yOf(val);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
     });
-  } catch (e) {
-    throw new SwapSubmittedError(`أُرسلت معاملة Jupiter بدون تأكيد نهائي؛ افحص المحفظة. ${e}`);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  };
+  drawLine(ema9, "#38bdf8");
+  drawLine(ema21, "#fbbf24");
+
+  // Active Trade Levels (Entry, TP, SL)
+  if (ep > 0 && latestData.position === "SOL") {
+    const drawLevel = (price, color, label) => {
+      const y = yOf(price);
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = color;
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = color;
+      ctx.fillText(label, padL + 4, y - 4);
+    };
+    drawLevel(ep, "#a78bfa", `Entry $${ep.toFixed(2)}`);
+    drawLevel(tp, "#4fd1c5", `TP $${tp.toFixed(2)}`);
+    drawLevel(sl, "#f56565", `SL $${sl.toFixed(2)}`);
   }
 
-  let execution: any;
-  try { execution = await executeRes.json(); }
-  catch (e) { throw new SwapSubmittedError(`تعذر قراءة رد تنفيذ Jupiter. ${e}`); }
-  if (!executeRes.ok || execution?.status !== "Success" || !execution?.signature) {
-    throw new SwapSubmittedError(`فشل/عدم تأكيد Jupiter (${execution?.status || executeRes.status}). ${execution?.error || ""}`);
-  }
-  await notify(`✅ تمت الصفقة عبر Jupiter V2! ${SCAN_URL}${execution.signature}`);
-  return execution;
-}
-
-async function swapRaydium(inMint: string, outMint: string, amt: number, exec = true) {
-  const qRes = await fetch(`${RAY_API}/compute/swap-base-in?inputMint=${inMint}&outputMint=${outMint}&amount=${Math.floor(amt)}&slippageBps=${cfg.slippageBps}&txVersion=V0`, { signal: AbortSignal.timeout(5000) });
-  if (!qRes.ok) throw new Error(`Raydium HTTP ${qRes.status}`);
-  const q = await qRes.json();
-  if (!q.success || !q.data) throw new Error("فشل تسعير Raydium");
-  if (!exec) return q.data;
-  if (!wallet) { await notify("🧪 [صفقة تجريبية عبر Raydium] تم التنفيذ!"); return q.data; }
-
-  const fee = await fetch(FEE_API, { signal: AbortSignal.timeout(4000) })
-    .then(r => r.json())
-    .then(j => String(Math.min(Number(j?.data?.default?.m || cfg.maxFeeMicroLamports), cfg.maxFeeMicroLamports)))
-    .catch(() => String(cfg.maxFeeMicroLamports));
-
-  const txRes = await fetch(`${RAY_API}/transaction/swap-base-in`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ computeUnitPriceMicroLamports: fee, swapResponse: q, txVersion: "V0", wallet: wallet.publicKey.toBase58(), wrapSol: inMint === SOL_MINT, unwrapSol: outMint === SOL_MINT }),
-    signal: AbortSignal.timeout(8000)
-  });
-  const txD = await txRes.json();
-  if (!txD.success || !txD.data?.length) throw new Error("فشل بناء معاملة Raydium");
-
-  for (const item of txD.data) {
-    const tx = VersionedTransaction.deserialize(Uint8Array.from(atob(item.transaction), c => c.charCodeAt(0)));
-    tx.sign([wallet]);
-    let sig: string;
-    try {
-      sig = await conn.sendRawTransaction(tx.serialize(), { skipPreflight: false, maxRetries: 3 });
-    } catch (e) {
-      throw new SwapSubmittedError(`تعذر التأكد من إرسال Raydium. ${e}`);
-    }
-    try {
-      const conf = await conn.confirmTransaction(sig, "confirmed");
-      if (conf.value.err) throw new Error("فشلت المعاملة على الشبكة");
-    } catch (e) {
-      throw new SwapSubmittedError(`أُرسلت Raydium بدون تأكيد نهائي: ${sig}. ${e}`);
-    }
-    await notify(`✅ تمت الصفقة (Raydium)! ${SCAN_URL}${sig}`);
-  }
-  return q.data;
-}
-
-async function executeSwapSmart(inMint: string, outMint: string, amt: number) {
-  if (!wallet) {
-    await notify("🧪 محاكاة فقط: لم يتم إرسال أي معاملة حقيقية.");
-    return { simulated: true };
-  }
-  if (cfg.dexEngine === "JUPITER") {
-    try { return await swapJupiter(inMint, outMint, amt); } catch (e) {
-      if (e instanceof SwapSubmittedError) throw e;
-      addLog(`⚠️ تعذر Jupiter؛ تجربة Raydium: ${e}`);
-      return await swapRaydium(inMint, outMint, amt, true);
-    }
-  } else {
-    try { return await swapRaydium(inMint, outMint, amt, true); } catch (e) {
-      if (e instanceof SwapSubmittedError) throw e;
-      addLog(`⚠️ تعذر Raydium؛ تجربة Jupiter: ${e}`);
-      return await swapJupiter(inMint, outMint, amt);
-    }
-  }
-}
-
-async function executeBuy(p: number, reason: string) {
-  if (p <= 0) throw new Error("السعر غير متاح حالياً");
-  ensureDailyReset();
-  if (dailyPnL <= -Math.abs(cfg.maxDailyLoss)) {
-    isPaused = true;
-    throw new Error(`تم بلوغ حد الخسارة اليومية ($${cfg.maxDailyLoss}).`);
+  // Live Current Price Line
+  if (currentPrice > 0) {
+    const cy = yOf(currentPrice);
+    ctx.setLineDash([2, 2]);
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.6)";
+    ctx.beginPath(); ctx.moveTo(padL, cy); ctx.lineTo(W - padR, cy); ctx.stroke();
+    ctx.setLineDash([]);
   }
 
-  const tradeSize = resolveTradeSol(p);
-  const requiredUsdc = tradeSize * p;
-
-  if (wallet) {
-    await refreshBalances();
-    if (solBal < MIN_FEES) throw new Error(`رصيد SOL غير كافٍ للرسوم (${solBal.toFixed(4)})`);
-    if (usdcBal < requiredUsdc * 1.02) throw new Error(`رصيد USDC غير كافٍ ($${usdcBal.toFixed(2)})`);
-  } else if (usdcBal < requiredUsdc) {
-    throw new Error(`رصيد المحاكاة غير كافٍ ($${usdcBal.toFixed(2)})`);
-  }
-
-  const solBefore = solBal;
-  await executeSwapSmart(USDC_MINT, SOL_MINT, requiredUsdc * 1e6);
-
-  if (wallet) {
-    await refreshBalances();
-    heldSolAmount = Math.max(0.001, solBal - solBefore);
-  } else {
-    usdcBal -= requiredUsdc;
-    solBal += tradeSize;
-    heldSolAmount = tradeSize;
-  }
-
-  pos = "SOL";
-  entryPrice = p;
-  peakProfitPrice = p;
-  dipActive = false;
-  profitTrailActive = false;
-  recordMarker("BUY", p);
-  await notify(`🟢 شراء ${heldSolAmount.toFixed(4)} SOL بسعر $${p.toFixed(3)} | السبب: ${reason}`);
-}
-
-async function executeSell(p: number, reason: string) {
-  if (p <= 0) throw new Error("السعر غير متاح حالياً");
-  if (pos !== "SOL" || heldSolAmount <= 0) throw new Error("لا توجد صفقة SOL مفتوحة للبيع");
-
-  const sellAmt = heldSolAmount;
-  if (wallet) {
-    await refreshBalances();
-    const maxSellable = Math.max(0, solBal - MIN_FEES);
-    if (maxSellable < 0.001) throw new Error("رصيد SOL المتاح للبيع أقل من الحد الأدنى");
-    const actualSell = Math.min(sellAmt, maxSellable);
-    await executeSwapSmart(SOL_MINT, USDC_MINT, actualSell * 1e9);
-    await refreshBalances();
-  } else {
-    usdcBal += sellAmt * p;
-    solBal = Math.max(0, solBal - sellAmt);
-  }
-
-  const grossPnL = (p - entryPrice) * sellAmt;
-  const fees = estimateRoundTripFeesUsd(sellAmt, p);
-  const netTradePnL = grossPnL - fees;
-
-  totalPnL += netTradePnL;
-  dailyPnL += netTradePnL;
-  if (netTradePnL >= 0) {
-    winCount++;
-    consecutiveLosses = 0;
-  } else {
-    lossCount++;
-    consecutiveLosses++;
-    if (consecutiveLosses >= cfg.maxConsecutiveLoss) {
-      cooldownUntil = Date.now() + cfg.cooldownMinutes * 60000;
-      addLog(`⏸️ تفعيل التهدئة لمدة ${cfg.cooldownMinutes} دقيقة بعد ${consecutiveLosses} خسائر متتالية.`);
+  // Hover Tooltip
+  if (hoverX >= padL && hoverX <= W - padR) {
+    const idx = Math.min(list.length - 1, Math.max(0, Math.floor((hoverX - padL) / step)));
+    const c = list[idx];
+    if (c) {
+      tip.style.display = "block";
+      tip.innerText = `O:${c.open.toFixed(2)} H:${c.high.toFixed(2)} L:${c.low.toFixed(2)} C:${c.close.toFixed(2)} | EMA9:${ema9[idx].toFixed(2)}`;
     }
   }
 
-  pos = "USDC";
-  entryPrice = 0;
-  peakProfitPrice = 0;
-  heldSolAmount = 0;
-  highPrice = p;
-  dipActive = false;
-  profitTrailActive = false;
-  recordMarker("SELL", p);
-  await notify(`🔴 بيع ${sellAmt.toFixed(4)} SOL بسعر $${p.toFixed(3)} | الصافي: ${netTradePnL >= 0 ? "+" : ""}$${netTradePnL.toFixed(3)} | السبب: ${reason}`);
+  ctx.restore();
 }
+requestAnimationFrame(renderLoop);
 
-/* 1-Second High-Speed Trading Loop */
-async function tick() {
-  if (isTrading) return;
-  isTrading = true;
+async function ref() {
+  if (isFetching) return;
+  isFetching = true;
   try {
-    ensureDailyReset();
-    if (Date.now() - lastChartResetAt >= CHART_RESET_INTERVAL_MS) {
-      clearHourlyChartMemory();
+    const headers = adminPass ? { "x-admin-pass": adminPass } : {};
+    const r = await fetch(`/api/status?tf=${selectedTimeframe}`, { headers });
+    const d = await r.json();
+    latestData = d;
+    chartDirty = true;
+
+    bdg.innerText = d.paused ? "⏸️ متوقف" : "🟢 يعمل الآن";
+    posV.innerText = d.position || "USDC";
+    pnlV.innerText = (d.netPnl >= 0 ? "+" : "") + "$" + Number(d.netPnl || 0).toFixed(2);
+    pnlV.style.color = (d.netPnl || 0) >= 0 ? "#4fd1c5" : "#f56565";
+    winV.innerText = (d.winRate || 0) + "%";
+    uV.innerText = d.usdcBalance !== undefined ? "$" + Number(d.usdcBalance).toFixed(2) : "🔒";
+    sV.innerText = d.solBalance !== undefined ? Number(d.solBalance).toFixed(3) : "🔒";
+
+    if (Array.isArray(d.logs)) {
+      lLst.innerHTML = d.logs.map(l => `<div class="pro-log-row"><span>${l}</span></div>`).join("");
     }
-
-    const p = await getLivePrice();
-    lastPrice = p;
-    recordCandle(p);
-
-    if (isPaused) return;
-    if (!hasEnoughStrategyData()) {
-      softLog("warmup", `⏳ تجميع البيانات الأولية (${candles.length}/${MIN_STRATEGY_CANDLES + 1} شمعة)...`);
-      return;
-    }
-
-    const ema20 = emaLine[emaLine.length - 1] || p;
-    const ema9 = ema9Line[ema9Line.length - 1] || p;
-    const ema21 = ema21Line[ema21Line.length - 1] || p;
-
-    if (pos === "USDC") {
-      if (Date.now() < cooldownUntil) {
-        const rem = Math.ceil((cooldownUntil - Date.now()) / 60000);
-        softLog("cooldown", `⏳ فترة تهدئة نشطة (متبقي ${rem} دقيقة)...`, 30000);
-        return;
-      }
-
-      if (p > highPrice) highPrice = p;
-      const dropPct = highPrice > 0 ? ((highPrice - p) / highPrice) * 100 : 0;
-
-      if (!dipActive && dropPct >= cfg.dipTrigger) {
-        dipActive = true;
-        lowPrice = p;
-        addLog(`📉 رصد هبوط -${dropPct.toFixed(2)}% (قمة $${highPrice.toFixed(2)}) -> ترقب القاع...`);
-      }
-
-      if (dipActive) {
-        if (p < lowPrice) lowPrice = p;
-        const bouncePct = lowPrice > 0 ? ((p - lowPrice) / lowPrice) * 100 : 0;
-
-        if (bouncePct >= cfg.cancelDipBounce) {
-          dipActive = false;
-          highPrice = p;
-          addLog(`🔄 إلغاء ترقب القاع بعد ارتداد حاد +${bouncePct.toFixed(2)}%`);
-          return;
-        }
-
-        const emaGapPct = ((ema20 - p) / ema20) * 100;
-        const trendOk = !cfg.requireUptrend || (emaGapPct <= cfg.emaTrendGapPct && ema9 >= ema21 * 0.998);
-        const rsiOk = currentRSI <= cfg.rsiMaxBuy;
-
-        if (bouncePct >= cfg.buyBounce && rsiOk && trendOk) {
-          await executeBuy(p, `ارتداد +${bouncePct.toFixed(2)}% | RSI:${currentRSI.toFixed(1)} | EMA9/21`);
-        } else {
-          softLog("watch_dip", `👀 ترقب ارتداد: +${bouncePct.toFixed(2)}%/${cfg.buyBounce}% | RSI: ${currentRSI.toFixed(1)}/${cfg.rsiMaxBuy}`);
-        }
-      } else {
-        softLog("scan", `🔍 مراقبة السوق: $${p.toFixed(3)} | هبوط من القمة: -${dropPct.toFixed(2)}% | RSI: ${currentRSI.toFixed(1)}`);
-      }
-    } else if (pos === "SOL" && entryPrice > 0) {
-      if (p > peakProfitPrice) peakProfitPrice = p;
-      const pnlPct = ((p - entryPrice) / entryPrice) * 100;
-      const dropFromPeakPct = ((peakProfitPrice - p) / peakProfitPrice) * 100;
-
-      if (pnlPct <= -cfg.stopLoss) {
-        await executeSell(p, `وقف خسارة (${pnlPct.toFixed(2)}%)`);
-        return;
-      }
-
-      if (!profitTrailActive && pnlPct >= cfg.profitTrigger) {
-        profitTrailActive = true;
-        addLog(`🎯 تفعيل التتبع المتحرك للربح عند +${pnlPct.toFixed(2)}%`);
-      }
-
-      if (profitTrailActive && dropFromPeakPct >= cfg.trailDrop) {
-        const netEstPct = pnlPct - ROUND_TRIP_FEE_PCT;
-        if (netEstPct >= cfg.minNetProfitPct) {
-          await executeSell(p, `جني ربح متحرك (+${pnlPct.toFixed(2)}% صافي ~+${netEstPct.toFixed(2)}%)`);
-        }
-      } else {
-        softLog("in_pos", `📈 صفقة مفتوحة: دخول $${entryPrice.toFixed(2)} | حالي $${p.toFixed(2)} (${pnlPct >= 0 ? "+" : ""}${pnlPct.toFixed(2)}%)`);
-      }
-    }
-  } catch (e) {
-    softLog("tick_err", `⚠️ خطأ في الدورة: ${e}`, 10000);
-  } finally {
-    isTrading = false;
+  } catch {} finally {
+    isFetching = false;
   }
 }
-
-/* Built-in HTTP & API Server */
-function isAuthorized(req: Request): boolean {
-  if (!ADMIN_PASS) return false;
-  return (req.headers.get("x-admin-pass") || "").trim() === ADMIN_PASS;
-}
-
-Deno.serve({ port: PORT }, async (req: Request) => {
-  const url = new URL(req.url);
-
-  if (url.pathname === "/api/status") {
-    const tf = Number(url.searchParams.get("tf") || 1);
-    const series = chartSeries[tf] || candles;
-    const totalTrades = winCount + lossCount;
-    const winRate = totalTrades > 0 ? Math.round((winCount / totalTrades) * 100) : 0;
-    const authed = isAuthorized(req);
-
-    return Response.json({
-      paused: isPaused,
-      position: pos,
-      lastPrice,
-      entryPrice,
-      rsi: currentRSI,
-      netPnl: totalPnL,
-      winRate,
-      source: activeSource,
-      candles: series,
-      markers,
-      ema: emaLine,
-      logs,
-      cfg: authed ? cfg : undefined,
-      usdcBalance: authed ? usdcBal : undefined,
-      solBalance: authed ? solBal : undefined
-    });
-  }
-
-  if (url.pathname === "/api/control" && req.method === "POST") {
-    if (!isAuthorized(req)) {
-      return Response.json({ error: "كلمة المرور غير صحيحة" }, { status: 401 });
-    }
-    try {
-      const body = await req.json();
-      const action = body?.action;
-
-      if (action === "TOGGLE_PAUSE") {
-        isPaused = !isPaused;
-        addLog(isPaused ? "⏸️ تم إيقاف التداول الآلي يدوياً" : "▶️ تم تشغيل التداول الآلي");
-        return Response.json({ ok: true });
-      }
-      if (action === "BUY") {
-        if (pos === "SOL") return Response.json({ error: "توجد صفقة SOL مفتوحة بالفعل" }, { status: 400 });
-        const p = lastPrice || await getLivePrice();
-        await executeBuy(p, "شراء يدوي من اللوحة");
-        return Response.json({ ok: true, msg: "تم تنفيذ الشراء اليدوي" });
-      }
-      if (action === "SELL") {
-        if (pos !== "SOL") return Response.json({ error: "لا توجد صفقة SOL لبيعها" }, { status: 400 });
-        const p = lastPrice || await getLivePrice();
-        await executeSell(p, "بيع طارئ من اللوحة");
-        return Response.json({ ok: true, msg: "تم تنفيذ البيع الطارئ" });
-      }
-      if (action === "UPDATE_CFG") {
-        Object.assign(cfg, body);
-        delete (cfg as any).action;
-        addLog("⚙️ تم تحديث إعدادات الاستراتيجية في الذاكرة (RAM)");
-        return Response.json({ ok: true, msg: "تم حفظ الإعدادات بنجاح" });
-      }
-      if (action === "RECLAIM_RENT") {
-        const res = await reclaimRent();
-        return Response.json({ ok: true, msg: `تم إغلاق ${res.closed} حساب واسترداد ${res.reclaimedSol.toFixed(4)} SOL` });
-      }
-      if (action === "RESET_STATS") {
-        logs.length = 0;
-        totalPnL = 0;
-        winCount = 0;
-        lossCount = 0;
-        consecutiveLosses = 0;
-        addLog("🧹 تم مسح السجل وإعادة ضبط الإحصائيات");
-        return Response.json({ ok: true });
-      }
-      return Response.json({ error: "أمر غير معروف" }, { status: 400 });
-    } catch (e) {
-      return Response.json({ error: String(e) }, { status: 500 });
-    }
-  }
-
-  if (url.pathname === "/ui.js") {
-    try {
-      const js = await Deno.readTextFile("./ui.js");
-      return new Response(js, { headers: { "Content-Type": "application/javascript; charset=utf-8" } });
-    } catch {
-      return new Response("// ui.js not found", { status: 404 });
-    }
-  }
-
-  const html = `<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SOLANA PRO TERMINAL</title>
-</head>
-<body>
-  <script src="/ui.js"></script>
-</body>
-</html>`;
-  return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } });
-});
-
-/* Bootstrap */
-(async () => {
-  startMarketWebSocket();
-  await loadHistory();
-  try {
-    const initialPrice = await getLivePrice();
-    await syncState(initialPrice);
-  } catch (e) {
-    addLog(`⚠️ تعذر جلب السعر الابتدائي: ${e}`);
-  }
-  setInterval(tick, 1000);
-})();
+setInterval(ref, 1000);
+ref();
