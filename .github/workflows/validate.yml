@@ -2,7 +2,7 @@ name: Deno validation
 
 on:
   push:
-    branches: [master]
+    branches: [master, 'hardening/**']
   pull_request:
     branches: [master]
 
