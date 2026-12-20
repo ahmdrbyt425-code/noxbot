@@ -934,6 +934,19 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     });
   }
 
+  if (url.pathname === "/api/collective-status" && req.method === "GET") {
+    return Response.json({
+      available: false,
+      depositsEnabled: false,
+      withdrawalsEnabled: false,
+      tradingEnabled: false,
+      databaseConfigured: Boolean(Deno.env.get("DATABASE_URL")),
+      separateSignerConfigured: Boolean(Deno.env.get("COLLECTIVE_PRIVATE_KEY")),
+      feeWalletConfigured: Boolean(Deno.env.get("PLATFORM_FEE_WALLET")),
+      message: "خدمة الصندوق الجماعي لم تُربط بعد بخادم Noxbot الرئيسي. الإيداع والسحب والتداول الجماعي متوقفة للحماية."
+    }, { headers: { "Cache-Control": "no-store" } });
+  }
+
   if (url.pathname === "/api/wallet-check" && req.method === "GET") {
     if (!isAuthorized(req)) {
       return Response.json({ error: "كلمة المرور غير صحيحة" }, { status: 401 });
