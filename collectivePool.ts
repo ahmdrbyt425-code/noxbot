@@ -163,7 +163,11 @@ async function readJson(req: Request): Promise<Record<string, unknown>> {
 
 function validWallet(value: unknown): string {
   if (typeof value !== "string") throw new Error("عنوان المحفظة مطلوب.");
-  return new PublicKey(value).toBase58();
+  const wallet = new PublicKey(value).toBase58();
+  if (wallet === botWallet || wallet === PLATFORM_FEE_WALLET) {
+    throw new Error("لا يمكن استخدام محفظة الصندوق أو محفظة العمولة كحساب مشترك.");
+  }
+  return wallet;
 }
 
 async function sha256(value: string): Promise<string> {
@@ -353,7 +357,7 @@ export async function distributeTradeResult(
       `;
       await db`
         INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
-        VALUES (${share.wallet}, 'trade_settlement', ${share.pnlLamports.toString()},
+        VALUES (${share.wallet}, 'trade_settlement', ${share.returnedLamports.toString()},
           ${"trade-close:" + tradeId + ":" + share.wallet},
           ${db.json({ tradeId, investedLamports: share.investedLamports.toString(),
             returnedLamports: share.returnedLamports.toString(), grossPnlLamports: grossPnlLamports.toString(),
@@ -442,18 +446,20 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
     }),
   );
   tx.sign(botKeypair);
+  const expectedSignature = bs58.encode(tx.signature!);
+  await sql`
+    UPDATE pool_withdrawals SET signature = ${expectedSignature}, status = 'submitted', updated_at = NOW()
+    WHERE withdrawal_id = ${withdrawalId}
+  `;
   let signature: string;
   try {
     signature = await connection.sendRawTransaction(tx.serialize(), { maxRetries: 3 });
+    if (signature !== expectedSignature) throw new Error("توقيع المعاملة المستلمة لا يطابق التوقيع المحفوظ.");
   } catch (error) {
     await sql`UPDATE pool_withdrawals SET status = 'needs_review', updated_at = NOW() WHERE withdrawal_id = ${withdrawalId}`;
     throw new Error("تعذر حسم نتيجة إرسال السحب. حُجز الرصيد لمنع تكرار التحويل؛ راجع حالة المعاملة قبل إعادة المحاولة.");
   }
 
-  await sql`
-    UPDATE pool_withdrawals SET signature = ${signature}, status = 'submitted', updated_at = NOW()
-    WHERE withdrawal_id = ${withdrawalId}
-  `;
   try {
     await connection.confirmTransaction({ signature, ...latest }, "confirmed");
   } catch {
