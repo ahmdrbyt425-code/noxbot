@@ -19,6 +19,8 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      - name: Install npm dependencies
+        run: npm ci
       - name: Check application types
         run: deno check index.ts
       - name: Check dashboard JavaScript syntax
