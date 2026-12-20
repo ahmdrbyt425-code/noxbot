@@ -88,7 +88,7 @@ async function initializeDatabase() {
       snapshot JSONB NOT NULL,
       gross_pnl_lamports BIGINT,
       gas_lamports BIGINT,
-      status TEXT NOT NULL CHECK (status IN ('open','closed','needs_review'))
+      status TEXT NOT NULL CHECK (status IN ('open','closed','needs_review','cancelled'))
     )
   `;
   await sql`
@@ -239,6 +239,10 @@ async function verifyAndCreditDeposit(signatureInput: unknown, wallet: string) {
   if (!sender?.signer) throw new Error("محفظة المشترك لم توقّع معاملة الإيداع.");
   const instructions = tx.transaction.message.instructions as any[];
   const amount = sumVerifiedIncomingTransfers(instructions, wallet, botWallet);
+  const botIndex = keys.findIndex((key: any) => key.pubkey.toBase58() === botWallet);
+  if (botIndex < 0) throw new Error("محفظة الصندوق غير موجودة في سجل المعاملة.");
+  const netReceived = BigInt(tx.meta.postBalances[botIndex] - tx.meta.preBalances[botIndex]);
+  if (netReceived < amount) throw new Error("صافي المبلغ الذي وصل إلى الصندوق أقل من التحويل المسجل؛ لم يُحتسب الإيداع.");
   const signatureSeen = await sql`SELECT signature FROM pool_deposits WHERE signature = ${signature} LIMIT 1`;
   if (signatureSeen.length) throw new Error("تم احتساب هذه المعاملة من قبل.");
   await sql.begin(async db => {
@@ -378,6 +382,7 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
   );
   const feeQuote = await connection.getFeeForMessage(quoteTx.compileMessage(), "confirmed");
   if (feeQuote.value === null) throw new Error("تعذر تقدير رسوم شبكة Solana؛ لم يتم خصم أي رصيد.");
+  if (grossLamports > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('مبلغ السحب أكبر من الحد الآمن لمعالجة معاملات Solana.');
   const feePlan = calculateWithdrawal(grossLamports, BigInt(feeQuote.value));
   const withdrawalId = crypto.randomUUID();
 
@@ -425,8 +430,8 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
   try {
     signature = await connection.sendRawTransaction(tx.serialize(), { maxRetries: 3 });
   } catch (error) {
-    await releaseFailedWithdrawal(withdrawalId, wallet, grossLamports, String(error));
-    throw new Error("تعذر إرسال السحب؛ أُعيد الرصيد إلى الحساب.");
+    await sql`UPDATE pool_withdrawals SET status = 'needs_review', updated_at = NOW() WHERE withdrawal_id = ${withdrawalId}`;
+    throw new Error("تعذر حسم نتيجة إرسال السحب. حُجز الرصيد لمنع تكرار التحويل؛ راجع حالة المعاملة قبل إعادة المحاولة.");
   }
 
   await sql`
@@ -475,22 +480,39 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
         ${db.json({ signature, platformFeeLamports: feePlan.platformFeeLamports.toString(),
           actualNetworkFeeLamports: actualFee.toString(), netLamports: feePlan.netLamports.toString() })})
     `;
+    await db`
+      INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
+      VALUES (${PLATFORM_FEE_WALLET}, 'withdrawal_fee', ${feePlan.platformFeeLamports.toString()},
+        ${"withdrawal-fee:" + withdrawalId}, ${db.json({ signature, fromWallet: wallet })})
+    `;
   });
   return { signature, status: "confirmed", netLamports: feePlan.netLamports.toString(),
     feeLamports: feePlan.platformFeeLamports.toString(), networkFeeLamports: actualFee.toString() };
 }
 
-async function releaseFailedWithdrawal(id: string, wallet: string, gross: bigint, reason: string) {
-  await sql.begin(async db => {
-    const rows = await db`SELECT status FROM pool_withdrawals WHERE withdrawal_id = ${id} FOR UPDATE`;
-    if (!rows.length || rows[0].status !== "reserved") return;
-    await db`UPDATE pool_participants SET available_lamports = available_lamports + ${gross.toString()} WHERE wallet = ${wallet}`;
-    await db`UPDATE pool_withdrawals SET status = 'failed', updated_at = NOW() WHERE withdrawal_id = ${id}`;
-    await db`
-      INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
-      VALUES (${wallet}, 'withdrawal_release', ${gross.toString()}, ${"withdrawal-release:" + id},
-        ${db.json({ reason })})
-    `;
+export async function cancelTradeAllocation(tradeId: string, reason = "buy_not_executed") {
+  if (!TRADING_ENABLED) throw new Error("إلغاء تخصيصات التداول متوقف حتى تفعيل بوابات التداول.");
+  return await sql.begin(async db => {
+    const rows = await db`SELECT snapshot, status FROM pool_trades WHERE trade_id = ${tradeId} FOR UPDATE`;
+    if (!rows.length) throw new Error("الصفقة غير موجودة.");
+    if (rows[0].status !== "open") throw new Error("لا يمكن إلغاء تخصيص صفقة تمت تسويتها.");
+    const snapshot = rows[0].snapshot as TradeSnapshot;
+    for (const share of snapshot.shares) {
+      await db`
+        UPDATE pool_participants
+        SET allocated_lamports = GREATEST(0, allocated_lamports - ${share.investedLamports.toString()}),
+            available_lamports = available_lamports + ${share.investedLamports.toString()},
+            updated_at = NOW()
+        WHERE wallet = ${share.wallet}
+      `;
+      await db`
+        INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
+        VALUES (${share.wallet}, 'trade_cancel', ${share.investedLamports.toString()},
+          ${"trade-cancel:" + tradeId + ":" + share.wallet}, ${db.json({ tradeId, reason })})
+      `;
+    }
+    await db`UPDATE pool_trades SET status = 'cancelled', closed_at = NOW() WHERE trade_id = ${tradeId}`;
+    return { tradeId, cancelled: true };
   });
 }
 
@@ -539,7 +561,8 @@ body{margin:0;background:#0b1220;color:#e5edf8;font:16px system-ui;padding:18px}
 let walletAddress="",sessionToken="";
 async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",headers:{"content-type":"application/json",...(sessionToken?{authorization:"Bearer "+sessionToken}:{})},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||"حدث خطأ");return d}
 async function loadPool(){try{const d=await api("/api/pool-info");document.getElementById("pool").innerText="إجمالي الصندوق: "+d.totalSol+" SOL | المشتركون: "+d.participantsCount+" | الصفقات: "+d.tradesCount+" | حالة التداول الجماعي: "+(d.tradingEnabled?"مفعّل":"متوقف");}catch(e){document.getElementById("pool").innerText=e.message}}
-async function connectWallet(){try{const provider=window.phantom?.solana||window.solana;if(!provider)throw Error("افتح الموقع من متصفح Phantom أو ثبّت المحفظة.");const response=await provider.connect();walletAddress=response.publicKey.toString();const c=await api("/api/auth/challenge",{wallet:walletAddress});const signed=await provider.signMessage(new TextEncoder().encode(c.message),"utf8");const bytes=signed.signature;const signature=window.bs58?window.bs58.encode(bytes):btoa(String.fromCharCode(...bytes));const v=await api("/api/auth/verify",{wallet:walletAddress,nonce:c.nonce,signature});sessionToken=v.token;document.getElementById("wallet").innerText=walletAddress;document.getElementById("account").classList.remove("hidden");await refreshBalance()}catch(e){document.getElementById("msg").innerText=e.message}}
+function encodeBase58(bytes){const alphabet="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";let digits=[0];for(const byte of bytes){let carry=byte;for(let i=0;i<digits.length;i++){carry+=digits[i]<<8;digits[i]=carry%58;carry=Math.floor(carry/58)}while(carry){digits.push(carry%58);carry=Math.floor(carry/58)}}let out="";for(let i=0;i<bytes.length&&bytes[i]===0;i++)out+="1";for(let i=digits.length-1;i>=0;i--)out+=alphabet[digits[i]];return out}
+async function connectWallet(){try{const provider=window.phantom?.solana||window.solana;if(!provider)throw Error("افتح الموقع من متصفح Phantom أو ثبّت المحفظة.");const response=await provider.connect();walletAddress=response.publicKey.toString();const c=await api("/api/auth/challenge",{wallet:walletAddress});const signed=await provider.signMessage(new TextEncoder().encode(c.message),"utf8");const signature=encodeBase58(signed.signature);const v=await api("/api/auth/verify",{wallet:walletAddress,nonce:c.nonce,signature});sessionToken=v.token;document.getElementById("wallet").innerText=walletAddress;document.getElementById("account").classList.remove("hidden");await refreshBalance()}catch(e){document.getElementById("msg").innerText=e.message}}
 async function refreshBalance(){try{const d=await api("/api/balance");document.getElementById("balance").innerHTML="<div>متاح<br><b>"+d.availableSol+" SOL</b></div><div>في صفقات<br><b>"+d.allocatedSol+" SOL</b></div><div>صافي الربح<br><b>"+d.netProfitSol+" SOL</b></div>";}catch(e){document.getElementById("msg").innerText=e.message}}
 async function deposit(){try{const d=await api("/api/deposit",{signature:document.getElementById("signature").value});document.getElementById("msg").innerText="تم تسجيل الإيداع بلا عمولة: "+d.creditedLamports+" lamports";await refreshBalance();}catch(e){document.getElementById("msg").innerText=e.message}}
 async function withdraw(){try{const amount=document.getElementById("withdrawAmount").value;const key=crypto.randomUUID().replaceAll("-","");const d=await api("/api/withdraw",{amountSol:amount,idempotencyKey:key});document.getElementById("msg").innerText="تم السحب. رقم المعاملة: "+d.signature+"\nالصافي: "+d.netLamports+" lamports";await refreshBalance();}catch(e){document.getElementById("msg").innerText=e.message}}
