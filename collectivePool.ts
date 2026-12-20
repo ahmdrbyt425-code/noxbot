@@ -305,10 +305,18 @@ export async function allocatePoolForTrade(tokenMint: string, allocationBps = 8_
           ${"trade-open:" + tradeId + ":" + wallet}, ${db.json({ tradeId, tokenMint })})
       `;
     }
+    const savedSnapshot = {
+      ...snapshot,
+      totalInvestedLamports: snapshot.totalInvestedLamports.toString(),
+      shares: snapshot.shares.map(share => ({
+        wallet: share.wallet,
+        investedLamports: share.investedLamports.toString(),
+      })),
+    };
     await db`
       INSERT INTO pool_trades(trade_id, token_mint, opened_at, total_invested_lamports, snapshot, status)
       VALUES (${tradeId}, ${tokenMint}, TO_TIMESTAMP(${openedAt / 1000}),
-        ${snapshot.totalInvestedLamports.toString()}, ${db.json(snapshot)}, 'open')
+        ${snapshot.totalInvestedLamports.toString()}, ${db.json(savedSnapshot)}, 'open')
     `;
     return snapshot;
   });
@@ -324,7 +332,15 @@ export async function distributeTradeResult(
     const rows = await db`SELECT snapshot, status FROM pool_trades WHERE trade_id = ${tradeId} FOR UPDATE`;
     if (!rows.length) throw new Error("الصفقة غير موجودة في سجل الصندوق.");
     if (rows[0].status !== "open") throw new Error("تمت تسوية هذه الصفقة أو إيقافها مسبقاً.");
-    const snapshot = rows[0].snapshot as TradeSnapshot;
+    const saved = rows[0].snapshot as any;
+    const snapshot: TradeSnapshot = {
+      ...saved,
+      totalInvestedLamports: BigInt(saved.totalInvestedLamports),
+      shares: saved.shares.map((share: any) => ({
+        wallet: String(share.wallet),
+        investedLamports: BigInt(share.investedLamports),
+      })),
+    };
     const settlement = settleTrade(snapshot, grossPnlLamports, actualGasLamports);
     for (const share of settlement.shares) {
       await db`
@@ -496,7 +512,15 @@ export async function cancelTradeAllocation(tradeId: string, reason = "buy_not_e
     const rows = await db`SELECT snapshot, status FROM pool_trades WHERE trade_id = ${tradeId} FOR UPDATE`;
     if (!rows.length) throw new Error("الصفقة غير موجودة.");
     if (rows[0].status !== "open") throw new Error("لا يمكن إلغاء تخصيص صفقة تمت تسويتها.");
-    const snapshot = rows[0].snapshot as TradeSnapshot;
+    const saved = rows[0].snapshot as any;
+    const snapshot: TradeSnapshot = {
+      ...saved,
+      totalInvestedLamports: BigInt(saved.totalInvestedLamports),
+      shares: saved.shares.map((share: any) => ({
+        wallet: String(share.wallet),
+        investedLamports: BigInt(share.investedLamports),
+      })),
+    };
     for (const share of snapshot.shares) {
       await db`
         UPDATE pool_participants
@@ -561,7 +585,7 @@ body{margin:0;background:#0b1220;color:#e5edf8;font:16px system-ui;padding:18px}
 let walletAddress="",sessionToken="";
 async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",headers:{"content-type":"application/json",...(sessionToken?{authorization:"Bearer "+sessionToken}:{})},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||"حدث خطأ");return d}
 async function loadPool(){try{const d=await api("/api/pool-info");document.getElementById("pool").innerText="إجمالي الصندوق: "+d.totalSol+" SOL | المشتركون: "+d.participantsCount+" | الصفقات: "+d.tradesCount+" | حالة التداول الجماعي: "+(d.tradingEnabled?"مفعّل":"متوقف");}catch(e){document.getElementById("pool").innerText=e.message}}
-function encodeBase58(bytes){const alphabet="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";let digits=[0];for(const byte of bytes){let carry=byte;for(let i=0;i<digits.length;i++){carry+=digits[i]<<8;digits[i]=carry%58;carry=Math.floor(carry/58)}while(carry){digits.push(carry%58);carry=Math.floor(carry/58)}}let out="";for(let i=0;i<bytes.length&&bytes[i]===0;i++)out+="1";for(let i=digits.length-1;i>=0;i--)out+=alphabet[digits[i]];return out}
+function encodeBase58(bytes){const alphabet="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";let zeros=0;while(zeros<bytes.length&&bytes[zeros]===0)zeros++;let digits=[];for(let j=zeros;j<bytes.length;j++){let carry=bytes[j];for(let i=0;i<digits.length;i++){carry+=digits[i]*256;digits[i]=carry%58;carry=Math.floor(carry/58)}while(carry){digits.push(carry%58);carry=Math.floor(carry/58)}}let out="1".repeat(zeros);for(let i=digits.length-1;i>=0;i--)out+=alphabet[digits[i]];return out||"1"}
 async function connectWallet(){try{const provider=window.phantom?.solana||window.solana;if(!provider)throw Error("افتح الموقع من متصفح Phantom أو ثبّت المحفظة.");const response=await provider.connect();walletAddress=response.publicKey.toString();const c=await api("/api/auth/challenge",{wallet:walletAddress});const signed=await provider.signMessage(new TextEncoder().encode(c.message),"utf8");const signature=encodeBase58(signed.signature);const v=await api("/api/auth/verify",{wallet:walletAddress,nonce:c.nonce,signature});sessionToken=v.token;document.getElementById("wallet").innerText=walletAddress;document.getElementById("account").classList.remove("hidden");await refreshBalance()}catch(e){document.getElementById("msg").innerText=e.message}}
 async function refreshBalance(){try{const d=await api("/api/balance");document.getElementById("balance").innerHTML="<div>متاح<br><b>"+d.availableSol+" SOL</b></div><div>في صفقات<br><b>"+d.allocatedSol+" SOL</b></div><div>صافي الربح<br><b>"+d.netProfitSol+" SOL</b></div>";}catch(e){document.getElementById("msg").innerText=e.message}}
 async function deposit(){try{const d=await api("/api/deposit",{signature:document.getElementById("signature").value});document.getElementById("msg").innerText="تم تسجيل الإيداع بلا عمولة: "+d.creditedLamports+" lamports";await refreshBalance();}catch(e){document.getElementById("msg").innerText=e.message}}
