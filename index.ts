@@ -66,6 +66,7 @@ let lastPrice = 0;
 let highPrice = 0;
 let lowPrice = 0;
 let entryPrice = 0;
+let entryCostUsdc = 0;
 let peakProfitPrice = 0;
 let currentRSI = 50;
 let heldSolAmount = cfg.tradeSol;
@@ -683,19 +684,28 @@ async function executeBuy(p: number, reason: string) {
   }
 
   const solBefore = solBal;
-  await executeSwapSmart(USDC_MINT, SOL_MINT, requiredUsdc * 1e6);
+  const usdcBefore = usdcBal;
+  const swapResult = await executeSwapSmart(USDC_MINT, SOL_MINT, requiredUsdc * 1e6);
 
   if (wallet) {
     await refreshBalances();
-    heldSolAmount = Math.max(0.001, solBal - solBefore);
+    const actualSpentUsdc = Math.max(0, usdcBefore - usdcBal);
+    const quotedOutput = Number((swapResult as any)?.outputAmountResult ?? (swapResult as any)?.totalOutputAmount ?? (swapResult as any)?.outputAmount ?? 0);
+    heldSolAmount = quotedOutput > 0 ? quotedOutput / 1e9 : Math.max(0, solBal - solBefore);
+    entryCostUsdc = actualSpentUsdc > 0 ? actualSpentUsdc : requiredUsdc;
   } else {
     usdcBal -= requiredUsdc;
     solBal += tradeSize;
     heldSolAmount = tradeSize;
+    entryCostUsdc = requiredUsdc;
+  }
+  if (!Number.isFinite(heldSolAmount) || heldSolAmount < 0.001) {
+    isPaused = true;
+    throw new Error("تعذر التحقق من كمية SOL المستلمة بعد الشراء؛ أُوقف البوت للحماية.");
   }
 
   pos = "SOL";
-  entryPrice = p;
+  entryPrice = entryCostUsdc / heldSolAmount;
   peakProfitPrice = p;
   dipActive = false;
   profitTrailActive = false;
@@ -708,20 +718,33 @@ async function executeSell(p: number, reason: string) {
   if (pos !== "SOL" || heldSolAmount <= 0) throw new Error("لا توجد صفقة SOL مفتوحة للبيع");
 
   const sellAmt = heldSolAmount;
+  let actualSell = sellAmt;
+  let actualProceedsUsdc = 0;
+  const usdcBeforeSell = usdcBal;
   if (wallet) {
     await refreshBalances();
     const maxSellable = Math.max(0, solBal - MIN_FEES);
     if (maxSellable < 0.001) throw new Error("رصيد SOL المتاح للبيع أقل من الحد الأدنى");
-    const actualSell = Math.min(sellAmt, maxSellable);
+    actualSell = Math.min(sellAmt, maxSellable);
     await executeSwapSmart(SOL_MINT, USDC_MINT, actualSell * 1e9);
     await refreshBalances();
+    actualProceedsUsdc = Math.max(0, usdcBal - usdcBeforeSell);
+    if (actualProceedsUsdc <= 0) {
+      isPaused = true;
+      throw new Error("لم يُرصد وصول USDC بعد البيع؛ أُوقف البوت للمراجعة اليدوية.");
+    }
   } else {
-    usdcBal += sellAmt * p;
+    actualProceedsUsdc = sellAmt * p;
+    usdcBal += actualProceedsUsdc;
     solBal = Math.max(0, solBal - sellAmt);
   }
 
-  const grossPnL = (p - entryPrice) * sellAmt;
-  const fees = estimateRoundTripFeesUsd(sellAmt, p);
+  // Use observed wallet cash flows rather than a spot-price approximation.
+  // Swap/route fees are already reflected in actualProceedsUsdc; only a small
+  // conservative network-fee allowance is subtracted for live trades.
+  const allocatedCostUsdc = entryCostUsdc * (actualSell / sellAmt);
+  const grossPnL = actualProceedsUsdc - allocatedCostUsdc;
+  const fees = wallet ? 0.02 : estimateRoundTripFeesUsd(actualSell, p);
   const netTradePnL = grossPnL - fees;
 
   totalPnL += netTradePnL;
@@ -738,15 +761,26 @@ async function executeSell(p: number, reason: string) {
     }
   }
 
-  pos = "USDC";
-  entryPrice = 0;
-  peakProfitPrice = 0;
-  heldSolAmount = 0;
-  highPrice = p;
-  dipActive = false;
-  profitTrailActive = false;
+  const remainingSol = Math.max(0, sellAmt - actualSell);
+  if (remainingSol >= 0.001) {
+    heldSolAmount = remainingSol;
+    entryCostUsdc = Math.max(0, entryCostUsdc - allocatedCostUsdc);
+    entryPrice = entryCostUsdc / heldSolAmount;
+    pos = "SOL";
+    peakProfitPrice = p;
+    addLog(`⚠️ تم بيع جزء من المركز فقط؛ المتبقي ${heldSolAmount.toFixed(4)} SOL.`);
+  } else {
+    pos = "USDC";
+    entryPrice = 0;
+    entryCostUsdc = 0;
+    peakProfitPrice = 0;
+    heldSolAmount = 0;
+    highPrice = p;
+    dipActive = false;
+    profitTrailActive = false;
+  }
   recordMarker("SELL", p);
-  await notify(`🔴 بيع ${sellAmt.toFixed(4)} SOL بسعر $${p.toFixed(3)} | الصافي: ${netTradePnL >= 0 ? "+" : ""}$${netTradePnL.toFixed(3)} | السبب: ${reason}`);
+  await notify(`🔴 بيع ${actualSell.toFixed(4)} SOL بسعر سوق مرجعي ${p.toFixed(3)} | حصيلة USDC: ${actualProceedsUsdc.toFixed(3)} | الصافي المحسوب: ${netTradePnL >= 0 ? "+" : ""}${netTradePnL.toFixed(3)} | السبب: ${reason}`);
 }
 
 /* 1-Second High-Speed Trading Loop */
