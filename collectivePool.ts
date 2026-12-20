@@ -1,7 +1,7 @@
 /**
  * Noxbot Collective Pool — persistent Solana pool service.
  *
- * Requires PostgreSQL (DATABASE_URL), SOLANA_RPC_URL, PRIVATE_KEY,
+ * Requires PostgreSQL (DATABASE_URL), SOLANA_RPC_URL, COLLECTIVE_PRIVATE_KEY,
  * PLATFORM_FEE_WALLET, and COLLECTIVE_POOL_ENABLED=true.
  * Deposits are free. Withdrawals charge 3% plus the actual network fee.
  * Trading allocation is opt-in and requires both COLLECTIVE_TRADING_ENABLED
@@ -32,7 +32,7 @@ const env = (name: string) => (Deno.env.get(name) || "").trim();
 const PORT = Number(env("PORT")) || 3001;
 const RPC_URL = env("SOLANA_RPC_URL") || "https://api.mainnet-beta.solana.com";
 const DATABASE_URL = env("DATABASE_URL");
-const PRIVATE_KEY = env("PRIVATE_KEY");
+const PRIVATE_KEY = env("COLLECTIVE_PRIVATE_KEY");
 const PLATFORM_FEE_WALLET = env("PLATFORM_FEE_WALLET");
 const POOL_ENABLED = env("COLLECTIVE_POOL_ENABLED") === "true";
 const TRADING_ENABLED =
@@ -40,7 +40,7 @@ const TRADING_ENABLED =
   env("LIVE_TRADING_ENABLED") === "true";
 
 if (!DATABASE_URL) throw new Error("DATABASE_URL مطلوب لتخزين سجلات الصندوق بشكل دائم.");
-if (!PRIVATE_KEY) throw new Error("PRIVATE_KEY غير مضبوط؛ لن يبدأ خادم الصندوق.");
+if (!PRIVATE_KEY) throw new Error("COLLECTIVE_PRIVATE_KEY غير مضبوط؛ لن يبدأ خادم الصندوق.");
 if (!PLATFORM_FEE_WALLET) throw new Error("PLATFORM_FEE_WALLET مطلوب لتحويل عمولة السحب بصورة منفصلة.");
 
 const secretKey = PRIVATE_KEY.startsWith("[")
