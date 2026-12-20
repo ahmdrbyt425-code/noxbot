@@ -13,7 +13,7 @@ import bs58 from 'bs58';
 // ==========================================
 // 1. الإعدادات والاتصال بشبكة Solana
 // ==========================================
-const RPC_URL = process.env.RPC_ENDPOINT || 'https://solana.com';
+const RPC_URL = process.env.RPC_ENDPOINT || 'https://api.mainnet-beta.solana.com';
 const connection = new Connection(RPC_URL, 'confirmed');
 
 if (!process.env.PRIVATE_KEY) {
@@ -26,7 +26,10 @@ export const BOT_PUBLIC_KEY = botKeypair.publicKey.toBase58();
 const DEPOSIT_FEE_RATE = 0.005;    // 0.5%
 const WITHDRAW_FEE_RATE = 0.005;   // 0.5%
 const PERFORMANCE_FEE_RATE = 0.03; // 3%
-const ADMIN_SECRET = process.env.ADMIN_SECRET || 'noxbot-admin-2026';
+const ADMIN_SECRET = (process.env.ADMIN_SECRET || '').trim();
+if (!ADMIN_SECRET) {
+  throw new Error('ADMIN_SECRET مطلوب لتشغيل خادم التداول الجماعي؛ تم رفض كلمة المرور الافتراضية غير الآمنة.');
+}
 
 // ==========================================
 // 2. التخزين المباشر في الـ RAM
