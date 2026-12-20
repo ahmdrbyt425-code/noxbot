@@ -237,7 +237,7 @@ async function verifyAndCreditDeposit(signatureInput: unknown, wallet: string) {
     maxSupportedTransactionVersion: 0,
     commitment: "finalized",
   });
-  if (!tx || tx.meta?.err) throw new Error("المعاملة غير موجودة أو لم تصل إلى تأكيد نهائي.");
+  if (!tx || !tx.meta || tx.meta.err) throw new Error("المعاملة غير موجودة أو لم تصل إلى تأكيد نهائي.");
   const keys = tx.transaction.message.accountKeys;
   const sender = keys.find((key: any) => key.pubkey.toBase58() === wallet);
   if (!sender?.signer) throw new Error("محفظة المشترك لم توقّع معاملة الإيداع.");
