@@ -6,6 +6,7 @@ const PRIVATE_KEY = Deno.env.get("PRIVATE_KEY");
 const JUPITER_API_KEY = Deno.env.get("JUPITER_API_KEY") || "";
 const ADMIN_PASS = (Deno.env.get("ADMIN_PASS") || "").trim();
 const AUTO_START = Deno.env.get("AUTO_START") === "true";
+const LIVE_TRADING_ENABLED = Deno.env.get("LIVE_TRADING_ENABLED") === "true";
 const TG_TOKEN = Deno.env.get("TG_BOT_TOKEN");
 const TG_CHAT = Deno.env.get("TG_CHAT_ID");
 
@@ -52,7 +53,6 @@ const COINBASE_CANDLES_BASE = ["https://", "api.exchange.", "coinbase.com", "/pr
 const JUP_ORDER_API = ["https://", "api.jup.ag", "/swap/v2/order"].join("");
 const JUP_EXECUTE_API = ["https://", "api.jup.ag", "/swap/v2/execute"].join("");
 const JUP_PRICE_API = ["https://", "api.jup.ag", "/price/v3?ids=", SOL_MINT].join("");
-const JUP_LITE_QUOTE = ["https://", "lite-api.jup.ag", "/swap/v1/quote"].join("");
 const DEXSCREENER_SOL = ["https://", "dexscreener.com", "/latest/dex/pairs/solana/", SOL_POOL].join("");
 const RAY_API = ["https://", "transaction-v1.", "raydium.io"].join("");
 const FEE_API = ["https://", "api-v3.", "raydium.io", "/main/auto-fee"].join("");
@@ -60,7 +60,7 @@ const TG_API = ["https://", "api.telegram.org", "/bot"].join("");
 const SCAN_URL = ["https://", "solscan.io", "/tx/"].join("");
 
 let isTrading = false;
-let isPaused = !AUTO_START;
+let isPaused = !AUTO_START || (!!PRIVATE_KEY && !LIVE_TRADING_ENABLED);
 let pos: "SOL" | "USDC" = "USDC";
 let lastPrice = 0;
 let highPrice = 0;
@@ -101,6 +101,7 @@ let tickBucketCounter = 0;
 
 let lastChartResetAt = Date.now();
 let wsLivePrice = 0;
+let wsLivePriceAt = 0;
 let wsConnected = false;
 
 function startOfUtcDay(ts: number): number {
@@ -191,6 +192,7 @@ function startMarketWebSocket() {
           const price = Number(data.price);
           if (price > 0) {
             wsLivePrice = price;
+            wsLivePriceAt = Date.now();
             recordLiveTickInRam(price);
           }
         }
@@ -411,7 +413,8 @@ function resolveTradeSol(price: number): number {
   const usableUsdc = Math.max(0, usdcBal * 0.97);
   const byPct = (usableUsdc * (cfg.sizePctOfBalance / 100)) / price;
   const size = Math.min(cfg.tradeSol, byPct);
-  return Math.max(0.01, Number(size.toFixed(4)));
+  if (!Number.isFinite(size) || size < 0.001) return 0;
+  return Number(size.toFixed(4));
 }
 
 function estimateRoundTripFeesUsd(solAmount: number, price: number): number {
@@ -455,7 +458,8 @@ async function reclaimRent(): Promise<{ closed: number; reclaimedSol: number }> 
 }
 
 async function getLivePrice(): Promise<number> {
-  if (wsConnected && wsLivePrice > 0) {
+  // Never trade from a stale WebSocket tick.
+  if (wsConnected && wsLivePrice > 0 && Date.now() - wsLivePriceAt <= 15000) {
     activeSource = "Coinbase WS";
     return wsLivePrice;
   }
@@ -464,19 +468,29 @@ async function getLivePrice(): Promise<number> {
     const dsRes = await fetch(DEXSCREENER_SOL, { signal: AbortSignal.timeout(4000) });
     if (dsRes.ok) {
       const dsJson = await dsRes.json();
-      const p = Number(dsJson?.pair?.priceUsd || 0);
-      if (p > 0) { activeSource = "DexScreener"; return p; }
+      const pair = Array.isArray(dsJson?.pairs) ? dsJson.pairs[0] : dsJson?.pair;
+      const p = Number(pair?.priceUsd || 0);
+      if (Number.isFinite(p) && p > 0) { activeSource = "DexScreener"; return p; }
     }
   } catch {}
 
+  // Use the supported Jupiter Swap API V2 quote endpoint; lite-api was retired.
   try {
-    const jupRes = await fetch(`${JUP_LITE_QUOTE}?inputMint=${SOL_MINT}&outputMint=${USDC_MINT}&amount=1000000000`, {
-      signal: AbortSignal.timeout(4000)
+    const headers: Record<string, string> = {};
+    if (JUPITER_API_KEY) headers["x-api-key"] = JUPITER_API_KEY;
+    const params = new URLSearchParams({
+      inputMint: SOL_MINT,
+      outputMint: USDC_MINT,
+      amount: "1000000000"
+    });
+    const jupRes = await fetch(`${JUP_ORDER_API}?${params.toString()}`, {
+      headers,
+      signal: AbortSignal.timeout(5000)
     });
     if (jupRes.ok) {
       const jupJson = await jupRes.json();
       const p = Number(jupJson?.outAmount || 0) / 1e6;
-      if (p > 0) { activeSource = "Jupiter Quote"; return p; }
+      if (Number.isFinite(p) && p > 0) { activeSource = "Jupiter V2 Quote"; return p; }
     }
   } catch {}
 
@@ -489,13 +503,13 @@ async function getLivePrice(): Promise<number> {
       if (r.ok) {
         const j = await r.json();
         const p = Number(j?.[SOL_MINT]?.usdPrice || 0);
-        if (p > 0) { activeSource = "Jupiter V3"; return p; }
+        if (Number.isFinite(p) && p > 0) { activeSource = "Jupiter Price V3"; return p; }
       }
     } catch {}
   }
 
-  if (candles.length > 0) return candles[candles.length - 1].close;
-  throw new Error("تعذر جلب السعر من جميع المصادر الاحتياطية");
+  // Fail closed: a cached candle is not a live executable price.
+  throw new Error("تعذر جلب سعر حي موثوق؛ أُوقفت دورة التداول بدلاً من استخدام سعر قديم");
 }
 
 async function syncState(p: number) {
@@ -648,7 +662,8 @@ async function executeSwapSmart(inMint: string, outMint: string, amt: number) {
 }
 
 async function executeBuy(p: number, reason: string) {
-  if (p <= 0) throw new Error("السعر غير متاح حالياً");
+  if (p <= 0 || !Number.isFinite(p)) throw new Error("السعر غير متاح حالياً");
+  if (wallet && !LIVE_TRADING_ENABLED) throw new Error("التداول الحقيقي معطّل للحماية. راجع LIVE_TRADING_ENABLED بعد إكمال الاختبارات.");
   ensureDailyReset();
   if (dailyPnL <= -Math.abs(cfg.maxDailyLoss)) {
     isPaused = true;
@@ -656,6 +671,7 @@ async function executeBuy(p: number, reason: string) {
   }
 
   const tradeSize = resolveTradeSol(p);
+  if (!Number.isFinite(tradeSize) || tradeSize < 0.001) throw new Error("حجم الصفقة المحسوب أقل من الحد الأدنى؛ لن يتم فرض حجم أكبر من الرصيد.");
   const requiredUsdc = tradeSize * p;
 
   if (wallet) {
@@ -860,7 +876,8 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       logs,
       cfg: authed ? cfg : undefined,
       usdcBalance: authed ? usdcBal : undefined,
-      solBalance: authed ? solBal : undefined
+      solBalance: authed ? solBal : undefined,
+      liveTradingEnabled: authed ? LIVE_TRADING_ENABLED : undefined
     });
   }
 
@@ -873,6 +890,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       const action = body?.action;
 
       if (action === "TOGGLE_PAUSE") {
+        if (isPaused && wallet && !LIVE_TRADING_ENABLED) return Response.json({ error: "التداول الحقيقي معطّل. فعّل LIVE_TRADING_ENABLED بعد الاختبارات." }, { status: 403 });
         isPaused = !isPaused;
         addLog(isPaused ? "⏸️ تم إيقاف التداول الآلي يدوياً" : "▶️ تم تشغيل التداول الآلي");
         return Response.json({ ok: true });
@@ -890,10 +908,27 @@ Deno.serve({ port: PORT }, async (req: Request) => {
         return Response.json({ ok: true, msg: "تم تنفيذ البيع الطارئ" });
       }
       if (action === "UPDATE_CFG") {
-        Object.assign(cfg, body);
-        delete (cfg as any).action;
-        addLog("⚙️ تم تحديث إعدادات الاستراتيجية في الذاكرة (RAM)");
-        return Response.json({ ok: true, msg: "تم حفظ الإعدادات بنجاح" });
+        const allowed = new Set(["dexEngine", "maxFeeMicroLamports", "tradeSol", "slippageBps", "dipTrigger", "buyBounce", "rsiMaxBuy", "profitTrigger", "trailDrop", "stopLoss"]);
+        const keys = Object.keys(body).filter((key) => key !== "action");
+        if (keys.length === 0 || keys.some((key) => !allowed.has(key))) return Response.json({ error: "توجد إعدادات غير مسموح بها." }, { status: 400 });
+        const bounds: Record<string, [number, number]> = {
+          maxFeeMicroLamports: [1000, 1000000], tradeSol: [0.001, 100], slippageBps: [1, 3000],
+          dipTrigger: [0.1, 20], buyBounce: [0.05, 5], rsiMaxBuy: [5, 50],
+          profitTrigger: [0.1, 50], trailDrop: [0.05, 10], stopLoss: [0.1, 20]
+        };
+        for (const key of keys) {
+          if (key === "dexEngine") {
+            if (body[key] !== "JUPITER" && body[key] !== "RAYDIUM") return Response.json({ error: "محرك DEX غير صالح." }, { status: 400 });
+          } else {
+            const value = Number(body[key]);
+            const range = bounds[key];
+            if (!Number.isFinite(value) || !range || value < range[0] || value > range[1]) return Response.json({ error: `قيمة الإعداد ${key} خارج الحدود المسموحة.` }, { status: 400 });
+            (cfg as any)[key] = value;
+          }
+        }
+        if (Object.hasOwn(body, "dexEngine")) cfg.dexEngine = body.dexEngine;
+        addLog("⚙️ تم تحديث الإعدادات بعد التحقق من الحدود");
+        return Response.json({ ok: true, msg: "تم التحقق من الإعدادات وتطبيقها في الذاكرة (RAM)" });
       }
       if (action === "RECLAIM_RENT") {
         const res = await reclaimRent();
