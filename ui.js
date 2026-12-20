@@ -264,6 +264,26 @@ const el = (tag, cls = "", txt = "") => {
   return e;
 };
 
+/* Collective subscription panel */
+.collective-panel {
+  background: linear-gradient(135deg, rgba(14, 203, 129, 0.08), rgba(56, 189, 248, 0.05)), var(--bg-card);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: 16px;
+  padding: 18px;
+  display: grid;
+  gap: 12px;
+}
+.collective-panel-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
+.collective-panel h2 { margin:0; font-size:16px; color:var(--text-primary); }
+.collective-status { display:inline-flex; align-items:center; gap:7px; border-radius:999px; padding:6px 10px; background:rgba(245,158,11,.12); color:#fbbf24; font-size:12px; font-weight:700; }
+.collective-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }
+.collective-stat { background:var(--bg-card-inner); border:1px solid var(--border-subtle); border-radius:10px; padding:11px; }
+.collective-stat small { display:block; color:var(--text-muted); font-size:11px; margin-bottom:5px; }
+.collective-stat strong { font-size:14px; }
+.collective-note { margin:0; color:var(--text-muted); font-size:12px; line-height:1.8; }
+.collective-action { justify-self:start; border:1px solid var(--border-subtle); border-radius:9px; padding:9px 13px; background:var(--bg-card-inner); color:var(--text-muted); font-weight:700; cursor:not-allowed; }
+@media(max-width:600px){.collective-stats{grid-template-columns:1fr 1fr}.collective-panel{padding:14px}}
+ 
 /* 1. TOP NAVBAR */
 const navbar = el("header", "pro-navbar");
 const brand = el("div", "pro-brand");
@@ -487,7 +507,42 @@ const lLst = el("div", "pro-log-table");
 logPanel.append(logHead, lLst);
 
 bottomRow.append(ctrlPanel, logPanel);
-document.body.append(navbar, topRow, bottomRow);
+const collectivePanel = el("section", "collective-panel");
+const collectiveHead = el("div", "collective-panel-head");
+const collectiveTitle = el("h2", "", "👥 الاشتراك في صندوق Noxbot الجماعي");
+const collectiveStatus = el("span", "collective-status", "● غير متاح حالياً");
+collectiveHead.append(collectiveTitle, collectiveStatus);
+const collectiveStats = el("div", "collective-stats");
+for (const [label, value] of [
+  ["رسوم الإيداع", "0% (مخطط)"],
+  ["عمولة السحب", "3% + رسوم الشبكة"],
+  ["توزيع الأرباح", "حسب حصة كل صفقة"]
+]) {
+  const stat = el("div", "collective-stat");
+  stat.append(el("small", "", label), el("strong", "", value));
+  collectiveStats.append(stat);
+}
+const collectiveNote = el("p", "collective-note",
+  "تم تجهيز جزء من نظام الصندوق الخلفي، لكن خدمته المستقلة لم تُربط بعد بخادم الموقع ومحرك التداول. لذلك لا يمكن حالياً ربط محفظة أو إيداع أو سحب أو تشغيل أموال المشتركين. لن تُقبل أي تحويلات عبر هذه الواجهة قبل اكتمال الربط والاختبارات."
+);
+const collectiveAction = el("button", "collective-action", "الاشتراك والإيداع غير متاحين");
+collectiveAction.disabled = true;
+const collectiveDetail = el("p", "collective-note", "حالة الربط: جارٍ التحقق...");
+collectivePanel.append(collectiveHead, collectiveStats, collectiveNote, collectiveAction, collectiveDetail);
+async function checkCollectiveStatus() {
+  try {
+    const response = await fetch("/api/collective-status", { cache: "no-store" });
+    if (!response.ok) throw new Error("تعذر فحص الخدمة");
+    const status = await response.json();
+    collectiveDetail.innerText = status.message || "خدمة الصندوق غير متاحة.";
+    collectiveStatus.innerText = status.available ? "● الخدمة متاحة" : "● غير متاح حالياً";
+  } catch {
+    collectiveDetail.innerText = "تعذر الاتصال بخدمة الصندوق. الإيداع والسحب متوقفان.";
+  }
+}
+checkCollectiveStatus();
+
+document.body.append(navbar, collectivePanel, topRow, bottomRow);
 
 /* 4. LOGIC & INTERACTION */
 let adminPass = sessionStorage.getItem("sol_admin_pass") || "";
