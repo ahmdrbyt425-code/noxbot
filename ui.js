@@ -266,7 +266,7 @@ const el = (tag, cls = "", txt = "") => {
 
 /* Collective subscription panel styles */
 const collectiveStyleElement = document.createElement("style");
-collectiveStyleElement.textContent = ".collective-panel {\n  background: linear-gradient(135deg, rgba(14, 203, 129, 0.08), rgba(56, 189, 248, 0.05)), var(--bg-card);\n  border: 1px solid rgba(56, 189, 248, 0.22);\n  border-radius: 16px;\n  padding: 18px;\n  display: grid;\n  gap: 12px;\n}\n.collective-panel-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }\n.collective-panel h2 { margin:0; font-size:16px; color:var(--text-primary); }\n.collective-status { display:inline-flex; align-items:center; gap:7px; border-radius:999px; padding:6px 10px; background:rgba(245,158,11,.12); color:#fbbf24; font-size:12px; font-weight:700; }\n.collective-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }\n.collective-stat { background:var(--bg-card-inner); border:1px solid var(--border-subtle); border-radius:10px; padding:11px; }\n.collective-stat small { display:block; color:var(--text-muted); font-size:11px; margin-bottom:5px; }\n.collective-stat strong { font-size:14px; }\n.collective-note { margin:0; color:var(--text-muted); font-size:12px; line-height:1.8; }\n.collective-action { justify-self:start; border:1px solid var(--border-subtle); border-radius:9px; padding:9px 13px; background:var(--bg-card-inner); color:var(--text-muted); font-weight:700; cursor:not-allowed; }\n@media(max-width:600px){.collective-stats{grid-template-columns:1fr 1fr}.collective-panel{padding:14px}}\n \n";
+collectiveStyleElement.textContent = ".collective-panel {\n  background: linear-gradient(135deg, rgba(14, 203, 129, 0.08), rgba(56, 189, 248, 0.05)), var(--bg-card);\n  border: 1px solid rgba(56, 189, 248, 0.22);\n  border-radius: 16px;\n  padding: 18px;\n  display: grid;\n  gap: 12px;\n}\n.collective-panel-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }\n.collective-panel h2 { margin:0; font-size:16px; color:var(--text-primary); }\n.collective-status { display:inline-flex; align-items:center; gap:7px; border-radius:999px; padding:6px 10px; background:rgba(245,158,11,.12); color:#fbbf24; font-size:12px; font-weight:700; }\n.collective-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }\n.collective-stat { background:var(--bg-card-inner); border:1px solid var(--border-subtle); border-radius:10px; padding:11px; }\n.collective-stat small { display:block; color:var(--text-muted); font-size:11px; margin-bottom:5px; }\n.collective-stat strong { font-size:14px; }\n.collective-note { margin:0; color:var(--text-muted); font-size:12px; line-height:1.8; }\n.collective-action { justify-self:start; border:1px solid var(--border-subtle); border-radius:9px; padding:9px 13px; background:var(--bg-card-inner); color:var(--text-muted); font-weight:700; cursor:not-allowed; }\n@media(max-width:600px){.collective-stats{grid-template-columns:1fr 1fr}.collective-panel{padding:14px}}\n.collective-wallet { display:grid; gap:8px; padding:12px; border:1px solid var(--border-subtle); border-radius:12px; background:var(--bg-card-inner); min-width:0; }\n.collective-wallet small { color:var(--text-muted); font-size:11px; }\n.collective-wallet-address { direction:ltr; text-align:left; overflow-wrap:anywhere; color:var(--accent-blue); font-size:12px; user-select:all; }\n.collective-wallet-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }\n.collective-explorer { color:var(--accent-blue); font-size:12px; text-decoration:none; }\n.collective-explorer:hover { text-decoration:underline; } \n";
 document.head.append(collectiveStyleElement);
 
 /* 1. TOP NAVBAR */
@@ -382,7 +382,7 @@ ohlcBar.innerHTML = `<span style="color:#7c89a6">SOL/USD</span> <span>O: -</span
 const cvsCandle = document.createElement("canvas");
 cvsCandle.style.cssText = "width:100%;height:265px;display:block;border-radius:10px;background:#070b16;border:1px solid rgba(148,163,184,0.1);cursor:grab";
 
-chartPanel.append(chartHead, cvsLine, candleHead, controlsRow, ohlcBar, cvsCandle);
+chartPanel.append(chartHead, cvsLine);
 
 // Stats Panel
 const statsPanel = el("section", "pro-panel");
@@ -494,33 +494,54 @@ logPanel.append(logHead, lLst);
 bottomRow.append(ctrlPanel, logPanel);
 const collectivePanel = el("section", "collective-panel");
 const collectiveHead = el("div", "collective-panel-head");
-const collectiveTitle = el("h2", "", "👥 الاشتراك في صندوق Noxbot الجماعي");
-const collectiveStatus = el("span", "collective-status", "● غير متاح حالياً");
+const collectiveTitle = el("h2", "", "👥 صندوق Noxbot الجماعي");
+const collectiveStatus = el("span", "collective-status", "● الاشتراك قيد التجهيز");
 collectiveHead.append(collectiveTitle, collectiveStatus);
 const collectiveStats = el("div", "collective-stats");
 for (const [label, value] of [
-  ["رسوم الإيداع", "0% (مخطط)"],
+  ["رسوم الإيداع", "0% (مقترحة)"],
   ["عمولة السحب", "3% + رسوم الشبكة"],
-  ["توزيع الأرباح", "حسب حصة كل صفقة"]
+  ["توزيع الأرباح", "بحسب الحصة الفعلية"]
 ]) {
   const stat = el("div", "collective-stat");
   stat.append(el("small", "", label), el("strong", "", value));
   collectiveStats.append(stat);
 }
+const feeWalletAddress = "D9qydTe5mRQv2jHRYs313vcWLGnCtVb4qPT6pubBK6ww";
+const feeWalletBox = el("div", "collective-wallet");
+const feeWalletLabel = el("small", "", "محفظة استلام الرسوم (ليست محفظة إيداع الصندوق)");
+const feeWalletValue = el("code", "collective-wallet-address", feeWalletAddress);
+const feeWalletActions = el("div", "collective-wallet-actions");
+const copyFeeWalletBtn = el("button", "pro-btn", "نسخ العنوان");
+copyFeeWalletBtn.type = "button";
+copyFeeWalletBtn.onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(feeWalletAddress);
+    copyFeeWalletBtn.innerText = "تم النسخ ✓";
+  } catch {
+    copyFeeWalletBtn.innerText = "تعذر النسخ";
+  }
+};
+const explorerLink = el("a", "collective-explorer", "عرض العنوان على Solscan");
+explorerLink.href = "https://solscan.io/account/" + feeWalletAddress;
+explorerLink.target = "_blank";
+explorerLink.rel = "noopener noreferrer";
+feeWalletActions.append(copyFeeWalletBtn, explorerLink);
+feeWalletBox.append(feeWalletLabel, feeWalletValue, feeWalletActions);
 const collectiveNote = el("p", "collective-note",
-  "تم تجهيز جزء من نظام الصندوق الخلفي، لكن خدمته المستقلة لم تُربط بعد بخادم الموقع ومحرك التداول. لذلك لا يمكن حالياً ربط محفظة أو إيداع أو سحب أو تشغيل أموال المشتركين. لن تُقبل أي تحويلات عبر هذه الواجهة قبل اكتمال الربط والاختبارات."
+  "الاشتراك الجماعي ظاهر في الموقع، لكن التسجيل والإيداع والسحب والتداول الجماعي لم تُفعّل بعد لأن خدمة الصندوق لم تُربط بمحرك التداول ولم تجتز اختبارات دورة الأموال. لا ترسل أموالاً إلى عنوان الرسوم على أنه عنوان إيداع."
 );
-const collectiveAction = el("button", "collective-action", "الاشتراك والإيداع غير متاحين");
+const collectiveAction = el("button", "collective-action", "التسجيل والإيداع متوقفان مؤقتاً");
 collectiveAction.disabled = true;
 const collectiveDetail = el("p", "collective-note", "حالة الربط: جارٍ التحقق...");
-collectivePanel.append(collectiveHead, collectiveStats, collectiveNote, collectiveAction, collectiveDetail);
+collectivePanel.append(collectiveHead, collectiveStats, feeWalletBox, collectiveNote, collectiveAction, collectiveDetail);
 async function checkCollectiveStatus() {
   try {
     const response = await fetch("/api/collective-status", { cache: "no-store" });
     if (!response.ok) throw new Error("تعذر فحص الخدمة");
     const status = await response.json();
     collectiveDetail.innerText = status.message || "خدمة الصندوق غير متاحة.";
-    collectiveStatus.innerText = status.available ? "● الخدمة متاحة" : "● غير متاح حالياً";
+    collectiveStatus.innerText = status.available ? "● الخدمة متاحة" : "● الاشتراك قيد التجهيز";
   } catch {
     collectiveDetail.innerText = "تعذر الاتصال بخدمة الصندوق. الإيداع والسحب متوقفان.";
   }
