@@ -43,7 +43,10 @@ if (!DATABASE_URL) throw new Error("DATABASE_URL مطلوب لتخزين سجل�
 if (!PRIVATE_KEY) throw new Error("PRIVATE_KEY غير مضبوط؛ لن يبدأ خادم الصندوق.");
 if (!PLATFORM_FEE_WALLET) throw new Error("PLATFORM_FEE_WALLET مطلوب لتحويل عمولة السحب بصورة منفصلة.");
 
-const botKeypair = Keypair.fromSecretKey(bs58.decode(PRIVATE_KEY));
+const secretKey = PRIVATE_KEY.startsWith("[")
+  ? Uint8Array.from(JSON.parse(PRIVATE_KEY))
+  : bs58.decode(PRIVATE_KEY);
+const botKeypair = Keypair.fromSecretKey(secretKey);
 const botWallet = botKeypair.publicKey.toBase58();
 const feeWallet = new PublicKey(PLATFORM_FEE_WALLET);
 if (feeWallet.equals(botKeypair.publicKey)) {
@@ -338,6 +341,7 @@ export async function distributeTradeResult(
   tradeId: string,
   grossPnlLamports: bigint,
   actualGasLamports: bigint,
+  otherCostsLamports = 0n,
 ) {
   if (!TRADING_ENABLED) throw new Error("تسوية الصفقات الجماعية متوقفة حتى تفعيل بوابات التداول.");
   return await sql.begin(async db => {
@@ -353,7 +357,8 @@ export async function distributeTradeResult(
         investedLamports: BigInt(share.investedLamports),
       })),
     };
-    const settlement = settleTrade(snapshot, grossPnlLamports, actualGasLamports);
+    const actualCostsLamports = actualGasLamports + otherCostsLamports;
+    const settlement = settleTrade(snapshot, grossPnlLamports, actualCostsLamports);
     for (const share of settlement.shares) {
       await db`
         UPDATE pool_participants
@@ -369,14 +374,16 @@ export async function distributeTradeResult(
           ${"trade-close:" + tradeId + ":" + share.wallet},
           ${db.json({ tradeId, investedLamports: share.investedLamports.toString(),
             returnedLamports: share.returnedLamports.toString(), grossPnlLamports: grossPnlLamports.toString(),
-            actualGasLamports: actualGasLamports.toString() })})
+            actualGasLamports: actualGasLamports.toString(), otherCostsLamports: otherCostsLamports.toString(),
+            pnlLamports: share.pnlLamports.toString() })})
       `;
     }
     await db`
       UPDATE pool_trades
       SET status = 'closed', closed_at = NOW(),
           gross_pnl_lamports = ${grossPnlLamports.toString()},
-          gas_lamports = ${actualGasLamports.toString()}
+          gas_lamports = ${actualGasLamports.toString()},
+          other_costs_lamports = ${otherCostsLamports.toString()}
       WHERE trade_id = ${tradeId}
     `;
     if (settlement.unallocatedLossLamports > 0n) {
@@ -596,6 +603,7 @@ async function getHistory(wallet: string) {
   return rows.map(row => ({
     type: row.entry_type,
     amountSol: formatLamports(BigInt(row.amount_lamports)),
+    profitSol: row.details?.pnlLamports ? formatLamports(BigInt(row.details.pnlLamports)) : null,
     reference: row.reference,
     details: row.details,
     createdAt: row.created_at,
@@ -631,7 +639,7 @@ async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET"
 async function loadPool(){try{const d=await api("/api/pool-info");document.getElementById("pool").innerText="إجمالي الصندوق: "+d.totalSol+" SOL | المشتركون: "+d.participantsCount+" | الصفقات: "+d.tradesCount+" | حالة التداول الجماعي: "+(d.tradingEnabled?"مفعّل":"متوقف");}catch(e){document.getElementById("pool").innerText=e.message}}
 function encodeBase58(bytes){const alphabet="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";let zeros=0;while(zeros<bytes.length&&bytes[zeros]===0)zeros++;let digits=[];for(let j=zeros;j<bytes.length;j++){let carry=bytes[j];for(let i=0;i<digits.length;i++){carry+=digits[i]*256;digits[i]=carry%58;carry=Math.floor(carry/58)}while(carry){digits.push(carry%58);carry=Math.floor(carry/58)}}let out="1".repeat(zeros);for(let i=digits.length-1;i>=0;i--)out+=alphabet[digits[i]];return out||"1"}
 async function connectWallet(){try{const provider=window.phantom?.solana||window.solana;if(!provider)throw Error("افتح الموقع من متصفح Phantom أو ثبّت المحفظة.");const response=await provider.connect();walletAddress=response.publicKey.toString();const c=await api("/api/auth/challenge",{wallet:walletAddress});const signed=await provider.signMessage(new TextEncoder().encode(c.message),"utf8");const signature=encodeBase58(signed.signature);const v=await api("/api/auth/verify",{wallet:walletAddress,nonce:c.nonce,signature});sessionToken=v.token;document.getElementById("wallet").innerText=walletAddress;document.getElementById("account").classList.remove("hidden");await refreshBalance()}catch(e){document.getElementById("msg").innerText=e.message}}
-async function refreshBalance(){try{const d=await api("/api/balance");document.getElementById("balance").innerHTML="<div>متاح<br><b>"+d.availableSol+" SOL</b></div><div>في صفقات<br><b>"+d.allocatedSol+" SOL</b></div><div>نسبة الصندوق الحالية<br><b>"+d.ownershipPercent+"</b></div><div>إجمالي الإيداع<br><b>"+d.totalDepositedSol+" SOL</b></div><div>إجمالي السحب<br><b>"+d.totalWithdrawnSol+" SOL</b></div><div>صافي الربح/الخسارة<br><b>"+d.netProfitSol+" SOL</b></div>";const h=await api("/api/history");const target=document.getElementById("history");target.replaceChildren();for(const item of h.entries){const line=document.createElement("div");line.textContent=item.type+" | "+item.amountSol+" SOL | "+new Date(item.createdAt).toLocaleString();target.appendChild(line)}}catch(e){document.getElementById("msg").innerText=e.message}}
+async function refreshBalance(){try{const d=await api("/api/balance");document.getElementById("balance").innerHTML="<div>متاح<br><b>"+d.availableSol+" SOL</b></div><div>في صفقات<br><b>"+d.allocatedSol+" SOL</b></div><div>نسبة الصندوق الحالية<br><b>"+d.ownershipPercent+"</b></div><div>إجمالي الإيداع<br><b>"+d.totalDepositedSol+" SOL</b></div><div>إجمالي السحب<br><b>"+d.totalWithdrawnSol+" SOL</b></div><div>صافي الربح/الخسارة<br><b>"+d.netProfitSol+" SOL</b></div>";const h=await api("/api/history");const target=document.getElementById("history");target.replaceChildren();for(const item of h.entries){const line=document.createElement("div");line.textContent=item.type+" | "+item.amountSol+" SOL"+(item.profitSol!==null?" | صافي الصفقة: "+item.profitSol+" SOL":"")+" | "+new Date(item.createdAt).toLocaleString();target.appendChild(line)}}catch(e){document.getElementById("msg").innerText=e.message}}
 async function deposit(){try{const d=await api("/api/deposit",{signature:document.getElementById("signature").value});document.getElementById("msg").innerText="تم تسجيل الإيداع بلا عمولة: "+d.creditedSol+" SOL";await refreshBalance();}catch(e){document.getElementById("msg").innerText=e.message}}
 async function withdraw(){try{const amount=document.getElementById("withdrawAmount").value;const key=crypto.randomUUID().replaceAll("-","");const d=await api("/api/withdraw",{amountSol:amount,idempotencyKey:key});document.getElementById("msg").innerText="تم السحب. رقم المعاملة: "+d.signature+"\nالصافي: "+d.netLamports+" lamports";await refreshBalance();}catch(e){document.getElementById("msg").innerText=e.message}}
 loadPool();
