@@ -20,7 +20,7 @@ jobs:
         with:
           deno-version: v2.x
       - name: Install Deno dependencies
-        run: deno install
+        run: deno install --no-lock
       - name: Check application types
         run: deno check index.ts
       - name: Check dashboard JavaScript syntax
