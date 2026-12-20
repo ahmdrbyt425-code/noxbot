@@ -3,7 +3,7 @@ import { Buffer } from "node:buffer";
 
 const PORT = Number(Deno.env.get("PORT")) || 3000;
 const RPC_URL = Deno.env.get("SOLANA_RPC_URL") || clusterApiUrl("mainnet-beta");
-const PRIVATE_KEY = Deno.env.get("PRIVATE_KEY");
+const PRIVATE_KEY = (Deno.env.get("PRIVATE_KEY") || "").trim();
 const JUPITER_API_KEY = Deno.env.get("JUPITER_API_KEY") || "";
 const ADMIN_PASS = (Deno.env.get("ADMIN_PASS") || "").trim();
 const AUTO_START = Deno.env.get("AUTO_START") === "true";
@@ -61,7 +61,7 @@ const TG_API = ["https://", "api.telegram.org", "/bot"].join("");
 const SCAN_URL = ["https://", "solscan.io", "/tx/"].join("");
 
 let isTrading = false;
-let isPaused = !AUTO_START || (!!PRIVATE_KEY && !LIVE_TRADING_ENABLED);
+let isPaused = !AUTO_START || !PRIVATE_KEY || !LIVE_TRADING_ENABLED;
 let pos: "SOL" | "USDC" = "USDC";
 let lastPrice = 0;
 let highPrice = 0;
@@ -74,7 +74,7 @@ let heldSolAmount = cfg.tradeSol;
 let dipActive = false;
 let profitTrailActive = false;
 let cooldownUntil = 0;
-let usdcBal = 100.0;
+let usdcBal = 0.0;
 let solBal = 0.0;
 let totalPnL = 0;
 let winCount = 0;
@@ -392,12 +392,23 @@ function decodeB58(s: string): Uint8Array {
 
 const conn = new Connection(RPC_URL, "confirmed");
 let wallet: Keypair | null = null;
+let walletLoadError: string | null = null;
 if (PRIVATE_KEY) {
   try {
-    wallet = Keypair.fromSecretKey(PRIVATE_KEY.startsWith("[") ? Uint8Array.from(JSON.parse(PRIVATE_KEY)) : decodeB58(PRIVATE_KEY.trim()));
-    addLog(`✅ محفظة حقيقية متصلة: ${wallet.publicKey.toBase58().slice(0, 6)}...`);
-  } catch (e) { addLog(`❌ خطأ المفتاح: ${e}`); }
-} else { addLog("🧪 وضع المحاكاة التجريبي نشط ($100 افتراضي)"); }
+    wallet = Keypair.fromSecretKey(
+      PRIVATE_KEY.startsWith("[") ? Uint8Array.from(JSON.parse(PRIVATE_KEY)) : decodeB58(PRIVATE_KEY)
+    );
+    addLog(`✅ تم تحميل مفتاح المحفظة: ${wallet.publicKey.toBase58().slice(0, 6)}...`);
+  } catch {
+    walletLoadError = "PRIVATE_KEY غير صالح. تحقق من تنسيق المفتاح وقيمته في متغيرات البيئة.";
+    isPaused = true;
+    addLog("❌ مفتاح المحفظة غير صالح؛ تم منع التداول.");
+  }
+} else {
+  walletLoadError = "لم يتم ضبط PRIVATE_KEY في متغيرات البيئة.";
+  isPaused = true;
+  addLog("🔒 لم يتم ضبط PRIVATE_KEY؛ التداول متوقف حتى إضافة المحفظة.");
+}
 
 async function refreshBalances() {
   if (!wallet) return;
@@ -518,9 +529,10 @@ async function syncState(p: number) {
   lastPrice = p;
   recordCandle(p);
   if (!wallet) {
+    isPaused = true;
     pos = "USDC";
     highPrice = p;
-    return await notify(`🧪 بدأ الوضع التجريبي | ${isPaused ? "متوقف" : "نشط"} | السعر: $${p.toFixed(2)}`);
+    return await notify("🔒 التداول متوقف: أضف PRIVATE_KEY صالحاً إلى متغيرات البيئة.");
   }
   try {
     await refreshBalances();
@@ -665,7 +677,8 @@ async function executeSwapSmart(inMint: string, outMint: string, amt: number) {
 
 async function executeBuy(p: number, reason: string) {
   if (p <= 0 || !Number.isFinite(p)) throw new Error("السعر غير متاح حالياً");
-  if (wallet && !LIVE_TRADING_ENABLED) throw new Error("التداول الحقيقي معطّل للحماية. راجع LIVE_TRADING_ENABLED بعد إكمال الاختبارات.");
+  if (!wallet) throw new Error("لا يمكن الشراء: لم يتم تحميل محفظة صالحة من PRIVATE_KEY.");
+  if (!LIVE_TRADING_ENABLED) throw new Error("التداول الحقيقي معطّل للحماية. فعّل LIVE_TRADING_ENABLED بعد الاختبارات.");
   ensureDailyReset();
   if (dailyPnL <= -Math.abs(cfg.maxDailyLoss)) {
     isPaused = true;
@@ -717,6 +730,8 @@ async function executeBuy(p: number, reason: string) {
 
 async function executeSell(p: number, reason: string) {
   if (p <= 0 || !Number.isFinite(p)) throw new Error("السعر غير متاح حالياً");
+  if (!wallet) throw new Error("لا يمكن البيع: لم يتم تحميل محفظة صالحة من PRIVATE_KEY.");
+  if (!LIVE_TRADING_ENABLED) throw new Error("التداول الحقيقي معطّل للحماية.");
   if (pos !== "SOL" || heldSolAmount <= 0) throw new Error("لا توجد صفقة SOL مفتوحة للبيع");
 
   const sellAmt = heldSolAmount;
@@ -919,6 +934,53 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     });
   }
 
+  if (url.pathname === "/api/wallet-check" && req.method === "GET") {
+    if (!isAuthorized(req)) {
+      return Response.json({ error: "كلمة المرور غير صحيحة" }, { status: 401 });
+    }
+
+    const activeWallet = wallet;
+    if (!PRIVATE_KEY || !activeWallet) {
+      return Response.json({
+        ok: false,
+        connected: false,
+        keyConfigured: Boolean(PRIVATE_KEY),
+        keyValid: false,
+        rpcConnected: false,
+        liveTradingEnabled: LIVE_TRADING_ENABLED,
+        message: walletLoadError || "لم يتم تحميل محفظة صالحة من PRIVATE_KEY."
+      });
+    }
+
+    try {
+      await conn.getVersion();
+      await refreshBalances();
+      return Response.json({
+        ok: true,
+        connected: true,
+        keyConfigured: true,
+        keyValid: true,
+        rpcConnected: true,
+        liveTradingEnabled: LIVE_TRADING_ENABLED,
+        address: activeWallet.publicKey.toBase58(),
+        solBalance: Number(solBal.toFixed(6)),
+        usdcBalance: Number(usdcBal.toFixed(4)),
+        checkedAt: new Date().toISOString()
+      });
+    } catch {
+      return Response.json({
+        ok: false,
+        connected: false,
+        keyConfigured: true,
+        keyValid: true,
+        rpcConnected: false,
+        liveTradingEnabled: LIVE_TRADING_ENABLED,
+        address: activeWallet.publicKey.toBase58(),
+        message: "المفتاح صالح، لكن تعذر الاتصال بخادم RPC أو قراءة أرصدة المحفظة. تحقق من SOLANA_RPC_URL."
+      }, { status: 503 });
+    }
+  }
+
   if (url.pathname === "/api/control" && req.method === "POST") {
     if (!isAuthorized(req)) {
       return Response.json({ error: "كلمة المرور غير صحيحة" }, { status: 401 });
@@ -928,7 +990,8 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       const action = body?.action;
 
       if (action === "TOGGLE_PAUSE") {
-        if (isPaused && wallet && !LIVE_TRADING_ENABLED) return Response.json({ error: "التداول الحقيقي معطّل. فعّل LIVE_TRADING_ENABLED بعد الاختبارات." }, { status: 403 });
+        if (isPaused && !wallet) return Response.json({ error: "لا يمكن تشغيل البوت: أضف PRIVATE_KEY صالحاً إلى متغيرات البيئة أولاً." }, { status: 403 });
+        if (isPaused && !LIVE_TRADING_ENABLED) return Response.json({ error: "التداول الحقيقي معطّل. فعّل LIVE_TRADING_ENABLED بعد الاختبارات." }, { status: 403 });
         isPaused = !isPaused;
         addLog(isPaused ? "⏸️ تم إيقاف التداول الآلي يدوياً" : "▶️ تم تشغيل التداول الآلي");
         return Response.json({ ok: true });
