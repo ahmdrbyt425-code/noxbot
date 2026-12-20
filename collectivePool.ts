@@ -268,7 +268,15 @@ async function verifyAndCreditDeposit(signatureInput: unknown, wallet: string) {
         ${db.json({ signature, depositFeeBps: 0 })})
     `;
   });
-  return { signature, grossLamports: amount.toString(), creditedLamports: amount.toString(), depositFeeLamports: "0" };
+  return {
+    signature,
+    grossLamports: amount.toString(),
+    grossSol: formatLamports(amount),
+    creditedLamports: amount.toString(),
+    creditedSol: formatLamports(amount),
+    depositFeeLamports: "0",
+    depositFeeSol: "0",
+  };
 }
 
 export async function allocatePoolForTrade(tokenMint: string, allocationBps = 8_000): Promise<TradeSnapshot> {
@@ -508,8 +516,16 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
         ${"withdrawal-fee:" + withdrawalId}, ${db.json({ signature, fromWallet: wallet })})
     `;
   });
-  return { signature, status: "confirmed", netLamports: feePlan.netLamports.toString(),
-    feeLamports: feePlan.platformFeeLamports.toString(), networkFeeLamports: actualFee.toString() };
+  return {
+    signature,
+    status: "confirmed",
+    netLamports: feePlan.netLamports.toString(),
+    netSol: formatLamports(feePlan.netLamports),
+    feeLamports: feePlan.platformFeeLamports.toString(),
+    feeSol: formatLamports(feePlan.platformFeeLamports),
+    networkFeeLamports: actualFee.toString(),
+    networkFeeSol: formatLamports(actualFee),
+  };
 }
 
 export async function cancelTradeAllocation(tradeId: string, reason = "buy_not_executed") {
@@ -552,8 +568,15 @@ async function getBalance(wallet: string) {
   const row = rows[0];
   const available = BigInt(row.available_lamports);
   const allocated = BigInt(row.allocated_lamports);
+  const totals = await sql`
+    SELECT COALESCE(SUM(available_lamports + allocated_lamports), 0)::text AS total_lamports
+    FROM pool_participants
+  `;
+  const totalPool = BigInt(totals[0].total_lamports);
+  const shareBps = totalPool > 0n ? (available + allocated) * 10_000n / totalPool : 0n;
   return {
     wallet,
+    ownershipPercent: `${shareBps / 100n}.${(shareBps % 100n).toString().padStart(2, "0")}%`,
     availableSol: formatLamports(available),
     allocatedSol: formatLamports(allocated),
     totalDepositedSol: formatLamports(BigInt(row.total_deposited_lamports)),
@@ -562,6 +585,21 @@ async function getBalance(wallet: string) {
     totalEquitySol: formatLamports(available + allocated),
     joinedAt: row.joined_at,
   };
+}
+
+async function getHistory(wallet: string) {
+  const rows = await sql`
+    SELECT entry_type, amount_lamports::text AS amount_lamports, reference, details, created_at
+    FROM pool_ledger WHERE wallet = ${wallet}
+    ORDER BY created_at DESC LIMIT 100
+  `;
+  return rows.map(row => ({
+    type: row.entry_type,
+    amountSol: formatLamports(BigInt(row.amount_lamports)),
+    reference: row.reference,
+    details: row.details,
+    createdAt: row.created_at,
+  }));
 }
 
 async function poolInfo() {
@@ -594,7 +632,7 @@ async function loadPool(){try{const d=await api("/api/pool-info");document.getEl
 function encodeBase58(bytes){const alphabet="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";let zeros=0;while(zeros<bytes.length&&bytes[zeros]===0)zeros++;let digits=[];for(let j=zeros;j<bytes.length;j++){let carry=bytes[j];for(let i=0;i<digits.length;i++){carry+=digits[i]*256;digits[i]=carry%58;carry=Math.floor(carry/58)}while(carry){digits.push(carry%58);carry=Math.floor(carry/58)}}let out="1".repeat(zeros);for(let i=digits.length-1;i>=0;i--)out+=alphabet[digits[i]];return out||"1"}
 async function connectWallet(){try{const provider=window.phantom?.solana||window.solana;if(!provider)throw Error("افتح الموقع من متصفح Phantom أو ثبّت المحفظة.");const response=await provider.connect();walletAddress=response.publicKey.toString();const c=await api("/api/auth/challenge",{wallet:walletAddress});const signed=await provider.signMessage(new TextEncoder().encode(c.message),"utf8");const signature=encodeBase58(signed.signature);const v=await api("/api/auth/verify",{wallet:walletAddress,nonce:c.nonce,signature});sessionToken=v.token;document.getElementById("wallet").innerText=walletAddress;document.getElementById("account").classList.remove("hidden");await refreshBalance()}catch(e){document.getElementById("msg").innerText=e.message}}
 async function refreshBalance(){try{const d=await api("/api/balance");document.getElementById("balance").innerHTML="<div>متاح<br><b>"+d.availableSol+" SOL</b></div><div>في صفقات<br><b>"+d.allocatedSol+" SOL</b></div><div>صافي الربح<br><b>"+d.netProfitSol+" SOL</b></div>";}catch(e){document.getElementById("msg").innerText=e.message}}
-async function deposit(){try{const d=await api("/api/deposit",{signature:document.getElementById("signature").value});document.getElementById("msg").innerText="تم تسجيل الإيداع بلا عمولة: "+d.creditedLamports+" lamports";await refreshBalance();}catch(e){document.getElementById("msg").innerText=e.message}}
+async function deposit(){try{const d=await api("/api/deposit",{signature:document.getElementById("signature").value});document.getElementById("msg").innerText="تم تسجيل الإيداع بلا عمولة: "+d.creditedSol+" SOL";await refreshBalance();}catch(e){document.getElementById("msg").innerText=e.message}}
 async function withdraw(){try{const amount=document.getElementById("withdrawAmount").value;const key=crypto.randomUUID().replaceAll("-","");const d=await api("/api/withdraw",{amountSol:amount,idempotencyKey:key});document.getElementById("msg").innerText="تم السحب. رقم المعاملة: "+d.signature+"\nالصافي: "+d.netLamports+" lamports";await refreshBalance();}catch(e){document.getElementById("msg").innerText=e.message}}
 loadPool();
 </script></html>`;
@@ -621,6 +659,10 @@ export async function startCollectiveServer(port = PORT) {
       if (req.method === "GET" && url.pathname === "/api/balance") {
         const wallet = await authenticate(req);
         return json(await getBalance(wallet));
+      }
+      if (req.method === "GET" && url.pathname === "/api/history") {
+        const wallet = await authenticate(req);
+        return json({ entries: await getHistory(wallet) });
       }
       if (req.method === "POST" && url.pathname === "/api/deposit") {
         const wallet = await authenticate(req);
