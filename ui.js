@@ -426,7 +426,11 @@ const pauseBtn = el("button", "pro-btn", "⏯️ تشغيل / إيقاف");
 const settingsToggleBtn = el("button", "pro-btn", "⚙️ الإعدادات المتقدمة");
 const reclaimBtn = el("button", "pro-btn", "♻️ استرداد الإيجار");
 const resetBtn = el("button", "pro-btn", "🧹 مسح السجل");
-quickTools.append(pauseBtn, settingsToggleBtn, reclaimBtn, resetBtn);
+const walletCheckBtn = el("button", "pro-btn", "🔍 فحص المحفظة");
+quickTools.append(pauseBtn, settingsToggleBtn, reclaimBtn, resetBtn, walletCheckBtn);
+
+const walletStatus = el("div", "pro-mini-label", "حالة المحفظة: لم يتم الفحص بعد");
+walletStatus.style.cssText = "margin-top:10px;line-height:1.8;direction:rtl;overflow-wrap:anywhere";
 
 const adminEls = [tradePills, quickTools];
 adminEls.forEach(e => e.style.display = "none");
@@ -471,7 +475,7 @@ const saveCfgBtn = el("button", "btn-mint", "💾 حفظ وتطبيق الإعد
 saveCfgBtn.style.width = "100%";
 settingsPanel.append(spGrid, saveCfgBtn);
 
-ctrlPanel.append(ctrlHead, tradePills, quickTools, settingsPanel);
+ctrlPanel.append(ctrlHead, tradePills, quickTools, walletStatus, settingsPanel);
 
 const logPanel = el("section", "pro-panel");
 const logHead = el("div", "pro-panel-header");
@@ -556,6 +560,46 @@ async function sendCmd(action, payload = {}) {
     alert("⚠️ تعذر الاتصال بالخادم");
   }
 }
+
+walletCheckBtn.onclick = async () => {
+  if (!adminPass) return alert("يرجى فتح القفل أولاً");
+  walletCheckBtn.disabled = true;
+  walletCheckBtn.innerText = "⏳ جارٍ فحص المحفظة...";
+  walletStatus.innerText = "يتم فحص المفتاح واتصال Solana RPC وقراءة الأرصدة...";
+  walletStatus.style.color = "var(--text-muted)";
+  try {
+    const response = await fetch("/api/wallet-check", {
+      headers: { "x-admin-pass": adminPass },
+      signal: AbortSignal.timeout(15000)
+    });
+    const result = await response.json();
+    if (response.status === 401) {
+      adminPass = "";
+      sessionStorage.removeItem("sol_admin_pass");
+      updateLockUI();
+      walletStatus.innerText = "🔒 انتهت صلاحية كلمة المرور؛ افتح القفل مجدداً.";
+      return;
+    }
+    if (result.connected) {
+      const shortAddress = result.address.slice(0, 6) + "..." + result.address.slice(-4);
+      walletStatus.innerText =
+        `🟢 المحفظة تعمل — ${shortAddress} | SOL: ${Number(result.solBalance).toFixed(4)} | USDC: ${Number(result.usdcBalance).toFixed(2)}` +
+        (result.liveTradingEnabled ? " | التداول الحقيقي مفعّل" : " | التداول الحقيقي متوقف: LIVE_TRADING_ENABLED=false");
+      walletStatus.style.color = "#0ecb81";
+    } else {
+      walletStatus.innerText = (result.keyValid
+        ? "🟠 المفتاح صالح لكن اتصال الشبكة فشل: "
+        : "🔴 المحفظة غير جاهزة: ") + (result.message || "تعذر فحص المحفظة.");
+      walletStatus.style.color = "#f6465d";
+    }
+  } catch {
+    walletStatus.innerText = "⚠️ تعذر الوصول إلى خادم Noxbot لإجراء الفحص.";
+    walletStatus.style.color = "#fbbf24";
+  } finally {
+    walletCheckBtn.disabled = false;
+    walletCheckBtn.innerText = "🔍 فحص المحفظة";
+  }
+};
 
 pauseBtn.onclick = () => sendCmd("TOGGLE_PAUSE");
 buyBtn.onclick = () => sendCmd("BUY");
