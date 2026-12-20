@@ -19,9 +19,7 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Install Deno dependencies
-        run: deno install --no-lock
       - name: Check application types
-        run: deno check index.ts
+        run: deno check --node-modules-dir=auto --no-lock index.ts
       - name: Check dashboard JavaScript syntax
         run: deno eval "new Function(await Deno.readTextFile('ui.js')); console.log('ui.js syntax OK')"
