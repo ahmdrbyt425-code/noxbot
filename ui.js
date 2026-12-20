@@ -264,26 +264,11 @@ const el = (tag, cls = "", txt = "") => {
   return e;
 };
 
-/* Collective subscription panel */
-.collective-panel {
-  background: linear-gradient(135deg, rgba(14, 203, 129, 0.08), rgba(56, 189, 248, 0.05)), var(--bg-card);
-  border: 1px solid rgba(56, 189, 248, 0.22);
-  border-radius: 16px;
-  padding: 18px;
-  display: grid;
-  gap: 12px;
-}
-.collective-panel-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }
-.collective-panel h2 { margin:0; font-size:16px; color:var(--text-primary); }
-.collective-status { display:inline-flex; align-items:center; gap:7px; border-radius:999px; padding:6px 10px; background:rgba(245,158,11,.12); color:#fbbf24; font-size:12px; font-weight:700; }
-.collective-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }
-.collective-stat { background:var(--bg-card-inner); border:1px solid var(--border-subtle); border-radius:10px; padding:11px; }
-.collective-stat small { display:block; color:var(--text-muted); font-size:11px; margin-bottom:5px; }
-.collective-stat strong { font-size:14px; }
-.collective-note { margin:0; color:var(--text-muted); font-size:12px; line-height:1.8; }
-.collective-action { justify-self:start; border:1px solid var(--border-subtle); border-radius:9px; padding:9px 13px; background:var(--bg-card-inner); color:var(--text-muted); font-weight:700; cursor:not-allowed; }
-@media(max-width:600px){.collective-stats{grid-template-columns:1fr 1fr}.collective-panel{padding:14px}}
- 
+/* Collective subscription panel styles */
+const collectiveStyleElement = document.createElement("style");
+collectiveStyleElement.textContent = ".collective-panel {\n  background: linear-gradient(135deg, rgba(14, 203, 129, 0.08), rgba(56, 189, 248, 0.05)), var(--bg-card);\n  border: 1px solid rgba(56, 189, 248, 0.22);\n  border-radius: 16px;\n  padding: 18px;\n  display: grid;\n  gap: 12px;\n}\n.collective-panel-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }\n.collective-panel h2 { margin:0; font-size:16px; color:var(--text-primary); }\n.collective-status { display:inline-flex; align-items:center; gap:7px; border-radius:999px; padding:6px 10px; background:rgba(245,158,11,.12); color:#fbbf24; font-size:12px; font-weight:700; }\n.collective-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }\n.collective-stat { background:var(--bg-card-inner); border:1px solid var(--border-subtle); border-radius:10px; padding:11px; }\n.collective-stat small { display:block; color:var(--text-muted); font-size:11px; margin-bottom:5px; }\n.collective-stat strong { font-size:14px; }\n.collective-note { margin:0; color:var(--text-muted); font-size:12px; line-height:1.8; }\n.collective-action { justify-self:start; border:1px solid var(--border-subtle); border-radius:9px; padding:9px 13px; background:var(--bg-card-inner); color:var(--text-muted); font-weight:700; cursor:not-allowed; }\n@media(max-width:600px){.collective-stats{grid-template-columns:1fr 1fr}.collective-panel{padding:14px}}\n \n";
+document.head.append(collectiveStyleElement);
+
 /* 1. TOP NAVBAR */
 const navbar = el("header", "pro-navbar");
 const brand = el("div", "pro-brand");
