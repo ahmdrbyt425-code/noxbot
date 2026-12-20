@@ -1,0 +1,85 @@
+import {
+  allocateProRata,
+  calculateWithdrawal,
+  createTradeSnapshot,
+  formatLamports,
+  parseSolToLamports,
+  settleTrade,
+  sumVerifiedIncomingTransfers,
+  type ParticipantBalance,
+} from "./collectivePoolCore.ts";
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(message);
+}
+function equal(actual: unknown, expected: unknown, message: string) {
+  assert(actual === expected, `${message}: expected ${String(expected)}, got ${String(actual)}`);
+}
+
+Deno.test("SOL conversion uses exact integer lamports", () => {
+  equal(parseSolToLamports("1.000000001"), 1_000_000_001n, "parse");
+  equal(formatLamports(1_230_000_000n), "1.23", "format");
+  let threw = false;
+  try { parseSolToLamports("0.0000000001"); } catch { threw = true; }
+  assert(threw, "more than 9 decimals must be rejected");
+});
+
+Deno.test("late deposit is excluded from a trade opened before it", () => {
+  const people: ParticipantBalance[] = [
+    { wallet: "A", availableLamports: 5_000_000_000n, allocatedLamports: 0n, joinedAt: 100 },
+    { wallet: "B", availableLamports: 3_000_000_000n, allocatedLamports: 0n, joinedAt: 300 },
+  ];
+  const { snapshot } = createTradeSnapshot("trade-1", "mint", 200, people, 10_000);
+  equal(snapshot.shares.length, 1, "only early participant");
+  equal(snapshot.shares[0].wallet, "A", "late participant excluded");
+  equal(snapshot.totalInvestedLamports, 5_000_000_000n, "invested total");
+});
+
+Deno.test("trade profit and gas are allocated only by the saved entry snapshot", () => {
+  const { snapshot } = createTradeSnapshot("trade-2", "mint", 500, [
+    { wallet: "A", availableLamports: 5_000_000_000n, allocatedLamports: 0n, joinedAt: 1 },
+    { wallet: "B", availableLamports: 3_000_000_000n, allocatedLamports: 0n, joinedAt: 2 },
+    { wallet: "C", availableLamports: 10_000_000_000n, allocatedLamports: 0n, joinedAt: 600 },
+  ], 10_000);
+  const result = settleTrade(snapshot, 1_000_000_000n, 80_000_000n);
+  const byWallet = new Map(result.shares.map(x => [x.wallet, x.pnlLamports]));
+  equal(byWallet.get("A"), 575_000_000n, "A gets 5/8 of net pnl");
+  equal(byWallet.get("B"), 345_000_000n, "B gets 3/8 of net pnl");
+  assert(!byWallet.has("C"), "late depositor gets no previous-trade profit");
+});
+
+Deno.test("losses are allocated proportionally and cannot debit more than invested capital", () => {
+  const { snapshot } = createTradeSnapshot("trade-3", "mint", 1, [
+    { wallet: "A", availableLamports: 1_000n, allocatedLamports: 0n, joinedAt: 0 },
+    { wallet: "B", availableLamports: 3_000n, allocatedLamports: 0n, joinedAt: 0 },
+  ], 10_000);
+  const result = settleTrade(snapshot, -5_000n, 0n);
+  equal(result.distributedPnlLamports, -4_000n, "loss capped at invested capital");
+  equal(result.unallocatedLossLamports, 1_000n, "uncovered loss disclosed");
+  assert(result.shares.every(x => x.returnedLamports >= 0n), "no negative user balances");
+});
+
+Deno.test("withdrawal fee is 3 percent and network fee is separate", () => {
+  const result = calculateWithdrawal(1_000_000_000n, 5_000n);
+  equal(result.platformFeeLamports, 30_000_000n, "3 percent fee");
+  equal(result.networkFeeLamports, 5_000n, "actual network fee");
+  equal(result.netLamports, 969_995_000n, "net transfer");
+});
+
+Deno.test("deposit verification rejects another sender and accepts only direct incoming SOL transfer", () => {
+  const ix = [{ program: "system", parsed: { type: "transfer", info: {
+    source: "owner", destination: "pool", lamports: "250000000"
+  } } }];
+  equal(sumVerifiedIncomingTransfers(ix, "owner", "pool"), 250_000_000n, "verified transfer");
+  let threw = false;
+  try { sumVerifiedIncomingTransfers(ix, "impostor", "pool"); } catch { threw = true; }
+  assert(threw, "mismatched sender must not be credited");
+});
+
+Deno.test("pro-rata allocation preserves every lamport", () => {
+  const result = allocateProRata(10n, [
+    { wallet: "B", investedLamports: 1n },
+    { wallet: "A", investedLamports: 2n },
+  ]);
+  equal([...result.values()].reduce((a, b) => a + b, 0n), 10n, "sum conserved");
+});
