@@ -106,13 +106,13 @@ export function createTradeSnapshot(
 export function settleTrade(
   snapshot: TradeSnapshot,
   grossPnlLamports: bigint,
-  actualGasLamports: bigint,
+  actualCostsLamports: bigint,
 ): TradeSettlement {
-  if (actualGasLamports < 0n) throw new Error("رسوم الشبكة لا يمكن أن تكون سالبة.");
+  if (actualCostsLamports < 0n) throw new Error("المصاريف الفعلية لا يمكن أن تكون سالبة.");
   if (snapshot.totalInvestedLamports <= 0n || snapshot.shares.length === 0) {
     throw new Error("لا توجد مساهمات محفوظة لهذه الصفقة.");
   }
-  const netPnlLamports = grossPnlLamports - actualGasLamports;
+  const netPnlLamports = grossPnlLamports - actualCostsLamports;
   const totalLoss = netPnlLamports < 0n ? -netPnlLamports : 0n;
   const distributableLoss = totalLoss > snapshot.totalInvestedLamports ? snapshot.totalInvestedLamports : totalLoss;
   const distributedMagnitude = netPnlLamports >= 0n ? netPnlLamports : distributableLoss;
