@@ -95,6 +95,9 @@ async function initializeDatabase() {
     )
   `;
   await sql`
+    ALTER TABLE pool_trades ADD COLUMN IF NOT EXISTS other_costs_lamports BIGINT NOT NULL DEFAULT 0
+  `;
+  await sql`
     CREATE TABLE IF NOT EXISTS pool_ledger (
       id BIGSERIAL PRIMARY KEY,
       wallet TEXT NOT NULL,
