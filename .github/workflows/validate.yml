@@ -25,5 +25,9 @@ jobs:
         run: deno check --node-modules-dir=auto --no-lock collectivePool.ts
       - name: Test collective pool accounting
         run: deno test collectivePoolCore.test.ts
+      - name: Check collective pool types
+        run: deno check --node-modules-dir=auto --no-lock collectivePool.ts
+      - name: Test collective pool accounting
+        run: deno test collectivePoolCore.test.ts
       - name: Check dashboard JavaScript syntax
         run: deno eval "new Function(await Deno.readTextFile('ui.js')); console.log('ui.js syntax OK')"
