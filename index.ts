@@ -720,9 +720,10 @@ async function executeSell(p: number, reason: string) {
   const sellAmt = heldSolAmount;
   let actualSell = sellAmt;
   let actualProceedsUsdc = 0;
-  const usdcBeforeSell = usdcBal;
+  let usdcBeforeSell = usdcBal;
   if (wallet) {
     await refreshBalances();
+    usdcBeforeSell = usdcBal;
     const maxSellable = Math.max(0, solBal - MIN_FEES);
     if (maxSellable < 0.001) throw new Error("رصيد SOL المتاح للبيع أقل من الحد الأدنى");
     actualSell = Math.min(sellAmt, maxSellable);
@@ -946,7 +947,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
         const keys = Object.keys(body).filter((key) => key !== "action");
         if (keys.length === 0 || keys.some((key) => !allowed.has(key))) return Response.json({ error: "توجد إعدادات غير مسموح بها." }, { status: 400 });
         const bounds: Record<string, [number, number]> = {
-          maxFeeMicroLamports: [1000, 1000000], tradeSol: [0.001, 100], slippageBps: [1, 3000],
+          maxFeeMicroLamports: [1000, 1000000], tradeSol: [0.001, 10], slippageBps: [1, 500],
           dipTrigger: [0.1, 20], buyBounce: [0.05, 5], rsiMaxBuy: [5, 50],
           profitTrigger: [0.1, 50], trailDrop: [0.05, 10], stopLoss: [0.1, 20]
         };
