@@ -671,14 +671,14 @@ async function executeBuy(p: number, reason: string) {
     throw new Error(`تم بلوغ حد الخسارة اليومية ($${cfg.maxDailyLoss}).`);
   }
 
+  if (wallet) await refreshBalances();
   const tradeSize = resolveTradeSol(p);
   if (!Number.isFinite(tradeSize) || tradeSize < 0.001) throw new Error("حجم الصفقة المحسوب أقل من الحد الأدنى؛ لن يتم فرض حجم أكبر من الرصيد.");
   const requiredUsdc = tradeSize * p;
 
   if (wallet) {
-    await refreshBalances();
     if (solBal < MIN_FEES) throw new Error(`رصيد SOL غير كافٍ للرسوم (${solBal.toFixed(4)})`);
-    if (usdcBal < requiredUsdc * 1.02) throw new Error(`رصيد USDC غير كافٍ ($${usdcBal.toFixed(2)})`);
+    if (usdcBal < requiredUsdc * 1.02) throw new Error(`رصيد USDC غير كافٍ (${usdcBal.toFixed(2)})`);
   } else if (usdcBal < requiredUsdc) {
     throw new Error(`رصيد المحاكاة غير كافٍ ($${usdcBal.toFixed(2)})`);
   }
@@ -688,7 +688,8 @@ async function executeBuy(p: number, reason: string) {
   const swapResult = await executeSwapSmart(USDC_MINT, SOL_MINT, requiredUsdc * 1e6);
 
   if (wallet) {
-    await refreshBalances();
+    try { await refreshBalances(); }
+    catch (e) { isPaused = true; throw new SwapSubmittedError(`تم إرسال الشراء لكن تعذرت مزامنة الأرصدة؛ أُوقف البوت للمراجعة. ${e}`); }
     const actualSpentUsdc = Math.max(0, usdcBefore - usdcBal);
     const quotedOutput = Number((swapResult as any)?.outputAmountResult ?? (swapResult as any)?.totalOutputAmount ?? (swapResult as any)?.outputAmount ?? 0);
     heldSolAmount = quotedOutput > 0 ? quotedOutput / 1e9 : Math.max(0, solBal - solBefore);
@@ -714,7 +715,7 @@ async function executeBuy(p: number, reason: string) {
 }
 
 async function executeSell(p: number, reason: string) {
-  if (p <= 0) throw new Error("السعر غير متاح حالياً");
+  if (p <= 0 || !Number.isFinite(p)) throw new Error("السعر غير متاح حالياً");
   if (pos !== "SOL" || heldSolAmount <= 0) throw new Error("لا توجد صفقة SOL مفتوحة للبيع");
 
   const sellAmt = heldSolAmount;
@@ -728,7 +729,8 @@ async function executeSell(p: number, reason: string) {
     if (maxSellable < 0.001) throw new Error("رصيد SOL المتاح للبيع أقل من الحد الأدنى");
     actualSell = Math.min(sellAmt, maxSellable);
     await executeSwapSmart(SOL_MINT, USDC_MINT, actualSell * 1e9);
-    await refreshBalances();
+    try { await refreshBalances(); }
+    catch (e) { isPaused = true; throw new SwapSubmittedError(`تم إرسال البيع لكن تعذرت مزامنة الأرصدة؛ أُوقف البوت للمراجعة. ${e}`); }
     actualProceedsUsdc = Math.max(0, usdcBal - usdcBeforeSell);
     if (actualProceedsUsdc <= 0) {
       isPaused = true;
