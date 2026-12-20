@@ -1,4 +1,5 @@
 import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction, clusterApiUrl } from "npm:@solana/web3.js@1.95.8";
+import { Buffer } from "node:buffer";
 
 const PORT = Number(Deno.env.get("PORT")) || 3000;
 const RPC_URL = Deno.env.get("SOLANA_RPC_URL") || clusterApiUrl("mainnet-beta");
@@ -445,7 +446,7 @@ async function reclaimRent(): Promise<{ closed: number; reclaimedSol: number }> 
         { pubkey: wallet.publicKey, isSigner: true, isWritable: false }
       ],
       programId: TOKEN_PROGRAM_ID,
-      data: Uint8Array.of(9)
+      data: Buffer.from([9])
     });
   }
   const bh = await conn.getLatestBlockhash("confirmed");
