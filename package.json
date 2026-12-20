@@ -6,7 +6,7 @@
   "scripts": {
     "start": "deno run --env-file=.env --allow-net --allow-env --allow-read index.ts",
     "check": "deno check index.ts",
-    "start:collective": "deno run --env-file=.env --allow-net --allow-env collectivePool.ts",
+    "start:collective": "deno run --env-file=.env --allow-net --allow-env --allow-read collectivePool.ts",
     "test:collective": "deno test collectivePoolCore.test.ts"
   },
   "dependencies": {
