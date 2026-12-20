@@ -968,6 +968,8 @@ Deno.serve({ port: PORT }, async (req: Request) => {
         checkedAt: new Date().toISOString()
       });
     } catch {
+      isPaused = true;
+      addLog("⛔ فشل فحص RPC للمحفظة؛ تم إيقاف التداول الآلي للحماية.");
       return Response.json({
         ok: false,
         connected: false,
@@ -976,7 +978,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
         rpcConnected: false,
         liveTradingEnabled: LIVE_TRADING_ENABLED,
         address: activeWallet.publicKey.toBase58(),
-        message: "المفتاح صالح، لكن تعذر الاتصال بخادم RPC أو قراءة أرصدة المحفظة. تحقق من SOLANA_RPC_URL."
+        message: "المفتاح صالح، لكن تعذر الاتصال بخادم RPC أو قراءة أرصدة المحفظة. تم إيقاف التداول للحماية؛ تحقق من SOLANA_RPC_URL."
       }, { status: 503 });
     }
   }
