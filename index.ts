@@ -1,4 +1,5 @@
 import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction, clusterApiUrl } from "npm:@solana/web3.js@1.95.8";
+import { Buffer } from "node:buffer";
 
 const PORT = Number(Deno.env.get("PORT")) || 3000;
 const RPC_URL = Deno.env.get("SOLANA_RPC_URL") || clusterApiUrl("mainnet-beta");
@@ -6,6 +7,7 @@ const PRIVATE_KEY = Deno.env.get("PRIVATE_KEY");
 const JUPITER_API_KEY = Deno.env.get("JUPITER_API_KEY") || "";
 const ADMIN_PASS = (Deno.env.get("ADMIN_PASS") || "").trim();
 const AUTO_START = Deno.env.get("AUTO_START") === "true";
+const LIVE_TRADING_ENABLED = Deno.env.get("LIVE_TRADING_ENABLED") === "true";
 const TG_TOKEN = Deno.env.get("TG_BOT_TOKEN");
 const TG_CHAT = Deno.env.get("TG_CHAT_ID");
 
@@ -52,7 +54,6 @@ const COINBASE_CANDLES_BASE = ["https://", "api.exchange.", "coinbase.com", "/pr
 const JUP_ORDER_API = ["https://", "api.jup.ag", "/swap/v2/order"].join("");
 const JUP_EXECUTE_API = ["https://", "api.jup.ag", "/swap/v2/execute"].join("");
 const JUP_PRICE_API = ["https://", "api.jup.ag", "/price/v3?ids=", SOL_MINT].join("");
-const JUP_LITE_QUOTE = ["https://", "lite-api.jup.ag", "/swap/v1/quote"].join("");
 const DEXSCREENER_SOL = ["https://", "dexscreener.com", "/latest/dex/pairs/solana/", SOL_POOL].join("");
 const RAY_API = ["https://", "transaction-v1.", "raydium.io"].join("");
 const FEE_API = ["https://", "api-v3.", "raydium.io", "/main/auto-fee"].join("");
@@ -60,12 +61,13 @@ const TG_API = ["https://", "api.telegram.org", "/bot"].join("");
 const SCAN_URL = ["https://", "solscan.io", "/tx/"].join("");
 
 let isTrading = false;
-let isPaused = !AUTO_START;
+let isPaused = !AUTO_START || (!!PRIVATE_KEY && !LIVE_TRADING_ENABLED);
 let pos: "SOL" | "USDC" = "USDC";
 let lastPrice = 0;
 let highPrice = 0;
 let lowPrice = 0;
 let entryPrice = 0;
+let entryCostUsdc = 0;
 let peakProfitPrice = 0;
 let currentRSI = 50;
 let heldSolAmount = cfg.tradeSol;
@@ -101,6 +103,7 @@ let tickBucketCounter = 0;
 
 let lastChartResetAt = Date.now();
 let wsLivePrice = 0;
+let wsLivePriceAt = 0;
 let wsConnected = false;
 
 function startOfUtcDay(ts: number): number {
@@ -191,6 +194,7 @@ function startMarketWebSocket() {
           const price = Number(data.price);
           if (price > 0) {
             wsLivePrice = price;
+            wsLivePriceAt = Date.now();
             recordLiveTickInRam(price);
           }
         }
@@ -411,7 +415,8 @@ function resolveTradeSol(price: number): number {
   const usableUsdc = Math.max(0, usdcBal * 0.97);
   const byPct = (usableUsdc * (cfg.sizePctOfBalance / 100)) / price;
   const size = Math.min(cfg.tradeSol, byPct);
-  return Math.max(0.01, Number(size.toFixed(4)));
+  if (!Number.isFinite(size) || size < 0.001) return 0;
+  return Number(size.toFixed(4));
 }
 
 function estimateRoundTripFeesUsd(solAmount: number, price: number): number {
@@ -441,7 +446,7 @@ async function reclaimRent(): Promise<{ closed: number; reclaimedSol: number }> 
         { pubkey: wallet.publicKey, isSigner: true, isWritable: false }
       ],
       programId: TOKEN_PROGRAM_ID,
-      data: Uint8Array.of(9)
+      data: Buffer.from([9])
     });
   }
   const bh = await conn.getLatestBlockhash("confirmed");
@@ -455,7 +460,8 @@ async function reclaimRent(): Promise<{ closed: number; reclaimedSol: number }> 
 }
 
 async function getLivePrice(): Promise<number> {
-  if (wsConnected && wsLivePrice > 0) {
+  // Never trade from a stale WebSocket tick.
+  if (wsConnected && wsLivePrice > 0 && Date.now() - wsLivePriceAt <= 15000) {
     activeSource = "Coinbase WS";
     return wsLivePrice;
   }
@@ -464,19 +470,29 @@ async function getLivePrice(): Promise<number> {
     const dsRes = await fetch(DEXSCREENER_SOL, { signal: AbortSignal.timeout(4000) });
     if (dsRes.ok) {
       const dsJson = await dsRes.json();
-      const p = Number(dsJson?.pair?.priceUsd || 0);
-      if (p > 0) { activeSource = "DexScreener"; return p; }
+      const pair = Array.isArray(dsJson?.pairs) ? dsJson.pairs[0] : dsJson?.pair;
+      const p = Number(pair?.priceUsd || 0);
+      if (Number.isFinite(p) && p > 0) { activeSource = "DexScreener"; return p; }
     }
   } catch {}
 
+  // Use the supported Jupiter Swap API V2 quote endpoint; lite-api was retired.
   try {
-    const jupRes = await fetch(`${JUP_LITE_QUOTE}?inputMint=${SOL_MINT}&outputMint=${USDC_MINT}&amount=1000000000`, {
-      signal: AbortSignal.timeout(4000)
+    const headers: Record<string, string> = {};
+    if (JUPITER_API_KEY) headers["x-api-key"] = JUPITER_API_KEY;
+    const params = new URLSearchParams({
+      inputMint: SOL_MINT,
+      outputMint: USDC_MINT,
+      amount: "1000000000"
+    });
+    const jupRes = await fetch(`${JUP_ORDER_API}?${params.toString()}`, {
+      headers,
+      signal: AbortSignal.timeout(5000)
     });
     if (jupRes.ok) {
       const jupJson = await jupRes.json();
       const p = Number(jupJson?.outAmount || 0) / 1e6;
-      if (p > 0) { activeSource = "Jupiter Quote"; return p; }
+      if (Number.isFinite(p) && p > 0) { activeSource = "Jupiter V2 Quote"; return p; }
     }
   } catch {}
 
@@ -489,13 +505,13 @@ async function getLivePrice(): Promise<number> {
       if (r.ok) {
         const j = await r.json();
         const p = Number(j?.[SOL_MINT]?.usdPrice || 0);
-        if (p > 0) { activeSource = "Jupiter V3"; return p; }
+        if (Number.isFinite(p) && p > 0) { activeSource = "Jupiter Price V3"; return p; }
       }
     } catch {}
   }
 
-  if (candles.length > 0) return candles[candles.length - 1].close;
-  throw new Error("تعذر جلب السعر من جميع المصادر الاحتياطية");
+  // Fail closed: a cached candle is not a live executable price.
+  throw new Error("تعذر جلب سعر حي موثوق؛ أُوقفت دورة التداول بدلاً من استخدام سعر قديم");
 }
 
 async function syncState(p: number) {
@@ -648,38 +664,50 @@ async function executeSwapSmart(inMint: string, outMint: string, amt: number) {
 }
 
 async function executeBuy(p: number, reason: string) {
-  if (p <= 0) throw new Error("السعر غير متاح حالياً");
+  if (p <= 0 || !Number.isFinite(p)) throw new Error("السعر غير متاح حالياً");
+  if (wallet && !LIVE_TRADING_ENABLED) throw new Error("التداول الحقيقي معطّل للحماية. راجع LIVE_TRADING_ENABLED بعد إكمال الاختبارات.");
   ensureDailyReset();
   if (dailyPnL <= -Math.abs(cfg.maxDailyLoss)) {
     isPaused = true;
     throw new Error(`تم بلوغ حد الخسارة اليومية ($${cfg.maxDailyLoss}).`);
   }
 
+  if (wallet) await refreshBalances();
   const tradeSize = resolveTradeSol(p);
+  if (!Number.isFinite(tradeSize) || tradeSize < 0.001) throw new Error("حجم الصفقة المحسوب أقل من الحد الأدنى؛ لن يتم فرض حجم أكبر من الرصيد.");
   const requiredUsdc = tradeSize * p;
 
   if (wallet) {
-    await refreshBalances();
     if (solBal < MIN_FEES) throw new Error(`رصيد SOL غير كافٍ للرسوم (${solBal.toFixed(4)})`);
-    if (usdcBal < requiredUsdc * 1.02) throw new Error(`رصيد USDC غير كافٍ ($${usdcBal.toFixed(2)})`);
+    if (usdcBal < requiredUsdc * 1.02) throw new Error(`رصيد USDC غير كافٍ (${usdcBal.toFixed(2)})`);
   } else if (usdcBal < requiredUsdc) {
     throw new Error(`رصيد المحاكاة غير كافٍ ($${usdcBal.toFixed(2)})`);
   }
 
   const solBefore = solBal;
-  await executeSwapSmart(USDC_MINT, SOL_MINT, requiredUsdc * 1e6);
+  const usdcBefore = usdcBal;
+  const swapResult = await executeSwapSmart(USDC_MINT, SOL_MINT, requiredUsdc * 1e6);
 
   if (wallet) {
-    await refreshBalances();
-    heldSolAmount = Math.max(0.001, solBal - solBefore);
+    try { await refreshBalances(); }
+    catch (e) { isPaused = true; throw new SwapSubmittedError(`تم إرسال الشراء لكن تعذرت مزامنة الأرصدة؛ أُوقف البوت للمراجعة. ${e}`); }
+    const actualSpentUsdc = Math.max(0, usdcBefore - usdcBal);
+    const confirmedOutput = Number((swapResult as any)?.outputAmountResult ?? (swapResult as any)?.totalOutputAmount ?? 0);
+    heldSolAmount = confirmedOutput > 0 ? confirmedOutput / 1e9 : Math.max(0, solBal - solBefore);
+    entryCostUsdc = actualSpentUsdc > 0 ? actualSpentUsdc : requiredUsdc;
   } else {
     usdcBal -= requiredUsdc;
     solBal += tradeSize;
     heldSolAmount = tradeSize;
+    entryCostUsdc = requiredUsdc;
+  }
+  if (!Number.isFinite(heldSolAmount) || heldSolAmount < 0.001) {
+    isPaused = true;
+    throw new Error("تعذر التحقق من كمية SOL المستلمة بعد الشراء؛ أُوقف البوت للحماية.");
   }
 
   pos = "SOL";
-  entryPrice = p;
+  entryPrice = entryCostUsdc / heldSolAmount;
   peakProfitPrice = p;
   dipActive = false;
   profitTrailActive = false;
@@ -688,24 +716,39 @@ async function executeBuy(p: number, reason: string) {
 }
 
 async function executeSell(p: number, reason: string) {
-  if (p <= 0) throw new Error("السعر غير متاح حالياً");
+  if (p <= 0 || !Number.isFinite(p)) throw new Error("السعر غير متاح حالياً");
   if (pos !== "SOL" || heldSolAmount <= 0) throw new Error("لا توجد صفقة SOL مفتوحة للبيع");
 
   const sellAmt = heldSolAmount;
+  let actualSell = sellAmt;
+  let actualProceedsUsdc = 0;
+  let usdcBeforeSell = usdcBal;
   if (wallet) {
     await refreshBalances();
+    usdcBeforeSell = usdcBal;
     const maxSellable = Math.max(0, solBal - MIN_FEES);
     if (maxSellable < 0.001) throw new Error("رصيد SOL المتاح للبيع أقل من الحد الأدنى");
-    const actualSell = Math.min(sellAmt, maxSellable);
+    actualSell = Math.min(sellAmt, maxSellable);
     await executeSwapSmart(SOL_MINT, USDC_MINT, actualSell * 1e9);
-    await refreshBalances();
+    try { await refreshBalances(); }
+    catch (e) { isPaused = true; throw new SwapSubmittedError(`تم إرسال البيع لكن تعذرت مزامنة الأرصدة؛ أُوقف البوت للمراجعة. ${e}`); }
+    actualProceedsUsdc = Math.max(0, usdcBal - usdcBeforeSell);
+    if (actualProceedsUsdc <= 0) {
+      isPaused = true;
+      throw new Error("لم يُرصد وصول USDC بعد البيع؛ أُوقف البوت للمراجعة اليدوية.");
+    }
   } else {
-    usdcBal += sellAmt * p;
+    actualProceedsUsdc = sellAmt * p;
+    usdcBal += actualProceedsUsdc;
     solBal = Math.max(0, solBal - sellAmt);
   }
 
-  const grossPnL = (p - entryPrice) * sellAmt;
-  const fees = estimateRoundTripFeesUsd(sellAmt, p);
+  // Use observed wallet cash flows rather than a spot-price approximation.
+  // Swap/route fees are already reflected in actualProceedsUsdc; only a small
+  // conservative network-fee allowance is subtracted for live trades.
+  const allocatedCostUsdc = entryCostUsdc * (actualSell / sellAmt);
+  const grossPnL = actualProceedsUsdc - allocatedCostUsdc;
+  const fees = wallet ? 0.02 : estimateRoundTripFeesUsd(actualSell, p);
   const netTradePnL = grossPnL - fees;
 
   totalPnL += netTradePnL;
@@ -722,15 +765,26 @@ async function executeSell(p: number, reason: string) {
     }
   }
 
-  pos = "USDC";
-  entryPrice = 0;
-  peakProfitPrice = 0;
-  heldSolAmount = 0;
-  highPrice = p;
-  dipActive = false;
-  profitTrailActive = false;
+  const remainingSol = Math.max(0, sellAmt - actualSell);
+  if (remainingSol >= 0.001) {
+    heldSolAmount = remainingSol;
+    entryCostUsdc = Math.max(0, entryCostUsdc - allocatedCostUsdc);
+    entryPrice = entryCostUsdc / heldSolAmount;
+    pos = "SOL";
+    peakProfitPrice = p;
+    addLog(`⚠️ تم بيع جزء من المركز فقط؛ المتبقي ${heldSolAmount.toFixed(4)} SOL.`);
+  } else {
+    pos = "USDC";
+    entryPrice = 0;
+    entryCostUsdc = 0;
+    peakProfitPrice = 0;
+    heldSolAmount = 0;
+    highPrice = p;
+    dipActive = false;
+    profitTrailActive = false;
+  }
   recordMarker("SELL", p);
-  await notify(`🔴 بيع ${sellAmt.toFixed(4)} SOL بسعر $${p.toFixed(3)} | الصافي: ${netTradePnL >= 0 ? "+" : ""}$${netTradePnL.toFixed(3)} | السبب: ${reason}`);
+  await notify(`🔴 بيع ${actualSell.toFixed(4)} SOL بسعر سوق مرجعي ${p.toFixed(3)} | حصيلة USDC: ${actualProceedsUsdc.toFixed(3)} | الصافي المحسوب: ${netTradePnL >= 0 ? "+" : ""}${netTradePnL.toFixed(3)} | السبب: ${reason}`);
 }
 
 /* 1-Second High-Speed Trading Loop */
@@ -860,7 +914,8 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       logs,
       cfg: authed ? cfg : undefined,
       usdcBalance: authed ? usdcBal : undefined,
-      solBalance: authed ? solBal : undefined
+      solBalance: authed ? solBal : undefined,
+      liveTradingEnabled: authed ? LIVE_TRADING_ENABLED : undefined
     });
   }
 
@@ -873,6 +928,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       const action = body?.action;
 
       if (action === "TOGGLE_PAUSE") {
+        if (isPaused && wallet && !LIVE_TRADING_ENABLED) return Response.json({ error: "التداول الحقيقي معطّل. فعّل LIVE_TRADING_ENABLED بعد الاختبارات." }, { status: 403 });
         isPaused = !isPaused;
         addLog(isPaused ? "⏸️ تم إيقاف التداول الآلي يدوياً" : "▶️ تم تشغيل التداول الآلي");
         return Response.json({ ok: true });
@@ -890,10 +946,27 @@ Deno.serve({ port: PORT }, async (req: Request) => {
         return Response.json({ ok: true, msg: "تم تنفيذ البيع الطارئ" });
       }
       if (action === "UPDATE_CFG") {
-        Object.assign(cfg, body);
-        delete (cfg as any).action;
-        addLog("⚙️ تم تحديث إعدادات الاستراتيجية في الذاكرة (RAM)");
-        return Response.json({ ok: true, msg: "تم حفظ الإعدادات بنجاح" });
+        const allowed = new Set(["dexEngine", "maxFeeMicroLamports", "tradeSol", "slippageBps", "dipTrigger", "buyBounce", "rsiMaxBuy", "profitTrigger", "trailDrop", "stopLoss"]);
+        const keys = Object.keys(body).filter((key) => key !== "action");
+        if (keys.length === 0 || keys.some((key) => !allowed.has(key))) return Response.json({ error: "توجد إعدادات غير مسموح بها." }, { status: 400 });
+        const bounds: Record<string, [number, number]> = {
+          maxFeeMicroLamports: [1000, 1000000], tradeSol: [0.001, 10], slippageBps: [1, 500],
+          dipTrigger: [0.1, 20], buyBounce: [0.05, 5], rsiMaxBuy: [5, 50],
+          profitTrigger: [0.1, 50], trailDrop: [0.05, 10], stopLoss: [0.1, 20]
+        };
+        for (const key of keys) {
+          if (key === "dexEngine") {
+            if (body[key] !== "JUPITER" && body[key] !== "RAYDIUM") return Response.json({ error: "محرك DEX غير صالح." }, { status: 400 });
+          } else {
+            const value = Number(body[key]);
+            const range = bounds[key];
+            if (!Number.isFinite(value) || !range || value < range[0] || value > range[1]) return Response.json({ error: `قيمة الإعداد ${key} خارج الحدود المسموحة.` }, { status: 400 });
+            (cfg as any)[key] = value;
+          }
+        }
+        if (Object.hasOwn(body, "dexEngine")) cfg.dexEngine = body.dexEngine;
+        addLog("⚙️ تم تحديث الإعدادات بعد التحقق من الحدود");
+        return Response.json({ ok: true, msg: "تم التحقق من الإعدادات وتطبيقها في الذاكرة (RAM)" });
       }
       if (action === "RECLAIM_RENT") {
         const res = await reclaimRent();
