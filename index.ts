@@ -691,8 +691,8 @@ async function executeBuy(p: number, reason: string) {
     try { await refreshBalances(); }
     catch (e) { isPaused = true; throw new SwapSubmittedError(`تم إرسال الشراء لكن تعذرت مزامنة الأرصدة؛ أُوقف البوت للمراجعة. ${e}`); }
     const actualSpentUsdc = Math.max(0, usdcBefore - usdcBal);
-    const quotedOutput = Number((swapResult as any)?.outputAmountResult ?? (swapResult as any)?.totalOutputAmount ?? (swapResult as any)?.outputAmount ?? 0);
-    heldSolAmount = quotedOutput > 0 ? quotedOutput / 1e9 : Math.max(0, solBal - solBefore);
+    const confirmedOutput = Number((swapResult as any)?.outputAmountResult ?? (swapResult as any)?.totalOutputAmount ?? 0);
+    heldSolAmount = confirmedOutput > 0 ? confirmedOutput / 1e9 : Math.max(0, solBal - solBefore);
     entryCostUsdc = actualSpentUsdc > 0 ? actualSpentUsdc : requiredUsdc;
   } else {
     usdcBal -= requiredUsdc;
