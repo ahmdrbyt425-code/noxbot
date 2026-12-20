@@ -497,6 +497,7 @@ function updateLockUI() {
   lockInfo.innerText = unlocked ? "🛡️ الوضع الكامل مفعل" : "🔒 مقفل بكلمة مرور";
   lockInfo.style.color = unlocked ? "#0ecb81" : "var(--text-muted)";
   adminEls.forEach(e => e.style.display = unlocked ? "grid" : "none");
+  walletStatus.style.display = unlocked ? "block" : "none";
   if (unlocked) quickTools.style.display = "flex";
   if (!unlocked) settingsPanel.style.display = "none";
 }
