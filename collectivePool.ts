@@ -48,7 +48,9 @@ const secretKey = PRIVATE_KEY.startsWith("[")
   : bs58.decode(PRIVATE_KEY);
 const botKeypair = Keypair.fromSecretKey(secretKey);
 const botWallet = botKeypair.publicKey.toBase58();
-// Single-wallet mode is supported: platform fees remain in the pool wallet.
+const feeWallet = botKeypair.publicKey;
+const EXPECTED_POOL_WALLET = "D9qydTe5mRQv2jHRYs313vcWLGnCtVb4qPT6pubBK6ww";
+if (botWallet !== EXPECTED_POOL_WALLET) throw new Error("مفتاح الصندوق لا يطابق العنوان المعتمد؛ أوقفنا الخدمة لحماية الأموال.");
 
 const sql = postgres(DATABASE_URL, { ssl: "require", max: 8, idle_timeout: 20 });
 const connection = new Connection(RPC_URL, "confirmed");
@@ -167,8 +169,7 @@ async function readJson(req: Request): Promise<Record<string, unknown>> {
 function validWallet(value: unknown): string {
   if (typeof value !== "string") throw new Error("عنوان المحفظة مطلوب.");
   const wallet = new PublicKey(value).toBase58();
-    throw new Error("لا يمكن استخدام محفظة الصندوق أو محفظة العمولة كحساب مشترك.");
-  }
+  if (wallet === botWallet) throw new Error("عنوان الصندوق الموحد لا يمكن تسجيله كحساب مشترك.");
   return wallet;
 }
 
@@ -529,7 +530,8 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
     `;
     await db`
       INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
-        ${"withdrawal-fee:" + withdrawalId}, ${db.json({ signature, fromWallet: wallet })})
+      VALUES (${botWallet}, 'withdrawal_fee', ${feePlan.platformFeeLamports.toString()},
+        ${"withdrawal-fee:" + withdrawalId}, ${db.json({ signature, fromWallet: wallet, retainedInUnifiedPool: true })})
     `;
   });
   return {
