@@ -475,14 +475,27 @@ for (const [code, label] of languageOptions) {
   languageSelect.append(option);
 }
 languageSelect.value = localStorage.getItem("noxbot-language") || "ar";
-languageSelect.addEventListener("change", () => {
+languageSelect.addEventListener("change", async () => {
   const selectedLanguage = languageSelect.value;
   try { localStorage.setItem("noxbot-language", selectedLanguage); } catch {}
-  if (window.NoxI18n && typeof window.NoxI18n.setLanguage === "function") {
+  try {
+    if (!window.NoxI18n || typeof window.NoxI18n.setLanguage !== "function") {
+      await new Promise((resolve, reject) => {
+        const retry = document.createElement("script");
+        retry.src = "/i18n.js?v=20261221-2-retry";
+        retry.async = true;
+        retry.onload = resolve;
+        retry.onerror = () => reject(new Error("تعذر تنزيل /i18n.js"));
+        document.head.appendChild(retry);
+      });
+    }
+    if (!window.NoxI18n || typeof window.NoxI18n.setLanguage !== "function") {
+      throw new Error("محرك الترجمة لم يبدأ بعد تحميل الملف");
+    }
     window.NoxI18n.setLanguage(selectedLanguage);
-  } else {
-    console.error("Noxbot language engine did not load: /i18n.js");
-    alert("تعذر تحميل محرك الترجمة. أعد تحميل الصفحة ثم حاول مرة أخرى.");
+  } catch (error) {
+    console.error("Noxbot translation engine load failed:", error);
+    alert("تعذر تحميل محرك الترجمة. تحقق من اتصال الإنترنت ثم أعد المحاولة.");
   }
   document.querySelectorAll(".noxbot-language-select").forEach(el => {
     if (el.value !== selectedLanguage) el.value = selectedLanguage;
