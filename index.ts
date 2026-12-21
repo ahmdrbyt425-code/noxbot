@@ -395,14 +395,19 @@ let wallet: Keypair | null = null;
 let walletLoadError: string | null = null;
 if (PRIVATE_KEY) {
   try {
-    wallet = Keypair.fromSecretKey(
-      PRIVATE_KEY.startsWith("[") ? Uint8Array.from(JSON.parse(PRIVATE_KEY)) : decodeB58(PRIVATE_KEY)
-    );
+    const secretKey = PRIVATE_KEY.startsWith("[")
+      ? Uint8Array.from(JSON.parse(PRIVATE_KEY))
+      : decodeB58(PRIVATE_KEY);
+    if (secretKey.length !== 64) {
+      throw new Error(`المفتاح بعد فك الترميز يحتوي ${secretKey.length} بايت؛ المطلوب 64 بايت. عنوان المحفظة العام لا يصلح مكان المفتاح الخاص.`);
+    }
+    wallet = Keypair.fromSecretKey(secretKey);
     addLog(`✅ تم تحميل مفتاح المحفظة: ${wallet.publicKey.toBase58().slice(0, 6)}...`);
-  } catch {
-    walletLoadError = "PRIVATE_KEY غير صالح. تحقق من تنسيق المفتاح وقيمته في متغيرات البيئة.";
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "صيغة المفتاح غير معروفة";
+    walletLoadError = `PRIVATE_KEY غير صالح: ${reason} استخدم مفتاحًا خاصًا بصيغة Base58 بطول 64 بايت أو مصفوفة JSON من 64 رقمًا، وأدخله مباشرة في Render.`;
     isPaused = true;
-    addLog("❌ مفتاح المحفظة غير صالح؛ تم منع التداول.");
+    addLog(`❌ ${walletLoadError}`);
   }
 } else {
   walletLoadError = "لم يتم ضبط PRIVATE_KEY في متغيرات البيئة.";
