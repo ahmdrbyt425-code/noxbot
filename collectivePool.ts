@@ -550,14 +550,14 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
   }
 
   // Build a same-size transaction to quote the exact network fee before reserving the user's funds.
-  const latest = await connection.getLatestBlockhash("confirmed");
+  const latest = await connection.getLatestBlockhash("finalized");
   const quoteTx = new Transaction({
     feePayer: botKeypair.publicKey,
     recentBlockhash: latest.blockhash,
   }).add(
     SystemProgram.transfer({ fromPubkey: botKeypair.publicKey, toPubkey: new PublicKey(wallet), lamports: 1 }),
   );
-  const feeQuote = await connection.getFeeForMessage(quoteTx.compileMessage(), "confirmed");
+  const feeQuote = await connection.getFeeForMessage(quoteTx.compileMessage(), "finalized");
   if (feeQuote.value === null) throw new Error("تعذر تقدير رسوم شبكة Solana؛ لم يتم خصم أي رصيد.");
   if (grossLamports > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('مبلغ السحب أكبر من الحد الآمن لمعالجة معاملات Solana.');
   const feePlan = calculateWithdrawal(grossLamports, BigInt(feeQuote.value));
@@ -607,7 +607,7 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
   `;
   let signature: string;
   try {
-    signature = await connection.sendRawTransaction(tx.serialize(), { maxRetries: 3 });
+    signature = await connection.sendRawTransaction(tx.serialize(), { maxRetries: 3, preflightCommitment: "finalized" });
     if (signature !== expectedSignature) throw new Error("توقيع المعاملة المستلمة لا يطابق التوقيع المحفوظ.");
   } catch (error) {
     await sql`UPDATE pool_withdrawals SET status = 'needs_review', updated_at = NOW() WHERE withdrawal_id = ${withdrawalId}`;
@@ -615,7 +615,7 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
   }
 
   try {
-    await connection.confirmTransaction({ signature, ...latest }, "confirmed");
+    await connection.confirmTransaction({ signature, ...latest }, "finalized");
   } catch {
     await sql`UPDATE pool_withdrawals SET status = 'needs_review', updated_at = NOW() WHERE withdrawal_id = ${withdrawalId}`;
     throw new Error(`أُرسل التحويل لكن تأكيده غير محسوم. لا تعِد طلب السحب. راجع المعاملة: ${signature}`);
@@ -623,7 +623,7 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
 
   const confirmedTx = await connection.getParsedTransaction(signature, {
     maxSupportedTransactionVersion: 0,
-    commitment: "confirmed",
+    commitment: "finalized",
   });
   const actualFee = BigInt(confirmedTx?.meta?.fee ?? feeQuote.value);
   const difference = BigInt(feeQuote.value) - actualFee;
