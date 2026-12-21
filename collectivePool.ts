@@ -51,9 +51,7 @@ const secretKey = PRIVATE_KEY.startsWith("[")
 const botKeypair = Keypair.fromSecretKey(secretKey);
 const botWallet = botKeypair.publicKey.toBase58();
 const feeWallet = new PublicKey(PLATFORM_FEE_WALLET);
-if (feeWallet.equals(botKeypair.publicKey)) {
-  throw new Error("يجب أن تكون محفظة استلام العمولة مختلفة عن محفظة الصندوق.");
-}
+// Single-wallet mode is supported: platform fees remain in the pool wallet.
 
 const sql = postgres(DATABASE_URL, { ssl: "require", max: 8, idle_timeout: 20 });
 const connection = new Connection(RPC_URL, "confirmed");
@@ -418,8 +416,10 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
     recentBlockhash: latest.blockhash,
   }).add(
     SystemProgram.transfer({ fromPubkey: botKeypair.publicKey, toPubkey: new PublicKey(wallet), lamports: 1 }),
-    SystemProgram.transfer({ fromPubkey: botKeypair.publicKey, toPubkey: feeWallet, lamports: 1 }),
   );
+  if (!feeWallet.equals(botKeypair.publicKey)) {
+    quoteTx.add(SystemProgram.transfer({ fromPubkey: botKeypair.publicKey, toPubkey: feeWallet, lamports: 1 }));
+  }
   const feeQuote = await connection.getFeeForMessage(quoteTx.compileMessage(), "confirmed");
   if (feeQuote.value === null) throw new Error("تعذر تقدير رسوم شبكة Solana؛ لم يتم خصم أي رصيد.");
   if (grossLamports > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('مبلغ السحب أكبر من الحد الآمن لمعالجة معاملات Solana.');
@@ -459,12 +459,16 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
       toPubkey: new PublicKey(wallet),
       lamports: Number(feePlan.netLamports),
     }),
-    SystemProgram.transfer({
+  );
+  // In single-wallet mode the platform fee is retained by the pool wallet,
+  // so no external fee transfer is created.
+  if (!feeWallet.equals(botKeypair.publicKey)) {
+    tx.add(SystemProgram.transfer({
       fromPubkey: botKeypair.publicKey,
       toPubkey: feeWallet,
       lamports: Number(feePlan.platformFeeLamports),
-    }),
-  );
+    }));
+  }
   tx.sign(botKeypair);
   const expectedSignature = bs58.encode(tx.signature!);
   await sql`
