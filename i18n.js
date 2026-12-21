@@ -38,7 +38,7 @@ const browser=(navigator.languages||[navigator.language||"ar"]).map(x=>String(x)
 let current=supported.has(saved)?saved:(browser||"ar");
 const originals=new WeakMap(),attrOriginals=new WeakMap();
 const pick=(key,lang)=>{const row=dict[key];return row?row[langs.indexOf(lang)]||row[1]||key:key};
-function translateNode(node){if(node.nodeType===Node.TEXT_NODE){const original=originals.get(node)||node.nodeValue; if(!original||!original.trim())return;if(!originals.has(node))originals.set(node,original);const translated=pick(original.trim(),current);if(translated!==original.trim()){const next=original.replace(original.trim(),translated);if(node.nodeValue!==next)node.nodeValue=next;}else if(node.nodeValue!==original)node.nodeValue=original;return;}
+function translateNode(node){if(node.nodeType===Node.TEXT_NODE){let record=originals.get(node);let original;if(!record){original=node.nodeValue;record={original,lastApplied:original};originals.set(node,record);}else if(node.nodeValue===record.lastApplied){original=record.original;}else{original=node.nodeValue;record.original=original;}if(!original||!original.trim())return;const translated=pick(original.trim(),current);const next=translated!==original.trim()?original.replace(original.trim(),translated):original;if(node.nodeValue!==next)node.nodeValue=next;record.lastApplied=next;return;}
 if(node.nodeType!==Node.ELEMENT_NODE)return;
 for(const attr of ["placeholder","title","aria-label"]){if(node.hasAttribute(attr)){let map=attrOriginals.get(node);if(!map){map={};attrOriginals.set(node,map)}if(!(attr in map))map[attr]=node.getAttribute(attr);node.setAttribute(attr,pick(map[attr],current));}}
 for(const child of node.childNodes)translateNode(child);
