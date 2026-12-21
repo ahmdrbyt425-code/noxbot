@@ -1,0 +1,52 @@
+services:
+  # Existing production dashboard; Render matches this name to the current service.
+  - type: web
+    name: noxbot
+    runtime: docker
+    plan: free
+    region: frankfurt
+    branch: master
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeployTrigger: off
+    healthCheckPath: /api/status
+    envVars:
+      - key: COLLECTIVE_SERVICE_HOSTPORT
+        fromService:
+          name: noxbot-collective
+          type: pserv
+          property: hostport
+
+  # Separate private API for the collective pool. Deposits, withdrawals and
+  # pooled trading remain disabled until the end-to-end test plan is approved.
+  - type: pserv
+    name: noxbot-collective
+    runtime: docker
+    plan: 0.5c-512mb
+    region: frankfurt
+    branch: master
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    dockerCommand: deno run --allow-net --allow-env --allow-read collectivePool.ts
+    autoDeployTrigger: off
+    envVars:
+      - key: PORT
+        value: "10000"
+      - key: DATABASE_URL
+        sync: false
+      - key: COLLECTIVE_PRIVATE_KEY
+        sync: false
+      - key: PLATFORM_FEE_WALLET
+        value: 65zKA21VSh2iWFMH8LVoyuxFmeYuSAaqpgctV3kPR7fL
+      - key: SOLANA_RPC_URL
+        value: https://api.mainnet-beta.solana.com
+      - key: COLLECTIVE_POOL_ENABLED
+        value: "true"
+      - key: COLLECTIVE_DEPOSITS_ENABLED
+        value: "false"
+      - key: COLLECTIVE_WITHDRAWALS_ENABLED
+        value: "false"
+      - key: COLLECTIVE_TRADING_ENABLED
+        value: "false"
+      - key: LIVE_TRADING_ENABLED
+        value: "false"
