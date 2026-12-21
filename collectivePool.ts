@@ -29,7 +29,7 @@ import {
 } from "./collectivePoolCore.ts";
 
 const env = (name: string) => (Deno.env.get(name) || "").trim();
-const PORT = Number(env("PORT")) || 3001;
+const PORT = Number(env("COLLECTIVE_POOL_PORT")) || 3001;
 const RPC_URL = env("SOLANA_RPC_URL") || "https://api.mainnet-beta.solana.com";
 const DATABASE_URL = env("DATABASE_URL");
 const PRIVATE_KEY = env("COLLECTIVE_PRIVATE_KEY");
