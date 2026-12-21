@@ -629,6 +629,7 @@ async function poolInfo() {
   const trades = await sql`SELECT COUNT(*)::int AS count FROM pool_trades`;
   return {
     botWallet,
+    feeWallet: feeWallet.toBase58(),
     totalSol: formatLamports(BigInt(rows[0].total_lamports)),
     participantsCount: rows[0].participants,
     tradesCount: trades[0].count,
