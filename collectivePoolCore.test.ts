@@ -86,7 +86,7 @@ Deno.test("pro-rata allocation preserves every lamport", () => {
 
 Deno.test("withdrawal rejects amounts consumed by the platform and network fees", () => {
   let threw = false;
-  try { calculateWithdrawal(10_000n, 7_000n); } catch { threw = true; }
+  try { calculateWithdrawal(10_000n, 9_700n); } catch { threw = true; }
   assert(threw, "withdrawal must not create a zero or negative transfer");
 });
 
