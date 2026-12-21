@@ -33,6 +33,128 @@ Object.assign(dict,{
 ]
 });
 
+Object.assign(dict,{
+"اربط محفظة Solana الخاصة بك من زر «ربط المحفظة وتوقيع الدخول» ووافق على توقيع رسالة تسجيل الدخول فقط.":[
+"اربط محفظة Solana الخاصة بك من زر «ربط المحفظة وتوقيع الدخول» ووافق على توقيع رسالة تسجيل الدخول فقط.",
+"Connect your Solana wallet using “Connect wallet & sign in” and approve only the login-message signature.",
+"Connectez votre portefeuille Solana avec « Connecter le portefeuille et se connecter » et n’approuvez que la signature du message de connexion.",
+"Conecta tu billetera Solana con «Conectar billetera e iniciar sesión» y aprueba únicamente la firma del mensaje de acceso.",
+"Verbinden Sie Ihre Solana-Wallet über „Wallet verbinden und anmelden“ und bestätigen Sie nur die Signatur der Anmeldenachricht.",
+"Conecte sua carteira Solana em “Conectar carteira e entrar” e aprove somente a assinatura da mensagem de login.",
+"Solana cüzdanınızı “Cüzdanı bağla ve giriş yap” düğmesiyle bağlayın ve yalnızca giriş mesajını imzalayın.",
+"Подключите кошелёк Solana кнопкой «Подключить кошелёк и войти» и подтвердите только подпись сообщения для входа.",
+"使用“连接钱包并登录”连接 Solana 钱包，并且只签署登录消息。",
+"「ウォレット接続・ログイン」からSolanaウォレットを接続し、ログインメッセージへの署名のみを承認してください。",
+"“지갑 연결 및 로그인” 버튼으로 Solana 지갑을 연결하고 로그인 메시지 서명만 승인하세요.",
+"“वॉलेट कनेक्ट करें और साइन इन करें” से Solana वॉलेट जोड़ें और केवल लॉगिन संदेश पर हस्ताक्षर करें।",
+"Hubungkan dompet Solana melalui “Hubungkan dompet & masuk” dan setujui hanya tanda tangan pesan masuk."
+],
+"تحقق من أن الشبكة هي Solana Mainnet، ثم انسخ عنوان الصندوق الظاهر في الصفحة وتأكد من مطابقته قبل أي تحويل.":[
+"تحقق من أن الشبكة هي Solana Mainnet، ثم انسخ عنوان الصندوق الظاهر في الصفحة وتأكد من مطابقته قبل أي تحويل.",
+"Make sure the network is Solana Mainnet, then copy the pool address shown on this page and verify it before transferring.",
+"Vérifiez que le réseau est Solana Mainnet, puis copiez l’adresse du pool affichée sur cette page et contrôlez-la avant tout transfert.",
+"Comprueba que la red sea Solana Mainnet, copia la dirección del fondo que aparece aquí y verifícala antes de transferir.",
+"Prüfen Sie, ob das Netzwerk Solana Mainnet ist. Kopieren Sie dann die hier angezeigte Pool-Adresse und überprüfen Sie sie vor der Übertragung.",
+"Verifique se a rede é Solana Mainnet, copie o endereço do pool exibido nesta página e confira-o antes de transferir.",
+"Ağın Solana Mainnet olduğunu doğrulayın, ardından bu sayfada görünen havuz adresini kopyalayıp transferden önce kontrol edin.",
+"Убедитесь, что выбрана сеть Solana Mainnet, затем скопируйте адрес пула с этой страницы и проверьте его перед переводом.",
+"确认网络为 Solana Mainnet，然后复制本页显示的资金池地址，并在转账前核对。",
+"ネットワークがSolana Mainnetであることを確認し、このページに表示されたプールアドレスをコピーして送金前に照合してください。",
+"네트워크가 Solana Mainnet인지 확인한 다음 이 페이지에 표시된 풀 주소를 복사하고 전송 전에 확인하세요.",
+"सुनिश्चित करें कि नेटवर्क Solana Mainnet है, फिर इस पेज पर दिखाया गया पूल पता कॉपी करें और ट्रांसफर से पहले जाँचें।",
+"Pastikan jaringannya Solana Mainnet, lalu salin alamat pool yang ditampilkan di halaman ini dan periksa sebelum transfer."
+],
+"مسار إيداع الصندوق الجماعي الحالي مخصص لعملة SOL فقط. أرسل SOL من محفظتك بعد تفعيل الإيداعات، ووافق على التحويل داخل تطبيق محفظتك.":[
+"مسار إيداع الصندوق الجماعي الحالي مخصص لعملة SOL فقط. أرسل SOL من محفظتك بعد تفعيل الإيداعات، ووافق على التحويل داخل تطبيق محفظتك.",
+"The current collective-pool deposit route supports SOL only. After deposits are enabled, send SOL from your wallet and approve the transfer in your wallet app.",
+"Le dépôt actuel du pool collectif accepte uniquement SOL. Après activation des dépôts, envoyez du SOL depuis votre portefeuille et approuvez le transfert dans l’application du portefeuille.",
+"La ruta actual de depósito del fondo colectivo solo admite SOL. Cuando se habiliten los depósitos, envía SOL desde tu billetera y aprueba la transferencia en la aplicación.",
+"Der aktuelle Einzahlungsweg des Gemeinschaftspools unterstützt nur SOL. Senden Sie nach Aktivierung SOL aus Ihrer Wallet und bestätigen Sie die Übertragung in Ihrer Wallet-App.",
+"A rota atual de depósito do pool coletivo aceita apenas SOL. Após a ativação, envie SOL da sua carteira e aprove a transferência no aplicativo da carteira.",
+"Mevcut ortak havuz yatırma yolu yalnızca SOL destekler. Yatırmalar açıldıktan sonra cüzdanınızdan SOL gönderin ve cüzdan uygulamanızda transferi onaylayın.",
+"Текущий способ пополнения коллективного пула поддерживает только SOL. После включения пополнений отправьте SOL из кошелька и подтвердите перевод в приложении кошелька.",
+"当前集体资金池存款通道仅支持 SOL。存款功能启用后，请从钱包发送 SOL，并在钱包应用中批准转账。",
+"現在の共同プール入金ルートはSOLのみ対応しています。入金が有効になった後、ウォレットからSOLを送り、ウォレットアプリで送金を承認してください。",
+"현재 공동 풀 입금 경로는 SOL만 지원합니다. 입금이 활성화된 후 지갑에서 SOL을 보내고 지갑 앱에서 전송을 승인하세요.",
+"वर्तमान सामूहिक पूल जमा मार्ग केवल SOL का समर्थन करता है। जमा चालू होने के बाद अपने वॉलेट से SOL भेजें और वॉलेट ऐप में ट्रांसफर स्वीकार करें।",
+"Jalur deposit pool kolektif saat ini hanya mendukung SOL. Setelah deposit diaktifkan, kirim SOL dari dompet Anda dan setujui transfer di aplikasi dompet."
+],
+"انتظر تأكيد المعاملة على الشبكة؛ يراقب Noxbot التحويل ويضيفه إلى حسابك تلقائيًا. لا ترسل USDC إلى الصندوق عبر هذا المسار حاليًا.":[
+"انتظر تأكيد المعاملة على الشبكة؛ يراقب Noxbot التحويل ويضيفه إلى حسابك تلقائيًا. لا ترسل USDC إلى الصندوق عبر هذا المسار حاليًا.",
+"Wait for network confirmation. Noxbot monitors the transfer and credits your account automatically. Do not send USDC to the pool through this route.",
+"Attendez la confirmation du réseau. Noxbot surveille le transfert et crédite automatiquement votre compte. N’envoyez pas d’USDC au pool par cette voie.",
+"Espera la confirmación de la red. Noxbot supervisa la transferencia y acredita tu cuenta automáticamente. No envíes USDC al fondo por esta ruta.",
+"Warten Sie auf die Netzwerkbestätigung. Noxbot überwacht die Übertragung und schreibt Ihrem Konto den Betrag automatisch gut. Senden Sie über diesen Weg kein USDC.",
+"Aguarde a confirmação da rede. O Noxbot monitora a transferência e credita sua conta automaticamente. Não envie USDC ao pool por esta rota.",
+"Ağ onayını bekleyin. Noxbot transferi izler ve tutarı hesabınıza otomatik ekler. Bu yol üzerinden havuza USDC göndermeyin.",
+"Дождитесь подтверждения сети. Noxbot отслеживает перевод и автоматически зачисляет средства на ваш счёт. Не отправляйте USDC в пул этим способом.",
+"等待网络确认。Noxbot 会监控转账并自动将金额记入您的账户。请勿通过此通道向资金池发送 USDC。",
+"ネットワークの確認をお待ちください。Noxbotが送金を監視し、アカウントに自動反映します。この方法でプールにUSDCを送らないでください。",
+"네트워크 확인을 기다리세요. Noxbot이 전송을 감지해 계정에 자동 반영합니다. 이 경로로 풀에 USDC를 보내지 마세요.",
+"नेटवर्क पुष्टि की प्रतीक्षा करें। Noxbot ट्रांसफर पर नज़र रखता है और राशि आपके खाते में अपने आप जोड़ता है। इस मार्ग से पूल में USDC न भेजें।",
+"Tunggu konfirmasi jaringan. Noxbot memantau transfer dan otomatis mengkredit akun Anda. Jangan kirim USDC ke pool melalui jalur ini."
+],
+"اربط المحفظة نفسها التي تملك رصيدًا في الصندوق، ثم حدّث بيانات حسابك.":[
+"اربط المحفظة نفسها التي تملك رصيدًا في الصندوق، ثم حدّث بيانات حسابك.",
+"Connect the same wallet that holds your pool balance, then refresh your account details.",
+"Connectez le même portefeuille que celui qui détient votre solde dans le pool, puis actualisez votre compte.",
+"Conecta la misma billetera que contiene tu saldo en el fondo y actualiza los datos de tu cuenta.",
+"Verbinden Sie dieselbe Wallet, auf der sich Ihr Pool-Guthaben befindet, und aktualisieren Sie anschließend Ihr Konto.",
+"Conecte a mesma carteira que contém seu saldo no pool e atualize os dados da conta.",
+"Havuz bakiyenizin bulunduğu aynı cüzdanı bağlayın ve hesap bilgilerinizi yenileyin.",
+"Подключите тот же кошелёк, на котором находится ваш баланс в пуле, затем обновите данные счёта.",
+"连接持有资金池余额的同一个钱包，然后刷新账户信息。",
+"プール残高がある同じウォレットを接続し、アカウント情報を更新してください。",
+"풀 잔액이 있는 동일한 지갑을 연결한 다음 계정 정보를 새로고침하세요.",
+"उसी वॉलेट को कनेक्ट करें जिसमें पूल बैलेंस है, फिर खाते का विवरण रीफ़्रेश करें।",
+"Hubungkan dompet yang sama dengan saldo pool Anda, lalu perbarui detail akun."
+],
+"راجع الرصيد المتاح، وأدخل مبلغ السحب بعملة SOL.":[
+"راجع الرصيد المتاح، وأدخل مبلغ السحب بعملة SOL.",
+"Check your available balance and enter the withdrawal amount in SOL.",
+"Vérifiez votre solde disponible et saisissez le montant du retrait en SOL.",
+"Comprueba tu saldo disponible e introduce el importe del retiro en SOL.",
+"Prüfen Sie Ihr verfügbares Guthaben und geben Sie den Auszahlungsbetrag in SOL ein.",
+"Confira seu saldo disponível e informe o valor do saque em SOL.",
+"Kullanılabilir bakiyenizi kontrol edin ve çekim tutarını SOL olarak girin.",
+"Проверьте доступный баланс и введите сумму вывода в SOL.",
+"检查可用余额，并输入以 SOL 计价的提现金额。",
+"利用可能残高を確認し、SOLで出金額を入力してください。",
+"사용 가능 잔액을 확인하고 SOL 단위로 출금 금액을 입력하세요.",
+"उपलब्ध शेष जाँचें और निकासी राशि SOL में दर्ज करें।",
+"Periksa saldo tersedia dan masukkan jumlah penarikan dalam SOL."
+],
+"راجع الرسوم قبل إرسال الطلب: عمولة المنصة 3%، إضافة إلى رسوم شبكة Solana الفعلية أو المقدرة.":[
+"راجع الرسوم قبل إرسال الطلب: عمولة المنصة 3%، إضافة إلى رسوم شبكة Solana الفعلية أو المقدرة.",
+"Review the fees before submitting: a 3% platform fee plus actual or estimated Solana network fees.",
+"Vérifiez les frais avant l’envoi : 3 % de frais de plateforme, auxquels s’ajoutent les frais réels ou estimés du réseau Solana.",
+"Revisa las comisiones antes de enviar: 3 % de comisión de plataforma más las tarifas reales o estimadas de la red Solana.",
+"Prüfen Sie vor dem Absenden die Gebühren: 3 % Plattformgebühr zuzüglich tatsächlicher oder geschätzter Solana-Netzwerkgebühren.",
+"Confira as taxas antes de enviar: taxa de plataforma de 3% mais as taxas reais ou estimadas da rede Solana.",
+"Göndermeden önce ücretleri inceleyin: %3 platform ücreti ve gerçek veya tahmini Solana ağ ücretleri.",
+"Перед отправкой проверьте комиссии: 3% комиссии платформы плюс фактическая или расчётная комиссия сети Solana.",
+"提交前请查看费用：3% 平台费用，另加 Solana 网络的实际或预估费用。",
+"送信前に手数料を確認してください。プラットフォーム手数料3%に加え、Solanaネットワークの実際または推定手数料がかかります。",
+"제출 전에 수수료를 확인하세요. 플랫폼 수수료 3%와 실제 또는 예상 Solana 네트워크 수수료가 추가됩니다.",
+"सबमिट करने से पहले शुल्क देखें: 3% प्लेटफ़ॉर्म शुल्क और वास्तविक या अनुमानित Solana नेटवर्क शुल्क।",
+"Tinjau biaya sebelum mengirim: biaya platform 3% ditambah biaya jaringan Solana aktual atau perkiraan."
+],
+"اضغط «طلب سحب» وتابع حالة الطلب وسجل المعاملات. يُرسل المبلغ الصافي إلى محفظتك المرتبطة بعد معالجة الطلب وتأكيد المعاملة.":[
+"اضغط «طلب سحب» وتابع حالة الطلب وسجل المعاملات. يُرسل المبلغ الصافي إلى محفظتك المرتبطة بعد معالجة الطلب وتأكيد المعاملة.",
+"Select “Request withdrawal” and track the request in your transaction history. The net amount is sent to your connected wallet after processing and confirmation.",
+"Cliquez sur « Demander un retrait » et suivez la demande dans l’historique. Le montant net est envoyé à votre portefeuille connecté après traitement et confirmation.",
+"Pulsa «Solicitar retiro» y sigue la solicitud en el historial. El importe neto se envía a tu billetera conectada tras el procesamiento y la confirmación.",
+"Klicken Sie auf „Auszahlung anfordern“ und verfolgen Sie den Vorgang im Transaktionsverlauf. Der Nettobetrag wird nach Verarbeitung und Bestätigung an Ihre verbundene Wallet gesendet.",
+"Selecione “Solicitar saque” e acompanhe a solicitação no histórico. O valor líquido será enviado à carteira conectada após o processamento e a confirmação.",
+"“Çekim talep et” düğmesine basın ve isteği işlem geçmişinden izleyin. Net tutar, işlem ve onay sonrasında bağlı cüzdanınıza gönderilir.",
+"Нажмите «Запросить вывод» и отслеживайте запрос в истории операций. Чистая сумма будет отправлена на подключённый кошелёк после обработки и подтверждения.",
+"点击“申请提现”并在交易记录中跟踪请求。处理并确认后，净额将发送到您连接的钱包。",
+"「出金を申請」を押し、取引履歴でリクエストを確認してください。処理と確認後、純額が接続済みウォレットに送金されます。",
+"“출금 요청”을 누르고 거래 내역에서 요청을 추적하세요. 처리 및 확인 후 순액이 연결된 지갑으로 전송됩니다.",
+"“निकासी का अनुरोध” दबाएँ और लेनदेन इतिहास में अनुरोध देखें। प्रक्रिया और पुष्टि के बाद शुद्ध राशि आपके जुड़े वॉलेट में भेजी जाएगी।",
+"Tekan “Ajukan penarikan” dan pantau permintaan di riwayat transaksi. Jumlah bersih dikirim ke dompet terhubung setelah diproses dan dikonfirmasi."
+]
+});
 const supported=new Set(langs),saved=(()=>{try{return localStorage.getItem("noxbot-language")}catch{return null}})();
 const browser=(navigator.languages||[navigator.language||"ar"]).map(x=>String(x).toLowerCase().split("-")[0]).find(x=>supported.has(x));
 let current=supported.has(saved)?saved:(browser||"ar");
