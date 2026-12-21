@@ -1,3 +1,4 @@
+import { marketReconnectDelayMs } from "./marketReconnect.ts";
 import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction, clusterApiUrl } from "npm:@solana/web3.js@1.95.8";
 import { Buffer } from "node:buffer";
 
@@ -175,9 +176,8 @@ function recordLiveTickInRam(price: number) {
 }
 
 /* US-Compatible Real-Time WebSocket (Coinbase Exchange) */
-import { marketReconnectDelayMs } from "./marketReconnect.ts";
 let wsReconnectAttempts = 0;
-let wsReconnectTimer: number | undefined;
+let wsReconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
 function scheduleMarketWebSocketReconnect() {
   if (wsReconnectTimer !== undefined) return;
