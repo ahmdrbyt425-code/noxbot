@@ -757,7 +757,7 @@ async function checkCollectiveStatus() {
 checkCollectiveStatus();
 
 topRow.id = "market-terminal";
-document.body.append(landingHero, navbar, topRow, collectivePanel, bottomRow);
+document.body.append(landingHero, navbar, topRow, bottomRow, collectivePanel);
 
 /* 4. LOGIC & INTERACTION */
 let adminPass = sessionStorage.getItem("sol_admin_pass") || "";
@@ -1750,3 +1750,60 @@ executionRefinement.textContent = `
   }
 `;
 document.head.append(executionRefinement);
+
+/* Final Noxbot layout polish — visual-only, preserves existing controls */
+const noxbotFinalPolish = document.createElement("style");
+noxbotFinalPolish.textContent = `
+  :root { scroll-behavior:smooth; }
+  body { max-width:1480px !important; gap:clamp(14px,1.8vw,24px) !important; }
+  .nox-hero { min-height:clamp(260px,28vw,360px); }
+  .nox-hero-copy { max-width:760px; }
+  .nox-hero-visual { min-width:0; }
+  .nox-hero-metric { min-width:0; }
+  .nox-hero-metric span { min-width:0; }
+  .nox-hero-metric strong { white-space:nowrap; }
+  .pro-navbar { display:grid; grid-template-columns:minmax(190px,1fr) auto auto; align-items:center; gap:12px 18px; }
+  .pro-brand { min-width:0; }
+  .pro-nav-actions { justify-content:center; }
+  .noxbot-language-wrap { display:flex; align-items:center; justify-content:flex-end; gap:8px; }
+  .noxbot-language-select { min-width:132px; min-height:42px; border:1px solid rgba(56,189,248,.34) !important; border-radius:11px !important; background:rgba(56,189,248,.10) !important; color:#dff5ff !important; font-weight:800; cursor:pointer; }
+  .pro-top-row, .pro-bottom-row { width:100%; }
+  .pro-top-row { scroll-margin-top:90px; }
+  .pro-bottom-row { scroll-margin-top:90px; }
+  .pro-bottom-row .pro-panel { min-width:0; }
+  .collective-panel { width:100%; margin-top:2px; scroll-margin-top:90px; }
+  .collective-panel-head { align-items:center; }
+  .collective-detail, .collective-note { max-width:100%; }
+  .pro-panel, .collective-panel { isolation:isolate; }
+  button, a, select { -webkit-tap-highlight-color:transparent; }
+  button:disabled { cursor:not-allowed !important; }
+  @media(max-width:900px) {
+    .pro-navbar { grid-template-columns:1fr auto; }
+    .pro-nav-actions { grid-column:1 / -1; grid-row:2; justify-content:flex-start; }
+    .noxbot-language-wrap { grid-column:2; grid-row:1; }
+    .pro-brand { grid-column:1; grid-row:1; }
+  }
+  @media(max-width:620px) {
+    body { padding:9px !important; gap:12px !important; }
+    .nox-hero { min-height:0; gap:16px; padding:20px 15px; }
+    .nox-hero h1 { font-size:clamp(25px,7vw,32px); }
+    .nox-hero p { font-size:13px; line-height:1.9; }
+    .nox-hero-metric { padding:10px; gap:6px; flex-wrap:wrap; }
+    .nox-hero-metric strong { font-size:12px; }
+    .nox-hero-metric span { font-size:11px; }
+    .pro-navbar { grid-template-columns:minmax(0,1fr) auto; padding:10px; gap:9px; }
+    .pro-brand { font-size:12px; gap:7px; }
+    .pro-logo-dot { width:24px; height:24px; flex:0 0 24px; }
+    .noxbot-language-wrap { min-width:0; }
+    .noxbot-language-select { min-width:108px; max-width:118px; min-height:39px; font-size:11px; padding:6px 8px; }
+    .pro-nav-actions { grid-column:1 / -1; display:flex; flex-wrap:wrap; justify-content:flex-start; }
+    .pro-nav-actions .pro-btn { min-height:38px; }
+    .pro-top-row, .pro-bottom-row { gap:11px; }
+    .pro-panel { padding:13px; }
+    .collective-panel { margin-top:0; }
+  }
+  @media(prefers-reduced-motion:reduce) {
+    :root { scroll-behavior:auto; }
+  }
+`;
+document.head.append(noxbotFinalPolish);
