@@ -1,3 +1,4 @@
+import { marketReconnectDelayMs } from "./marketReconnect.ts";
 import {
   allocateProRata,
   calculateWithdrawal,
@@ -111,4 +112,12 @@ Deno.test("settlement rejects negative real network costs", () => {
   let threw = false;
   try { settleTrade(snapshot, 100n, -1n); } catch { threw = true; }
   assert(threw, "negative costs must be rejected");
+});
+
+Deno.test("market websocket reconnect backoff is bounded and grows exponentially", () => {
+  const delays = [0, 1, 2, 3, 4, 5, 6, 20].map(marketReconnectDelayMs);
+  const expected = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000, 30_000];
+  assert(delays.every((delay, index) => delay === expected[index]), "reconnect delays must grow and remain capped");
+  equal(marketReconnectDelayMs(-10), 1_000, "negative attempts are clamped");
+  equal(marketReconnectDelayMs(Number.NaN), 1_000, "invalid attempts are safe");
 });
