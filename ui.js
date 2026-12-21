@@ -559,7 +559,7 @@ explorerLink.rel = "noopener noreferrer";
 unifiedWalletActions.append(copyUnifiedWalletBtn, explorerLink);
 unifiedWalletBox.append(unifiedWalletLabel, unifiedWalletValue, unifiedWalletActions);
 const collectiveNote = el("p", "collective-note",
-  "افتح صفحة الصندوق لربط محفظة Solana ومراجعة رصيدك وسجل العمليات. لا ترسل أموالاً قبل التأكد من أن الإيداع التجريبي واختبارات الأمان اكتملت."
+  "اربط محفظتك لمتابعة رصيدك وسجل العمليات. بعد إرسال SOL مباشرة إلى عنوان الصندوق، يكتشف Noxbot الإيداع تلقائيًا دون إدخال رقم المعاملة."
 );
 const collectiveAction = el("button", "collective-action", "فتح صفحة الاشتراك وربط المحفظة");
 collectiveAction.disabled = true;
@@ -582,8 +582,8 @@ async function checkCollectiveStatus() {
       : "خدمة الصندوق غير متاحة حالياً";
     collectiveDetail.innerText = status.available
       ? (status.depositsEnabled
-          ? "خدمة الصندوق متصلة. حالة الإيداع تظهر داخل صفحة الصندوق."
-          : "خدمة الصندوق متصلة؛ الإيداعات تبقى مغلقة حتى اكتمال اختبارات الأمان.")
+          ? "خدمة الصندوق متصلة؛ مراقبة إيداعات SOL تلقائية، وتظهر حالة الفحص داخل صفحة الصندوق."
+          : "خدمة الصندوق متصلة لكن الإيداعات مغلقة من إعدادات الأمان؛ لا ترسل أموالاً حتى تفعيلها.")
       : (status.message || "خدمة الصندوق غير متاحة.");
   } catch {
     collectiveAction.disabled = true;
