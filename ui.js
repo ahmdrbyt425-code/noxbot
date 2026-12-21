@@ -500,34 +500,30 @@ collectiveHead.append(collectiveTitle, collectiveStatus);
 const collectiveStats = el("div", "collective-stats");
 for (const [label, value] of [
   ["رسوم الإيداع", "0% (مقترحة)"],
-  ["عمولة السحب", "3% + رسوم الشبكة"],
+  ["عمولة السحب", "3% تبقى في المحفظة الموحدة + رسوم الشبكة"],
   ["توزيع الأرباح", "بحسب الحصة الفعلية"]
 ]) {
   const stat = el("div", "collective-stat");
   stat.append(el("small", "", label), el("strong", "", value));
   collectiveStats.append(stat);
 }
-const feeWalletAddress = "65zKA21VSh2iWFMH8LVoyuxFmeYuSAaqpgctV3kPR7fL";
-const feeWalletBox = el("div", "collective-wallet");
-const feeWalletLabel = el("small", "", "محفظة استلام الرسوم (ليست محفظة إيداع الصندوق)");
-const feeWalletValue = el("code", "collective-wallet-address", feeWalletAddress);
-const feeWalletActions = el("div", "collective-wallet-actions");
-const copyFeeWalletBtn = el("button", "pro-btn", "نسخ العنوان");
-copyFeeWalletBtn.type = "button";
-copyFeeWalletBtn.onclick = async () => {
-  try {
-    await navigator.clipboard.writeText(feeWalletAddress);
-    copyFeeWalletBtn.innerText = "تم النسخ ✓";
-  } catch {
-    copyFeeWalletBtn.innerText = "تعذر النسخ";
-  }
+const unifiedWalletAddress = "D9qydTe5mRQv2jHRYs313vcWLGnCtVb4qPT6pubBK6ww";
+const unifiedWalletBox = el("div", "collective-wallet");
+const unifiedWalletLabel = el("small", "", "محفظة Noxbot الموحدة — استقبال الإيداعات والاحتفاظ بالرسوم");
+const unifiedWalletValue = el("code", "collective-wallet-address", unifiedWalletAddress);
+const unifiedWalletActions = el("div", "collective-wallet-actions");
+const copyUnifiedWalletBtn = el("button", "pro-btn", "نسخ عنوان المحفظة");
+copyUnifiedWalletBtn.type = "button";
+copyUnifiedWalletBtn.onclick = async () => {
+  try { await navigator.clipboard.writeText(unifiedWalletAddress); copyUnifiedWalletBtn.innerText = "تم النسخ ✓"; }
+  catch { copyUnifiedWalletBtn.innerText = "تعذر النسخ"; }
 };
-const explorerLink = el("a", "collective-explorer", "عرض العنوان على Solscan");
-explorerLink.href = "https://solscan.io/account/" + feeWalletAddress;
+const explorerLink = el("a", "collective-explorer", "عرض المحفظة على Solscan");
+explorerLink.href = "https://solscan.io/account/" + unifiedWalletAddress;
 explorerLink.target = "_blank";
 explorerLink.rel = "noopener noreferrer";
-feeWalletActions.append(copyFeeWalletBtn, explorerLink);
-feeWalletBox.append(feeWalletLabel, feeWalletValue, feeWalletActions);
+unifiedWalletActions.append(copyUnifiedWalletBtn, explorerLink);
+unifiedWalletBox.append(unifiedWalletLabel, unifiedWalletValue, unifiedWalletActions);
 const collectiveNote = el("p", "collective-note",
   "افتح صفحة الصندوق لربط محفظة Solana ومراجعة رصيدك وسجل العمليات. لا ترسل أموالاً قبل التأكد من أن الإيداع التجريبي واختبارات الأمان اكتملت."
 );
@@ -538,7 +534,7 @@ collectiveAction.addEventListener("click", () => {
   if (!collectiveAction.disabled) window.location.href = "/collective";
 });
 const collectiveDetail = el("p", "collective-note", "حالة الربط: جارٍ التحقق...");
-collectivePanel.append(collectiveHead, collectiveStats, feeWalletBox, collectiveNote, collectiveAction, collectiveDetail);
+collectivePanel.append(collectiveHead, collectiveStats, unifiedWalletBox, collectiveNote, collectiveAction, collectiveDetail);
 async function checkCollectiveStatus() {
   try {
     const response = await fetch("/api/collective-status", { cache: "no-store" });
