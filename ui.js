@@ -456,7 +456,28 @@ themes.forEach(([id, label]) => {
 
 const unlockBtn = el("button", "pro-btn active", "🔑 فتح القفل");
 navActions.append(bdg, unlockBtn);
-navbar.append(brand, navActions);
+const languageWrap = document.createElement("label");
+languageWrap.className = "noxbot-language-wrap noxbot-language-main";
+languageWrap.setAttribute("aria-label", "Language");
+const languageSelect = document.createElement("select");
+languageSelect.id = "noxbotLanguage";
+languageSelect.className = "noxbot-language-select";
+languageSelect.setAttribute("aria-label", "Language");
+const languageOptions = [
+  ["ar","🇪🇬 العربية"],["en","🇺🇸 English"],["fr","🇫🇷 Français"],["es","🇪🇸 Español"],
+  ["de","🇩🇪 Deutsch"],["pt","🇧🇷 Português"],["tr","🇹🇷 Türkçe"],["ru","🇷🇺 Русский"],
+  ["zh","🇨🇳 简体中文"],["ja","🇯🇵 日本語"],["ko","🇰🇷 한국어"],["hi","🇮🇳 हिन्दी"],["id","🇮🇩 Bahasa Indonesia"]
+];
+for (const [code, label] of languageOptions) {
+  const option = document.createElement("option");
+  option.value = code;
+  option.textContent = label;
+  languageSelect.append(option);
+}
+languageSelect.value = localStorage.getItem("noxbot-language") || "ar";
+languageSelect.addEventListener("change", () => window.NoxI18n?.setLanguage(languageSelect.value));
+languageWrap.append(languageSelect);
+navbar.append(brand, navActions, languageWrap);
 applyTheme(activeTheme);
 
 /* 2. TOP ROW: DUAL CHARTS (BASELINE AREA + ZOOMABLE TRADINGVIEW CANDLES) + STATS */
