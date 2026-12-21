@@ -1589,3 +1589,118 @@ quickExecutionStyle.textContent = `
   }
 `;
 document.head.append(quickExecutionStyle);
+
+
+/* Final UI refinement: hierarchy, status cues, and settings polish */
+const executionRefinement = document.createElement("style");
+executionRefinement.textContent = `
+  .pro-bottom-row > .pro-panel:first-child .pro-panel-title {
+    flex-wrap:wrap;
+  }
+  .pro-bottom-row > .pro-panel:first-child .pro-panel-title:after {
+    content:"أوامر وتحكم مباشر";
+    display:block;
+    flex-basis:100%;
+    margin:1px 0 0 19px;
+    color:#7895af;
+    font-size:10px;
+    font-weight:600;
+    letter-spacing:.02em;
+  }
+  .pro-trade-pills:before,
+  .pro-nav-actions:before {
+    display:block;
+    grid-column:1/-1;
+    margin:0 0 1px;
+    color:#8ca8c2;
+    font-size:10px;
+    font-weight:800;
+    letter-spacing:.06em;
+  }
+  .pro-trade-pills:before { content:"تنفيذ الصفقات"; }
+  .pro-nav-actions:before { content:"أدوات وإجراءات النظام";margin-top:2px; }
+  .pro-trade-pills .btn-mint:before {
+    content:"↗";
+    display:inline-grid;
+    place-items:center;
+    width:23px;height:23px;
+    border-radius:8px;
+    background:rgba(3,39,29,.13);
+    font-size:17px;
+    line-height:1;
+  }
+  .pro-trade-pills .btn-coral:before {
+    content:"↙";
+    display:inline-grid;
+    place-items:center;
+    width:23px;height:23px;
+    border-radius:8px;
+    background:rgba(255,255,255,.14);
+    font-size:17px;
+    line-height:1;
+  }
+  .pro-bottom-row > .pro-panel:first-child .pro-panel-header .pro-mini-label {
+    display:inline-flex;
+    align-items:center;
+    gap:7px;
+  }
+  .pro-bottom-row > .pro-panel:first-child .pro-panel-header .pro-mini-label:before {
+    content:"";
+    width:7px;height:7px;
+    flex:0 0 7px;
+    border-radius:50%;
+    background:#fbbf24;
+    box-shadow:0 0 10px rgba(251,191,36,.55);
+  }
+  .pro-bottom-row > .pro-panel:first-child > .pro-mini-label {
+    position:relative;
+    padding-right:38px;
+  }
+  .pro-bottom-row > .pro-panel:first-child > .pro-mini-label:before {
+    content:"◉";
+    position:absolute;
+    right:13px;top:50%;
+    transform:translateY(-50%);
+    color:#67e8f9;
+    font-size:15px;
+  }
+  .pro-bottom-row > .pro-panel:first-child > div[style*="border-top"] {
+    margin-top:16px!important;
+    padding-top:16px!important;
+    border-top:1px solid rgba(148,163,184,.17)!important;
+  }
+  .pro-bottom-row > .pro-panel:first-child input:focus,
+  .pro-bottom-row > .pro-panel:first-child select:focus {
+    outline:none;
+    border-color:rgba(56,189,248,.72);
+    box-shadow:0 0 0 3px rgba(56,189,248,.11);
+  }
+  .pro-bottom-row > .pro-panel:first-child .btn-mint:not(.pro-trade-pills .btn-mint) {
+    min-height:45px;
+    border-radius:12px!important;
+    background:linear-gradient(110deg,#34d399,#0d9488)!important;
+    color:#03271d!important;
+    box-shadow:0 8px 20px rgba(16,185,129,.15);
+  }
+  .pro-bottom-row > .pro-panel:first-child .pro-btn:disabled,
+  .pro-bottom-row > .pro-panel:first-child button:disabled {
+    cursor:not-allowed;
+    opacity:.48;
+    filter:saturate(.5);
+    transform:none;
+  }
+  .pro-bottom-row > .pro-panel:last-child {
+    border-radius:20px;
+    border-color:rgba(125,169,210,.16);
+    background:linear-gradient(155deg,rgba(14,29,48,.96),rgba(7,17,31,.98));
+  }
+  @media(max-width:600px) {
+    .pro-bottom-row > .pro-panel:first-child .pro-panel-title:after {
+      margin-left:0;
+    }
+    .pro-bottom-row > .pro-panel:first-child > .pro-mini-label {
+      line-height:1.8;
+    }
+  }
+`;
+document.head.append(executionRefinement);
