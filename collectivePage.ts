@@ -53,10 +53,24 @@ input{border-radius:12px;padding:13px;background:#071321;border-color:rgba(125,1
 .history-row{padding:12px 4px;border-color:rgba(125,169,210,.14)}
 .pill{background:rgba(56,189,248,.08);border-color:rgba(56,189,248,.22);color:#bfeaff}
 @media(max-width:620px){body{padding:9px 8px}.top{border-radius:14px}.brand{font-size:17px}.grid{gap:11px}.card{padding:15px;border-radius:17px}.stats{gap:8px}.stat{padding:11px}.wallet-actions{grid-template-columns:1fr}.history-row{padding:10px 2px}}
+ 
+/* First-visit deposit and withdrawal guide */
+.guide-open{border:1px solid rgba(56,189,248,.38);background:rgba(56,189,248,.12);color:#d8f4ff;border-radius:11px;padding:9px 13px;font:inherit;font-weight:700;cursor:pointer}
+.guide-overlay{position:fixed;inset:0;z-index:10000;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(2,6,15,.82);backdrop-filter:blur(8px)}
+.guide-overlay.is-open{display:flex}
+.guide-dialog{width:min(680px,100%);max-height:min(88vh,850px);overflow:auto;background:linear-gradient(155deg,#13243a,#091525);border:1px solid rgba(94,174,220,.3);border-radius:20px;padding:22px;box-shadow:0 24px 80px rgba(0,0,0,.5)}
+.guide-dialog h2{margin:0 0 8px;font-size:22px}.guide-dialog h3{margin:16px 0 6px;font-size:16px;color:#8bdcff}
+.guide-dialog p,.guide-dialog li{color:#c5d4e8;line-height:1.8}.guide-dialog ol{padding-right:22px;margin:6px 0}
+.guide-warning{padding:12px 14px;border:1px solid rgba(251,191,36,.35);background:rgba(120,75,10,.16);border-radius:12px;color:#ffe3a1;font-weight:700;margin:14px 0}
+.guide-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.guide-actions button{min-height:43px}
+.guide-close{background:linear-gradient(110deg,#38bdf8,#0ea5e9);color:#031827;border:0;border-radius:11px;padding:10px 18px;font:inherit;font-weight:800;cursor:pointer}
+.guide-later{background:transparent;color:#d5e3f4;border:1px solid #38516d;border-radius:11px;padding:10px 18px;font:inherit;cursor:pointer}
+@media(max-width:620px){.guide-dialog{padding:17px;border-radius:16px}.guide-dialog h2{font-size:19px}.guide-open{padding:8px 10px;font-size:13px}}
+
 </style>
 </head>
 <body><main>
-<header class="top"><div class="brand">⚡ NOXBOT <span class="muted">/ الصندوق الجماعي</span></div><span class="pill" id="serviceState">جارٍ فحص الخدمة</span></header>
+<header class="top"><div class="brand">⚡ NOXBOT <span class="muted">/ الصندوق الجماعي</span></div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button class="guide-open" id="openGuide" type="button">دليل الإيداع والسحب</button><span class="pill" id="serviceState">جارٍ فحص الخدمة</span></div></header>
 <section class="card">
 <h1>الصندوق الجماعي على Solana</h1>
 <p>لوحة شفافة لعرض رصيد الصندوق وحسابك وسجل العمليات. لا ترسل أي أموال قبل التحقق من عنوان الصندوق بنفسك.</p>
@@ -88,11 +102,44 @@ input{border-radius:12px;padding:13px;background:#071321;border-color:rgba(125,1
 </section>
 <section class="card wide"><h2>سجل حسابي</h2><div id="history" class="muted">اربط محفظتك لعرض السجل.</div></section>
 </div>
+<div class="guide-overlay" id="guideOverlay" role="presentation">
+<section class="guide-dialog" role="dialog" aria-modal="true" aria-labelledby="guideTitle" aria-describedby="guideIntro">
+<h2 id="guideTitle">مرحبًا بك في صندوق Noxbot الجماعي</h2>
+<p id="guideIntro">اقرأ الخطوات التالية قبل استخدام الإيداع أو السحب. ربط المحفظة وتوقيع رسالة الدخول لا يعني تحويل أي أموال.</p>
+<div class="guide-warning">تنبيه مهم: الإيداعات والسحوبات متوقفة حاليًا أثناء الاختبارات. لا ترسل أموالًا إلى الصندوق حتى إعلان تفعيل الخدمة رسميًا داخل الموقع.</div>
+<h3>طريقة الإيداع بعد تفعيل الخدمة</h3>
+<ol>
+<li>اربط محفظة Solana الخاصة بك من زر «ربط المحفظة وتوقيع الدخول» ووافق على توقيع رسالة تسجيل الدخول فقط.</li>
+<li>تحقق من أن الشبكة هي Solana Mainnet، ثم انسخ عنوان الصندوق الظاهر في الصفحة وتأكد من مطابقته قبل أي تحويل.</li>
+<li>مسار إيداع الصندوق الجماعي الحالي مخصص لعملة SOL فقط. أرسل SOL من محفظتك بعد تفعيل الإيداعات، ووافق على التحويل داخل تطبيق محفظتك.</li>
+<li>انتظر تأكيد المعاملة على الشبكة؛ يراقب Noxbot التحويل ويضيفه إلى حسابك تلقائيًا. لا ترسل USDC إلى الصندوق عبر هذا المسار حاليًا.</li>
+</ol>
+<h3>طريقة السحب بعد تفعيل الخدمة</h3>
+<ol>
+<li>اربط المحفظة نفسها التي تملك رصيدًا في الصندوق، ثم حدّث بيانات حسابك.</li>
+<li>راجع الرصيد المتاح، وأدخل مبلغ السحب بعملة SOL.</li>
+<li>راجع الرسوم قبل إرسال الطلب: عمولة المنصة 3%، إضافة إلى رسوم شبكة Solana الفعلية أو المقدرة.</li>
+<li>اضغط «طلب سحب» وتابع حالة الطلب وسجل المعاملات. يُرسل المبلغ الصافي إلى محفظتك المرتبطة بعد معالجة الطلب وتأكيد المعاملة.</li>
+</ol>
+<p>لا تشارك المفتاح الخاص أو عبارة الاسترداد مع أي شخص. لا يحتاج Noxbot إليهما مطلقًا. ولا تعتبر طلب السحب مكتملًا حتى تظهر حالة «مؤكد» ورقم المعاملة.</p>
+<div class="guide-actions"><button class="guide-close" id="closeGuide" type="button">فهمت، متابعة إلى الموقع</button><button class="guide-later" id="laterGuide" type="button">إغلاق الدليل</button></div>
+</section></div>
 </main>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
+
 const state={token:"",wallet:"",busy:new Set(),pool:null};
+const guideOverlay=$("guideOverlay");
+function closeGuide(){guideOverlay.classList.remove("is-open");try{localStorage.setItem("noxbot-pool-guide-seen","1");}catch{}}
+function openGuide(){guideOverlay.classList.add("is-open");}
+$("openGuide").addEventListener("click",openGuide);
+$("closeGuide").addEventListener("click",closeGuide);
+$("laterGuide").addEventListener("click",closeGuide);
+guideOverlay.addEventListener("click",event=>{if(event.target===guideOverlay)closeGuide();});
+document.addEventListener("keydown",event=>{if(event.key==="Escape"&&guideOverlay.classList.contains("is-open"))closeGuide();});
+try{if(localStorage.getItem("noxbot-pool-guide-seen")!=="1")openGuide();}catch{openGuide();}
+
 function message(text,type=""){const el=$("message");el.textContent=text;el.className="notice"+(type?" "+type:"");}
 async function request(path,body){const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),10000);try{const response=await fetch(path,{method:body===undefined?"GET":"POST",headers:{"Accept":"application/json",...(body===undefined?{}:{"Content-Type":"application/json"}),...(state.token?{"Authorization":"Bearer "+state.token}:{})},body:body===undefined?undefined:JSON.stringify(body),cache:"no-store",signal:controller.signal});const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{}}catch{throw new Error("استجابة الخادم غير مفهومة ("+response.status+").");}if(!response.ok)throw new Error(data.error||"تعذر تنفيذ الطلب ("+response.status+").");return data;}catch(error){if(error.name==="AbortError")throw new Error("انتهت مهلة الاتصال. تحقق من الشبكة ثم أعد المحاولة.");throw error;}finally{clearTimeout(timer);}}
 async function withButton(id,fn){const button=$(id);if(state.busy.has(id))return;state.busy.add(id);button.disabled=true;const old=button.textContent;button.textContent="جارٍ التنفيذ…";try{await fn();}catch(error){message(error.message||"حدث خطأ غير متوقع.","error");}finally{state.busy.delete(id);button.textContent=old;updateControls();}}
