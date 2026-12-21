@@ -197,21 +197,20 @@ translateNode(document.body);document.querySelectorAll(".noxbot-language-select"
 }
 function makeSelector(id){const wrap=document.createElement("label");wrap.className="noxbot-language-wrap";wrap.setAttribute("aria-label","Language");const select=document.createElement("select");select.id=id;select.className="noxbot-language-select";select.setAttribute("aria-label","Language");langs.forEach((code,i)=>{const option=document.createElement("option");option.value=code;option.textContent=flags[i]+" "+names[i];select.append(option)});select.value=current;select.addEventListener("change",()=>apply(select.value));wrap.append(select);return wrap;}
 function ensureSelectors(){
-const navbar=document.querySelector(".pro-navbar,.top");
-if(navbar&&!document.getElementById("noxbotLanguage")){
-const actions=navbar.querySelector(".pro-nav-actions")||navbar.querySelector("div:last-child")||navbar;
-actions.append(makeSelector("noxbotLanguage"));
+const mainNavbar=document.querySelector(".pro-navbar");
+if(mainNavbar&&!document.getElementById("noxbotLanguage")){
+const selector=makeSelector("noxbotLanguage");
+selector.classList.add("noxbot-language-main");
+mainNavbar.insertBefore(selector,mainNavbar.firstChild);
 }
-const subscriptionHead=document.querySelector(".collective-panel-head");
-if(subscriptionHead&&!document.getElementById("noxbotLanguageSubscription")){
-subscriptionHead.append(makeSelector("noxbotLanguageSubscription"));
-}
-const poolTitle=document.querySelector("main > .card h1");
-if(poolTitle&&!document.getElementById("noxbotLanguageSubscription")){
-poolTitle.insertAdjacentElement("afterend",makeSelector("noxbotLanguageSubscription"));
+const collectiveNavbar=document.querySelector("header.top");
+if(collectiveNavbar&&!document.getElementById("noxbotLanguageSubscription")){
+const selector=makeSelector("noxbotLanguageSubscription");
+selector.classList.add("noxbot-language-subscription");
+collectiveNavbar.append(selector);
 }
 }
-function install(){const style=document.createElement("style");style.textContent='.noxbot-language-wrap{display:inline-flex!important;align-items:center;justify-content:center;gap:6px;margin:6px!important;z-index:9999;position:relative;visibility:visible!important;opacity:1!important;flex:0 0 auto}.noxbot-language-select{display:block!important;visibility:visible!important;opacity:1!important;min-width:145px;max-width:190px;min-height:44px;padding:9px 12px;border-radius:11px;border:1px solid rgba(90,190,220,.65);background:#102239;color:#eaf5ff;font:inherit;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.22)}.noxbot-language-select:focus{outline:2px solid #38bdf8;outline-offset:2px}.collective-panel-head .noxbot-language-wrap{margin-inline-start:auto!important}.card h1+.noxbot-language-wrap{margin:10px 0!important;justify-content:flex-start}.pro-nav-actions .noxbot-language-wrap{margin-inline-start:4px!important}html[dir="ltr"] body{text-align:left}html[dir="rtl"] body{text-align:right}@media(max-width:600px){.noxbot-language-select{min-width:118px;max-width:145px;font-size:12px}.collective-panel-head .noxbot-language-wrap{width:100%;justify-content:flex-start}}';document.head.append(style);ensureSelectors();apply(current);const observer=new MutationObserver(records=>{for(const record of records){if(record.type==="characterData")translateNode(record.target);else for(const node of record.addedNodes)translateNode(node);}ensureSelectors();});observer.observe(document.body,{subtree:true,childList:true,characterData:true});}
+function install(){const style=document.createElement("style");style.textContent='.noxbot-language-wrap{display:inline-flex!important;align-items:center;justify-content:center;gap:6px;margin:6px!important;z-index:9999;position:relative;visibility:visible!important;opacity:1!important;flex:0 0 auto}.noxbot-language-select{display:block!important;visibility:visible!important;opacity:1!important;min-width:145px;max-width:190px;min-height:44px;padding:9px 12px;border-radius:11px;border:1px solid rgba(90,190,220,.65);background:#102239;color:#eaf5ff;font:inherit;font-size:13px;font-weight:700;cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.22)}.noxbot-language-select:focus{outline:2px solid #38bdf8;outline-offset:2px}.noxbot-language-main{order:-1;margin-inline-end:10px!important}.noxbot-language-subscription{margin-inline-start:auto!important}.collective-panel-head .noxbot-language-wrap{margin-inline-start:auto!important}.card h1+.noxbot-language-wrap{margin:10px 0!important;justify-content:flex-start}.pro-nav-actions .noxbot-language-wrap{margin-inline-start:4px!important}html[dir="ltr"] body{text-align:left}html[dir="rtl"] body{text-align:right}@media(max-width:600px){.noxbot-language-select{min-width:118px;max-width:145px;font-size:12px}.collective-panel-head .noxbot-language-wrap{width:100%;justify-content:flex-start}}';document.head.append(style);ensureSelectors();apply(current);const observer=new MutationObserver(records=>{for(const record of records){if(record.type==="characterData")translateNode(record.target);else for(const node of record.addedNodes)translateNode(node);}ensureSelectors();});observer.observe(document.body,{subtree:true,childList:true,characterData:true});}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",install,{once:true});else install();
 window.NoxI18n={setLanguage:apply,getLanguage:()=>current,languages:langs};
 })();
