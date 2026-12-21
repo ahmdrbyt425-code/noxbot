@@ -25,6 +25,34 @@ input{min-height:46px}.address{border-radius:13px}.wallet-actions{display:grid;g
 .history-row{display:flex;align-items:center;justify-content:space-between;gap:12px}.history-row a{color:#7dd3fc;text-decoration:none;font-weight:700;white-space:nowrap}.history-row a:hover{text-decoration:underline}
 @media(max-width:620px){body{padding:10px 8px}.top{top:4px;padding:10px 12px}.brand{font-size:18px}.card{padding:14px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.stat{padding:10px}.stat b{font-size:16px}.wallet-actions{grid-template-columns:1fr}.history-row{align-items:flex-start;flex-direction:column;gap:4px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Noxbot subscription area — polished responsive dashboard */
+:root{--accent:#42d6bd;--good:#35d39a;--line:rgba(139,178,215,.20);--muted:#a9bbd1;--bg:#060d19}
+body{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-.01em}
+main{width:min(1120px,100%)}
+.top{border-radius:18px;background:rgba(7,16,30,.88);border-color:rgba(125,211,252,.20);box-shadow:0 14px 40px rgba(0,0,0,.22)}
+.brand{font-size:20px;letter-spacing:.02em}
+.grid{gap:16px}
+.card{position:relative;overflow:hidden;border-radius:21px;padding:clamp(17px,2.3vw,25px);background:linear-gradient(145deg,rgba(19,37,61,.97),rgba(8,19,34,.99));border-color:rgba(125,169,210,.20);box-shadow:0 18px 48px rgba(0,0,0,.22);transition:transform .18s ease,border-color .18s ease}
+.card:hover{border-color:rgba(56,189,248,.34)}
+.card h1{font-size:clamp(23px,3vw,32px);line-height:1.3}
+.card h2{font-size:18px;margin-bottom:15px}
+.card p{line-height:1.9}
+.stats{gap:11px}
+.stat{border-radius:14px;padding:14px;background:linear-gradient(145deg,rgba(7,22,39,.96),rgba(9,18,32,.96));border-color:rgba(125,169,210,.16)}
+.stat span{font-size:11px;letter-spacing:.01em}
+.stat b{font-size:clamp(15px,2vw,19px);line-height:1.55}
+.address{border-radius:14px;padding:15px;background:#06111f;border-color:rgba(56,189,248,.22);font-size:12px}
+button,.wallet-actions a{border-radius:12px;min-height:46px;font-weight:800;box-shadow:0 5px 16px rgba(0,0,0,.12)}
+button:not(.secondary){background:linear-gradient(135deg,#1ebd9e,#269ed2);color:#031b20}
+button.secondary,.wallet-actions a{background:rgba(148,163,184,.08);border-color:rgba(148,163,184,.20);color:#d8efff}
+input{border-radius:12px;padding:13px;background:#071321;border-color:rgba(125,169,210,.22)}
+.deposit-monitor{border-radius:16px;padding:17px;background:linear-gradient(135deg,rgba(16,185,129,.12),rgba(56,189,248,.07));border-color:rgba(52,211,153,.24)}
+.notice{border-radius:13px;line-height:1.8}
+#history{max-height:340px}
+.history-row{padding:12px 4px;border-color:rgba(125,169,210,.14)}
+.pill{background:rgba(56,189,248,.08);border-color:rgba(56,189,248,.22);color:#bfeaff}
+@media(max-width:620px){body{padding:9px 8px}.top{border-radius:14px}.brand{font-size:17px}.grid{gap:11px}.card{padding:15px;border-radius:17px}.stats{gap:8px}.stat{padding:11px}.wallet-actions{grid-template-columns:1fr}.history-row{padding:10px 2px}}
 </style>
 </head>
 <body><main>
