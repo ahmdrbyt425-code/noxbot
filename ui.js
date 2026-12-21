@@ -1425,3 +1425,167 @@ async function ref() {
 }
 setInterval(ref, 1000);
 ref();
+
+
+/* Premium quick execution console — visual-only layer */
+const quickExecutionStyle = document.createElement("style");
+quickExecutionStyle.textContent = `
+  .pro-bottom-row > .pro-panel:first-child {
+    isolation:isolate;
+    gap:0;
+    padding:clamp(17px,2.2vw,26px);
+    border:1px solid rgba(52,211,153,.25);
+    border-radius:24px;
+    background:
+      radial-gradient(ellipse at 92% 0%,rgba(16,185,129,.16),transparent 34%),
+      radial-gradient(ellipse at 0% 100%,rgba(56,189,248,.09),transparent 38%),
+      linear-gradient(150deg,#10243a 0%,#0a1729 52%,#07111f 100%);
+    box-shadow:0 22px 58px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.045);
+  }
+  .pro-bottom-row > .pro-panel:first-child:before {
+    height:3px;
+    opacity:1;
+    background:linear-gradient(90deg,transparent,#34d399 28%,#38bdf8 72%,transparent);
+  }
+  .pro-bottom-row > .pro-panel:first-child .pro-panel-header {
+    align-items:center;
+    gap:12px;
+    margin:0 0 17px;
+    padding:0 0 15px;
+    border-bottom:1px solid rgba(148,163,184,.16);
+  }
+  .pro-bottom-row > .pro-panel:first-child .pro-panel-title {
+    display:flex;
+    align-items:center;
+    gap:9px;
+    color:#f3fbff;
+    font-size:clamp(16px,1.7vw,20px);
+    font-weight:900;
+  }
+  .pro-bottom-row > .pro-panel:first-child .pro-panel-title:before {
+    content:"";
+    width:10px;height:10px;border-radius:4px;
+    background:linear-gradient(135deg,#34d399,#38bdf8);
+    box-shadow:0 0 18px rgba(52,211,153,.5);
+    transform:rotate(45deg);
+  }
+  .pro-bottom-row > .pro-panel:first-child .pro-panel-header .pro-mini-label {
+    padding:7px 11px;
+    border:1px solid rgba(251,191,36,.2);
+    border-radius:999px;
+    background:rgba(245,158,11,.08);
+    color:#fcd34d;
+    font-size:10px;
+    font-weight:750;
+  }
+  .pro-trade-pills {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:12px;
+    margin:2px 0 16px;
+  }
+  .pro-trade-pills button {
+    position:relative;
+    min-height:58px!important;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:9px;
+    padding:13px 10px!important;
+    border-radius:15px!important;
+    font-size:clamp(12px,1.2vw,14px)!important;
+    font-weight:900!important;
+    letter-spacing:.01em;
+    box-shadow:0 10px 24px rgba(0,0,0,.24),inset 0 1px 0 rgba(255,255,255,.2);
+    transition:transform .18s ease,filter .18s ease,box-shadow .18s ease;
+  }
+  .pro-trade-pills .btn-mint {
+    border:1px solid rgba(110,231,183,.38)!important;
+    background:linear-gradient(135deg,#34d399 0%,#10b981 58%,#059669 100%)!important;
+    color:#03271d!important;
+    box-shadow:0 10px 26px rgba(16,185,129,.2),inset 0 1px 0 rgba(255,255,255,.3);
+  }
+  .pro-trade-pills .btn-coral {
+    border:1px solid rgba(253,164,175,.35)!important;
+    background:linear-gradient(135deg,#fb7185 0%,#ef4444 58%,#be123c 100%)!important;
+    color:#fff!important;
+    box-shadow:0 10px 26px rgba(239,68,68,.2),inset 0 1px 0 rgba(255,255,255,.22);
+  }
+  .pro-trade-pills button:hover {
+    transform:translateY(-2px);
+    filter:brightness(1.08);
+  }
+  .pro-trade-pills button:active { transform:translateY(0) scale(.985); }
+  .pro-nav-actions {
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:9px!important;
+    margin-top:0!important;
+  }
+  .pro-nav-actions .pro-btn {
+    min-width:0;
+    min-height:46px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:7px;
+    padding:10px 9px;
+    border:1px solid rgba(125,169,210,.2);
+    border-radius:13px;
+    background:linear-gradient(145deg,rgba(24,45,70,.92),rgba(10,24,42,.96));
+    color:#d7e9f8;
+    font-size:11px;
+    font-weight:800;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.035);
+    white-space:normal;
+    line-height:1.5;
+    transition:transform .18s ease,border-color .18s ease,background .18s ease;
+  }
+  .pro-nav-actions .pro-btn:hover {
+    transform:translateY(-2px);
+    border-color:rgba(56,189,248,.48);
+    background:linear-gradient(145deg,rgba(20,65,83,.95),rgba(10,31,48,.98));
+  }
+  .pro-nav-actions .pro-btn:nth-child(1) { border-color:rgba(52,211,153,.25);color:#8df0c5; }
+  .pro-nav-actions .pro-btn:nth-child(2) { border-color:rgba(56,189,248,.25);color:#9bdcff; }
+  .pro-nav-actions .pro-btn:nth-child(3) { border-color:rgba(167,139,250,.25);color:#c4b5fd; }
+  .pro-nav-actions .pro-btn:nth-child(4) { border-color:rgba(251,113,133,.22);color:#fda4af; }
+  .pro-nav-actions .pro-btn:nth-child(5) { grid-column:1/-1;border-color:rgba(56,189,248,.3);color:#bae6fd;background:linear-gradient(100deg,rgba(14,116,144,.18),rgba(15,40,65,.9)); }
+  .pro-bottom-row > .pro-panel:first-child > .pro-mini-label {
+    display:block;
+    margin-top:13px!important;
+    padding:11px 13px;
+    border:1px solid rgba(125,169,210,.15);
+    border-radius:12px;
+    background:rgba(3,12,24,.55);
+    color:#9db4cc;
+    font-size:11px;
+  }
+  .pro-bottom-row > .pro-panel:first-child > div[style*="display: none"] { display:none!important; }
+  .pro-bottom-row > .pro-panel:first-child input,
+  .pro-bottom-row > .pro-panel:first-child select {
+    min-height:43px;
+    border:1px solid rgba(125,169,210,.23);
+    border-radius:11px;
+    background:#09182a;
+    color:#edf7ff;
+  }
+  .pro-bottom-row > .pro-panel:first-child label { display:block;margin-bottom:5px;color:#a9bfd5; }
+  .pro-bottom-row > .pro-panel:first-child #unused { display:none; }
+  .pro-bottom-row > .pro-panel:first-child button:focus-visible {
+    outline:2px solid #67e8f9;
+    outline-offset:3px;
+  }
+  @media(max-width:600px) {
+    .pro-bottom-row > .pro-panel:first-child { padding:15px!important;border-radius:19px; }
+    .pro-bottom-row > .pro-panel:first-child .pro-panel-header { align-items:flex-start;flex-direction:column; }
+    .pro-bottom-row > .pro-panel:first-child .pro-panel-header .pro-mini-label { align-self:flex-start; }
+    .pro-trade-pills { gap:8px; }
+    .pro-trade-pills button { min-height:54px!important;padding:10px 6px!important;font-size:11px!important; }
+    .pro-nav-actions { grid-template-columns:repeat(2,minmax(0,1fr));gap:8px!important; }
+    .pro-nav-actions .pro-btn { min-height:45px;font-size:10px;padding:8px 5px; }
+  }
+  @media(prefers-reduced-motion:reduce) {
+    .pro-trade-pills button,.pro-nav-actions .pro-btn { transition:none!important; }
+  }
+`;
+document.head.append(quickExecutionStyle);
