@@ -70,7 +70,7 @@ input{border-radius:12px;padding:13px;background:#071321;border-color:rgba(125,1
 </style>
 </head>
 <body><main>
-<header class="top"><div class="brand">⚡ NOXBOT <span class="muted">/ الصندوق الجماعي</span></div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button class="guide-open" id="openGuide" type="button">دليل الإيداع والسحب</button><span class="pill" id="serviceState">جارٍ فحص الخدمة</span></div></header>
+<header class="top"><div class="brand">⚡ NOXBOT <span class="muted">/ الصندوق الجماعي</span></div><div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><button class="guide-open" id="openGuide" type="button">دليل الإيداع والسحب</button><span class="pill" id="serviceState">جارٍ فحص الخدمة</span><label class="noxbot-language-wrap" aria-label="Language"><select id="noxbotLanguageSubscription" class="noxbot-language-select" aria-label="Language"><option value="ar">🇪🇬 العربية</option><option value="en">🇺🇸 English</option><option value="fr">🇫🇷 Français</option><option value="es">🇪🇸 Español</option><option value="de">🇩🇪 Deutsch</option><option value="pt">🇧🇷 Português</option><option value="tr">🇹🇷 Türkçe</option><option value="ru">🇷🇺 Русский</option><option value="zh">🇨🇳 简体中文</option><option value="ja">🇯🇵 日本語</option><option value="ko">🇰🇷 한국어</option><option value="hi">🇮🇳 हिन्दी</option><option value="id">🇮🇩 Bahasa Indonesia</option></select></label></div></header>
 <section class="card">
 <h1>الصندوق الجماعي على Solana</h1>
 <p>لوحة شفافة لعرض رصيد الصندوق وحسابك وسجل العمليات. لا ترسل أي أموال قبل التحقق من عنوان الصندوق بنفسك.</p>
