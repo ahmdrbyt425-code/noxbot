@@ -311,13 +311,15 @@ export async function allocatePoolForTrade(tokenMint: string, allocationBps = 8_
     );
     if (snapshot.totalInvestedLamports <= 0n) throw new Error("لا يوجد رصيد متاح لتخصيصه للصفقة.");
     for (const [wallet, amount] of allocations) {
-      await db`
+      const updated = await db`
         UPDATE pool_participants
         SET available_lamports = available_lamports - ${amount.toString()},
             allocated_lamports = allocated_lamports + ${amount.toString()},
             updated_at = NOW()
         WHERE wallet = ${wallet} AND available_lamports >= ${amount.toString()}
+        RETURNING wallet
       `;
+      if (!updated.length) throw new Error("تغير الرصيد أثناء التخصيص؛ أُلغيت العملية بالكامل.");
       await db`
         INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
         VALUES (${wallet}, 'trade_allocate', ${(-amount).toString()},
@@ -364,14 +366,16 @@ export async function distributeTradeResult(
     const actualCostsLamports = actualGasLamports + otherCostsLamports;
     const settlement = settleTrade(snapshot, grossPnlLamports, actualCostsLamports);
     for (const share of settlement.shares) {
-      await db`
+      const updated = await db`
         UPDATE pool_participants
-        SET allocated_lamports = GREATEST(0, allocated_lamports - ${share.investedLamports.toString()}),
+        SET allocated_lamports = allocated_lamports - ${share.investedLamports.toString()},
             available_lamports = available_lamports + ${share.returnedLamports.toString()},
             net_profit_lamports = net_profit_lamports + ${share.pnlLamports.toString()},
             updated_at = NOW()
-        WHERE wallet = ${share.wallet}
+        WHERE wallet = ${share.wallet} AND allocated_lamports >= ${share.investedLamports.toString()}
+        RETURNING wallet
       `;
+      if (!updated.length) throw new Error("رصيد التخصيص لا يطابق سجل الصفقة؛ أُلغيت التسوية للمراجعة.");
       await db`
         INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
         VALUES (${share.wallet}, 'trade_settlement', ${share.returnedLamports.toString()},
@@ -406,6 +410,7 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
   if (existing.length) {
     const row = existing[0];
     if (row.wallet !== wallet) throw new Error("مفتاح السحب مستخدم لحساب آخر.");
+    if (BigInt(row.gross_lamports) !== grossLamports) throw new Error("مفتاح منع التكرار مرتبط بمبلغ سحب مختلف.");
     if (row.status !== "confirmed") throw new Error("طلب السحب السابق قيد المعالجة؛ لا تعِد إرساله.");
     return { signature: row.signature, status: row.status, netLamports: String(row.net_lamports) };
   }
@@ -561,13 +566,15 @@ export async function cancelTradeAllocation(tradeId: string, reason = "buy_not_e
       })),
     };
     for (const share of snapshot.shares) {
-      await db`
+      const updated = await db`
         UPDATE pool_participants
-        SET allocated_lamports = GREATEST(0, allocated_lamports - ${share.investedLamports.toString()}),
+        SET allocated_lamports = allocated_lamports - ${share.investedLamports.toString()},
             available_lamports = available_lamports + ${share.investedLamports.toString()},
             updated_at = NOW()
-        WHERE wallet = ${share.wallet}
+        WHERE wallet = ${share.wallet} AND allocated_lamports >= ${share.investedLamports.toString()}
+        RETURNING wallet
       `;
+      if (!updated.length) throw new Error("رصيد التخصيص لا يطابق سجل الصفقة؛ أُلغيت عملية الإلغاء.");
       await db`
         INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
         VALUES (${share.wallet}, 'trade_cancel', ${share.investedLamports.toString()},
