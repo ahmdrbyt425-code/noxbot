@@ -155,6 +155,23 @@ Object.assign(dict,{
 "Tekan “Ajukan penarikan” dan pantau permintaan di riwayat transaksi. Jumlah bersih dikirim ke dompet terhubung setelah diproses dan dikonfirmasi."
 ]
 });
+Object.assign(dict,{
+"تحليلات السوق":["تحليلات السوق","Market Analytics","Analyses du marché","Análisis del mercado","Marktanalysen","Análises de mercado","Piyasa Analizi","Аналитика рынка","市场分析","市場分析","시장 분석","बाज़ार विश्लेषण","Analisis Pasar"],
+"مؤشرات مباشرة":["مؤشرات مباشرة","Live Indicators","Indicateurs en direct","Indicadores en vivo","Live-Indikatoren","Indicadores ao vivo","Canlı Göstergeler","Индикаторы в реальном времени","实时指标","リアルタイム指標","실시간 지표","लाइव संकेतक","Indikator Langsung"],
+"إدارة الصندوق":["إدارة الصندوق","Pool Management","Gestion du pool","Gestión del fondo","Pool-Verwaltung","Gestão do pool","Havuz Yönetimi","Управление пулом","资金池管理","プール管理","풀 관리","पूल प्रबंधन","Manajemen Pool"],
+"لوحة موحدة":["لوحة موحدة","Unified Dashboard","Tableau de bord unifié","Panel unificado","Einheitliches Dashboard","Painel unificado","Birleşik Kontrol Paneli","Единая панель","统一仪表板","統合ダッシュボード","통합 대시보드","एकीकृत डैशबोर्ड","Dasbor Terpadu"],
+"إيداع وسجل":["إيداع وسجل","Deposits & History","Dépôts et historique","Depósitos e historial","Einzahlungen & Verlauf","Depósitos e histórico","Yatırma ve Geçmiş","Пополнения и история","存款与记录","入金と履歴","입금 및 내역","जमा और इतिहास","Deposit & Riwayat"],
+"اتصال المحافظ":["اتصال المحافظ","Wallet Connections","Connexions de portefeuilles","Conexiones de billeteras","Wallet-Verbindungen","Conexões de carteiras","Cüzdan Bağlantıları","Подключение кошельков","钱包连接","ウォレット接続","지갑 연결","वॉलेट कनेक्शन","Koneksi Dompet"],
+"محافظ متعددة":["محافظ متعددة","Multiple Wallets","Plusieurs portefeuilles","Varias billeteras","Mehrere Wallets","Várias carteiras","Çoklu Cüzdanlar","Несколько кошельков","多钱包","複数ウォレット","다중 지갑","कई वॉलेट","Beberapa Dompet"],
+"المؤشرات اللحظية والمحفظة":["المؤشرات اللحظية والمحفظة","Live Metrics & Wallet","Indicateurs en direct et portefeuille","Métricas en vivo y billetera","Live-Kennzahlen & Wallet","Métricas ao vivo e carteira","Canlı Veriler ve Cüzdan","Текущие показатели и кошелёк","实时指标与钱包","リアルタイム指標とウォレット","실시간 지표 및 지갑","लाइव मेट्रिक्स और वॉलेट","Metrik Langsung & Dompet"],
+"سعر SOL اللحظي":["سعر SOL اللحظي","Live SOL Price","Prix SOL en direct","Precio de SOL en vivo","SOL-Livepreis","Preço SOL ao vivo","Canlı SOL Fiyatı","Текущая цена SOL","SOL 实时价格","SOLリアルタイム価格","실시간 SOL 가격","SOL का लाइव मूल्य","Harga SOL Langsung"],
+"وضع البوت":["وضع البوت","Bot Status","État du bot","Estado del bot","Bot-Status","Status do bot","Bot Durumu","Статус бота","机器人状态","ボットの状態","봇 상태","बॉट स्थिति","Status Bot"],
+"لوحة التنفيذ السريع":["لوحة التنفيذ السريع","Quick Execution Panel","Panneau d’exécution rapide","Panel de ejecución rápida","Schnellausführung","Painel de execução rápida","Hızlı İşlem Paneli","Панель быстрого исполнения","快速执行面板","クイック実行パネル","빠른 실행 패널","त्वरित निष्पादन पैनल","Panel Eksekusi Cepat"],
+"شراء فوري (BUY)":["شراء فوري (BUY)","Instant Buy","Achat immédiat","Compra inmediata","Sofortkauf","Compra imediata","Anında Al","Мгновенная покупка","立即买入","即時購入","즉시 매수","तुरंत खरीदें","Beli Instan"],
+"بيع طارئ (SELL)":["بيع طارئ (SELL)","Emergency Sell","Vente d’urgence","Venta de emergencia","Notverkauf","Venda emergencial","Acil Satış","Экстренная продажа","紧急卖出","緊急売却","긴급 매도","आपातकालीन बिक्री","Jual Darurat"],
+"الإعدادات المتقدمة":["الإعدادات المتقدمة","Advanced Settings","Paramètres avancés","Configuración avanzada","Erweiterte Einstellungen","Configurações avançadas","Gelişmiş Ayarlar","Расширенные настройки","高级设置","詳細設定","고급 설정","उन्नत सेटिंग्स","Pengaturan Lanjutan"],
+"سجل العمليات والمؤشرات الحية":["سجل العمليات والمؤشرات الحية","Activity Log & Live Signals","Journal d’activité et signaux en direct","Registro de actividad y señales en vivo","Aktivitätsprotokoll & Live-Signale","Registro de atividades e sinais ao vivo","İşlem Günlüğü ve Canlı Sinyaller","Журнал операций и сигналы","活动记录与实时信号","アクティビティログとライブシグナル","활동 로그 및 실시간 신호","गतिविधि लॉग और लाइव संकेत","Log Aktivitas & Sinyal Langsung"]
+});
 const supported=new Set(langs),saved=(()=>{try{return localStorage.getItem("noxbot-language")}catch{return null}})();
 const browser=(navigator.languages||[navigator.language||"ar"]).map(x=>String(x).toLowerCase().split("-")[0]).find(x=>supported.has(x));
 let current=supported.has(saved)?saved:(browser||"ar");
