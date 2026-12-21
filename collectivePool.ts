@@ -2,7 +2,6 @@
  * Noxbot Collective Pool — persistent Solana pool service.
  *
  * Requires PostgreSQL (DATABASE_URL), SOLANA_RPC_URL, COLLECTIVE_PRIVATE_KEY,
- * PLATFORM_FEE_WALLET, and COLLECTIVE_POOL_ENABLED=true.
  * Deposits are free. Withdrawals charge 3% plus the actual network fee.
  * Trading allocation is opt-in and requires both COLLECTIVE_TRADING_ENABLED
  * and LIVE_TRADING_ENABLED. This module is a separate service; the main
@@ -34,7 +33,6 @@ const PORT = Number(env("COLLECTIVE_POOL_PORT")) || 3001;
 const RPC_URL = env("SOLANA_RPC_URL") || "https://api.mainnet-beta.solana.com";
 const DATABASE_URL = env("DATABASE_URL");
 const PRIVATE_KEY = env("COLLECTIVE_PRIVATE_KEY");
-const PLATFORM_FEE_WALLET = env("PLATFORM_FEE_WALLET");
 const POOL_ENABLED = env("COLLECTIVE_POOL_ENABLED") === "true";
 const DEPOSITS_ENABLED = env("COLLECTIVE_DEPOSITS_ENABLED") === "true";
 const WITHDRAWALS_ENABLED = env("COLLECTIVE_WITHDRAWALS_ENABLED") === "true";
@@ -44,14 +42,12 @@ const TRADING_ENABLED =
 
 if (!DATABASE_URL) throw new Error("DATABASE_URL مطلوب لتخزين سجلات الصندوق بشكل دائم.");
 if (!PRIVATE_KEY) throw new Error("COLLECTIVE_PRIVATE_KEY غير مضبوط؛ لن يبدأ خادم الصندوق.");
-if (!PLATFORM_FEE_WALLET) throw new Error("PLATFORM_FEE_WALLET مطلوب لتحويل عمولة السحب بصورة منفصلة.");
 
 const secretKey = PRIVATE_KEY.startsWith("[")
   ? Uint8Array.from(JSON.parse(PRIVATE_KEY))
   : bs58.decode(PRIVATE_KEY);
 const botKeypair = Keypair.fromSecretKey(secretKey);
 const botWallet = botKeypair.publicKey.toBase58();
-const feeWallet = new PublicKey(PLATFORM_FEE_WALLET);
 // Single-wallet mode is supported: platform fees remain in the pool wallet.
 
 const sql = postgres(DATABASE_URL, { ssl: "require", max: 8, idle_timeout: 20 });
@@ -171,7 +167,6 @@ async function readJson(req: Request): Promise<Record<string, unknown>> {
 function validWallet(value: unknown): string {
   if (typeof value !== "string") throw new Error("عنوان المحفظة مطلوب.");
   const wallet = new PublicKey(value).toBase58();
-  if (wallet === botWallet || wallet === PLATFORM_FEE_WALLET) {
     throw new Error("لا يمكن استخدام محفظة الصندوق أو محفظة العمولة كحساب مشترك.");
   }
   return wallet;
@@ -534,7 +529,6 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
     `;
     await db`
       INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
-      VALUES (${PLATFORM_FEE_WALLET}, 'withdrawal_fee', ${feePlan.platformFeeLamports.toString()},
         ${"withdrawal-fee:" + withdrawalId}, ${db.json({ signature, fromWallet: wallet })})
     `;
   });
@@ -636,7 +630,7 @@ async function poolInfo() {
   const trades = await sql`SELECT COUNT(*)::int AS count FROM pool_trades`;
   return {
     botWallet,
-    feeWallet: feeWallet.toBase58(),
+    feeWallet: botWallet,
     totalSol: formatLamports(BigInt(rows[0].total_lamports)),
     participantsCount: rows[0].participants,
     tradesCount: trades[0].count,
