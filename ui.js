@@ -475,7 +475,19 @@ for (const [code, label] of languageOptions) {
   languageSelect.append(option);
 }
 languageSelect.value = localStorage.getItem("noxbot-language") || "ar";
-languageSelect.addEventListener("change", () => window.NoxI18n?.setLanguage(languageSelect.value));
+languageSelect.addEventListener("change", () => {
+  const selectedLanguage = languageSelect.value;
+  try { localStorage.setItem("noxbot-language", selectedLanguage); } catch {}
+  if (window.NoxI18n && typeof window.NoxI18n.setLanguage === "function") {
+    window.NoxI18n.setLanguage(selectedLanguage);
+  } else {
+    console.error("Noxbot language engine did not load: /i18n.js");
+    alert("تعذر تحميل محرك الترجمة. أعد تحميل الصفحة ثم حاول مرة أخرى.");
+  }
+  document.querySelectorAll(".noxbot-language-select").forEach(el => {
+    if (el.value !== selectedLanguage) el.value = selectedLanguage;
+  });
+});
 languageWrap.append(languageSelect);
 navbar.append(brand, navActions, languageWrap);
 applyTheme(activeTheme);
