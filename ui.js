@@ -256,6 +256,40 @@ input, select {
 `;
 document.head.append(terminalStyle);
 
+document.documentElement.lang = "ar";
+const noxbotPolishStyle = document.createElement("style");
+noxbotPolishStyle.textContent = `
+  body { padding: clamp(8px, 1.8vw, 22px) !important; gap: 16px !important; }
+  .pro-navbar { position: sticky; top: 8px; z-index: 20; backdrop-filter: blur(18px); background: rgba(12,17,32,.88); border-color: rgba(125,211,252,.16); box-shadow: 0 12px 32px rgba(0,0,0,.18); }
+  .pro-panel { background: linear-gradient(145deg, rgba(15,25,45,.98), rgba(8,14,27,.98)); border-color: rgba(148,163,184,.16); box-shadow: 0 16px 42px rgba(0,0,0,.18); }
+  .pro-panel-title { letter-spacing: -.01em; }
+  .pro-mini-card { border-color: rgba(148,163,184,.16); transition: transform .16s ease, border-color .16s ease; }
+  .pro-mini-card:hover { transform: translateY(-2px); border-color: rgba(56,189,248,.38); }
+  .pro-btn, .btn-mint, .btn-coral { min-height: 40px; transition: transform .16s ease, filter .16s ease, border-color .16s ease; }
+  .pro-btn:hover, .btn-mint:hover, .btn-coral:hover { transform: translateY(-1px); filter: brightness(1.1); }
+  .pro-btn:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+  input, select { min-height: 40px; }
+  .pro-log-table { scrollbar-width: thin; scrollbar-color: rgba(125,211,252,.35) transparent; }
+  canvas { max-width: 100%; }
+  @media (max-width: 700px) {
+    body { padding: 8px !important; gap: 10px !important; }
+    .pro-navbar { top: 4px; padding: 10px; border-radius: 12px; }
+    .pro-brand { font-size: 14px; }
+    .pro-nav-actions { gap: 6px; }
+    .pro-btn { padding: 7px 9px; font-size: 11px; }
+    .pro-panel { padding: 12px; border-radius: 13px; }
+    .pro-top-row, .pro-bottom-row { gap: 10px; }
+    .pro-stats-grid { gap: 6px; }
+    .pro-mini-card { padding: 9px 6px; }
+    .pro-mini-val { font-size: 12px; }
+    .ohlc-bar { gap: 7px; font-size: 10px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
+  }
+`;
+document.head.append(noxbotPolishStyle);
+
 document.documentElement.dir = "rtl";
 const el = (tag, cls = "", txt = "") => {
   const e = document.createElement(tag);
