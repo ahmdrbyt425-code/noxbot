@@ -35,6 +35,8 @@ const DATABASE_URL = env("DATABASE_URL");
 const PRIVATE_KEY = env("COLLECTIVE_PRIVATE_KEY");
 const PLATFORM_FEE_WALLET = env("PLATFORM_FEE_WALLET");
 const POOL_ENABLED = env("COLLECTIVE_POOL_ENABLED") === "true";
+const DEPOSITS_ENABLED = env("COLLECTIVE_DEPOSITS_ENABLED") === "true";
+const WITHDRAWALS_ENABLED = env("COLLECTIVE_WITHDRAWALS_ENABLED") === "true";
 const TRADING_ENABLED =
   env("COLLECTIVE_TRADING_ENABLED") === "true" &&
   env("LIVE_TRADING_ENABLED") === "true";
@@ -627,6 +629,8 @@ async function poolInfo() {
     tradesCount: trades[0].count,
     depositFeePercent: 0,
     withdrawalFeePercent: 3,
+    depositsEnabled: DEPOSITS_ENABLED,
+    withdrawalsEnabled: WITHDRAWALS_ENABLED,
     tradingEnabled: TRADING_ENABLED,
   };
 }
@@ -635,11 +639,11 @@ const PAGE = `<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><me
 <style>
 body{margin:0;background:#0b1220;color:#e5edf8;font:16px system-ui;padding:18px}.wrap{max-width:720px;margin:auto}.card{background:#131f33;border:1px solid #263852;border-radius:14px;padding:18px;margin:14px 0}h1,h2{color:#38bdf8}input,button{box-sizing:border-box;width:100%;padding:12px;border-radius:8px;margin:7px 0;background:#08111f;color:#fff;border:1px solid #334b68}button{background:#087eb5;border:0;font-weight:700}small,.muted{color:#9fb2ca}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}.stats div{background:#091321;padding:12px;border-radius:8px;text-align:center;overflow-wrap:anywhere}.hidden{display:none}.msg{white-space:pre-wrap;color:#7dd3fc}
 </style><div class="wrap"><div class="card"><h1>⚡ Noxbot — صندوق Solana الجماعي</h1><p class="muted">الإيداع بلا عمولة • السحب بعمولة 3% ورسوم الشبكة الفعلية • الأرباح والخسائر حسب حصة كل صفقة.</p><div id="pool" class="muted">تحميل بيانات الصندوق...</div><p class="muted">عنوان محفظة الإيداع (SOL): <code id="poolWallet">...</code></p><button onclick="copyPoolWallet()">نسخ عنوان محفظة الصندوق</button></div>
-<div class="card"><h2>ربط محفظتك</h2><button id="connect" onclick="connectWallet()">ربط Phantom وتوقيع الدخول</button><p id="wallet" class="muted">لم يتم ربط محفظة.</p><div id="account" class="hidden"><h2>حسابك</h2><div id="balance" class="stats"></div><button onclick="refreshBalance()">تحديث الرصيد</button><h3>سجل حسابك</h3><div id="history" class="muted"></div><input id="signature" placeholder="رمز معاملة إيداع SOL أو رابط Solscan"><button onclick="deposit()">تأكيد الإيداع</button><input id="withdrawAmount" placeholder="مبلغ السحب بـ SOL (من الرصيد المتاح)"><button onclick="withdraw()">سحب مع خصم 3% ورسوم الشبكة</button></div><p id="msg" class="msg"></p></div></div>
+<div class="card"><h2>ربط محفظتك</h2><button id="connect" onclick="connectWallet()">ربط Phantom وتوقيع الدخول</button><p id="wallet" class="muted">لم يتم ربط محفظة.</p><div id="account" class="hidden"><h2>حسابك</h2><div id="balance" class="stats"></div><button onclick="refreshBalance()">تحديث الرصيد</button><h3>سجل حسابك</h3><div id="history" class="muted"></div><input id="signature" placeholder="رمز معاملة إيداع SOL أو رابط Solscan"><button id="depositButton" disabled onclick="deposit()">تأكيد الإيداع</button><input id="withdrawAmount" placeholder="مبلغ السحب بـ SOL (من الرصيد المتاح)"><button id="withdrawButton" disabled onclick="withdraw()">سحب مع خصم 3% ورسوم الشبكة</button></div><p id="msg" class="msg"></p></div></div>
 <script>
 let walletAddress="",sessionToken="";
 async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",headers:{"content-type":"application/json",...(sessionToken?{authorization:"Bearer "+sessionToken}:{})},body:body?JSON.stringify(body):undefined});const d=await r.json();if(!r.ok)throw Error(d.error||"حدث خطأ");return d}
-async function loadPool(){try{const d=await api("/api/pool-info");document.getElementById("pool").innerText="إجمالي الصندوق: "+d.totalSol+" SOL | المشتركون: "+d.participantsCount+" | الصفقات: "+d.tradesCount+" | حالة التداول الجماعي: "+(d.tradingEnabled?"مفعّل":"متوقف");document.getElementById("poolWallet").innerText=d.botWallet;}catch(e){document.getElementById("pool").innerText=e.message}}
+async function loadPool(){try{const d=await api("/api/pool-info");document.getElementById("pool").innerText="إجمالي الصندوق: "+d.totalSol+" SOL | المشتركون: "+d.participantsCount+" | الصفقات: "+d.tradesCount+" | الإيداع: "+(d.depositsEnabled?"مفتوح":"متوقف") + " | السحب: "+(d.withdrawalsEnabled?"مفتوح":"متوقف") + " | التداول الجماعي: "+(d.tradingEnabled?"مفعّل":"متوقف");document.getElementById("poolWallet").innerText=d.botWallet;document.getElementById("depositButton").disabled=!d.depositsEnabled;document.getElementById("withdrawButton").disabled=!d.withdrawalsEnabled;}catch(e){document.getElementById("pool").innerText=e.message}}
 function copyPoolWallet(){const value=document.getElementById("poolWallet").innerText;if(value&&value!=="...")navigator.clipboard.writeText(value).then(()=>document.getElementById("msg").innerText="تم نسخ عنوان محفظة الصندوق.");}
 function encodeBase58(bytes){const alphabet="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";let zeros=0;while(zeros<bytes.length&&bytes[zeros]===0)zeros++;let digits=[];for(let j=zeros;j<bytes.length;j++){let carry=bytes[j];for(let i=0;i<digits.length;i++){carry+=digits[i]*256;digits[i]=carry%58;carry=Math.floor(carry/58)}while(carry){digits.push(carry%58);carry=Math.floor(carry/58)}}let out="1".repeat(zeros);for(let i=digits.length-1;i>=0;i--)out+=alphabet[digits[i]];return out||"1"}
 async function connectWallet(){try{const provider=window.phantom?.solana||window.solana;if(!provider)throw Error("افتح الموقع من متصفح Phantom أو ثبّت المحفظة.");const response=await provider.connect();walletAddress=response.publicKey.toString();const c=await api("/api/auth/challenge",{wallet:walletAddress});const signed=await provider.signMessage(new TextEncoder().encode(c.message),"utf8");const signature=encodeBase58(signed.signature);const v=await api("/api/auth/verify",{wallet:walletAddress,nonce:c.nonce,signature});sessionToken=v.token;document.getElementById("wallet").innerText=walletAddress;document.getElementById("account").classList.remove("hidden");await refreshBalance()}catch(e){document.getElementById("msg").innerText=e.message}}
@@ -677,11 +681,13 @@ export async function startCollectiveServer(port = PORT) {
         return json({ entries: await getHistory(wallet) });
       }
       if (req.method === "POST" && url.pathname === "/api/deposit") {
+        if (!DEPOSITS_ENABLED) return json({ error: "الإيداعات متوقفة حاليًا حتى اكتمال اختبارات الصندوق." }, 403);
         const wallet = await authenticate(req);
         const body = await readJson(req);
         return json(await verifyAndCreditDeposit(body.signature, wallet));
       }
       if (req.method === "POST" && url.pathname === "/api/withdraw") {
+        if (!WITHDRAWALS_ENABLED) return json({ error: "السحوبات متوقفة حاليًا حتى اكتمال اختبارات الصندوق." }, 403);
         const wallet = await authenticate(req);
         const body = await readJson(req);
         if (typeof body.amountSol !== "string" && typeof body.amountSol !== "number") {
