@@ -83,3 +83,32 @@ Deno.test("pro-rata allocation preserves every lamport", () => {
   ]);
   equal([...result.values()].reduce((a, b) => a + b, 0n), 10n, "sum conserved");
 });
+
+Deno.test("withdrawal rejects amounts consumed by the platform and network fees", () => {
+  let threw = false;
+  try { calculateWithdrawal(10_000n, 7_000n); } catch { threw = true; }
+  assert(threw, "withdrawal must not create a zero or negative transfer");
+});
+
+Deno.test("trade allocation never exceeds each participant's available balance", () => {
+  const people: ParticipantBalance[] = [
+    { wallet: "A", availableLamports: 101n, allocatedLamports: 50n, joinedAt: 0 },
+    { wallet: "B", availableLamports: 99n, allocatedLamports: 0n, joinedAt: 0 },
+  ];
+  const { snapshot, allocations } = createTradeSnapshot("trade-safe", "mint", 10, people, 8_000);
+  for (const person of people) {
+    assert((allocations.get(person.wallet) || 0n) <= person.availableLamports,
+      "allocation cannot exceed available funds");
+  }
+  equal(snapshot.totalInvestedLamports, [...allocations.values()].reduce((a, b) => a + b, 0n),
+    "snapshot total must equal allocated amounts");
+});
+
+Deno.test("settlement rejects negative real network costs", () => {
+  const { snapshot } = createTradeSnapshot("trade-cost", "mint", 10, [
+    { wallet: "A", availableLamports: 1_000n, allocatedLamports: 0n, joinedAt: 0 },
+  ], 10_000);
+  let threw = false;
+  try { settleTrade(snapshot, 100n, -1n); } catch { threw = true; }
+  assert(threw, "negative costs must be rejected");
+});
