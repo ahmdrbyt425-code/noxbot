@@ -193,7 +193,7 @@ for(const child of node.childNodes)translateNode(child);
 }
 function apply(lang){if(!supported.has(lang))return;current=lang;try{localStorage.setItem("noxbot-language",lang)}catch{}
 document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";document.body.dataset.language=lang;
-translateNode(document.body);document.querySelectorAll(".noxbot-language-select").forEach(selector=>{if(selector.value!==lang)selector.value=lang});
+translateNode(document.body);document.querySelectorAll(".noxbot-language-select").forEach(selector=>{if(selector.dataset.noxbotBound!=="1"){selector.addEventListener("change",()=>apply(selector.value));selector.dataset.noxbotBound="1";}if(selector.value!==lang)selector.value=lang});
 }
 function makeSelector(id){const wrap=document.createElement("label");wrap.className="noxbot-language-wrap";wrap.setAttribute("aria-label","Language");const select=document.createElement("select");select.id=id;select.className="noxbot-language-select";select.setAttribute("aria-label","Language");langs.forEach((code,i)=>{const option=document.createElement("option");option.value=code;option.textContent=flags[i]+" "+names[i];select.append(option)});select.value=current;select.addEventListener("change",()=>apply(select.value));wrap.append(select);return wrap;}
 function ensureSelectors(){
