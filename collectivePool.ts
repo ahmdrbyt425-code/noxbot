@@ -245,30 +245,30 @@ async function creditVerifiedDeposit(signature: string, wallet: string, amount: 
   if (amount <= 0n) throw new Error("مبلغ الإيداع غير صالح.");
   if (wallet === botWallet) throw new Error("لا يمكن تسجيل محفظة الصندوق كمودع.");
   await sql.begin(async db => {
-    await db\`
+    await db`
       INSERT INTO pool_participants(wallet)
-      VALUES (\${wallet})
+      VALUES (${wallet})
       ON CONFLICT(wallet) DO NOTHING
-    \`;
-    const inserted = await db\`
+    `;
+    const inserted = await db`
       INSERT INTO pool_deposits(signature, wallet, amount_lamports)
-      VALUES (\${signature}, \${wallet}, \${amount.toString()})
+      VALUES (${signature}, ${wallet}, ${amount.toString()})
       ON CONFLICT(signature) DO NOTHING
       RETURNING signature
-    \`;
+    `;
     if (!inserted.length) throw new Error("تم احتساب هذه المعاملة من قبل.");
-    await db\`
+    await db`
       UPDATE pool_participants
-      SET available_lamports = available_lamports + \${amount.toString()},
-          total_deposited_lamports = total_deposited_lamports + \${amount.toString()},
+      SET available_lamports = available_lamports + ${amount.toString()},
+          total_deposited_lamports = total_deposited_lamports + ${amount.toString()},
           updated_at = NOW()
-      WHERE wallet = \${wallet}
-    \`;
-    await db\`
+      WHERE wallet = ${wallet}
+    `;
+    await db`
       INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
-      VALUES (\${wallet}, 'deposit', \${amount.toString()}, \${"deposit:" + signature},
-        \${db.json({ signature, depositFeeBps: 0, source: "solana_auto_monitor" })})
-    \`;
+      VALUES (${wallet}, 'deposit', ${amount.toString()}, ${"deposit:" + signature},
+        ${db.json({ signature, depositFeeBps: 0, source: "solana_auto_monitor" })})
+    `;
   });
   return {
     signature,
@@ -304,18 +304,18 @@ async function verifyAndCreditDeposit(signatureInput: unknown, wallet: string) {
 }
 
 async function initializeDepositScanner() {
-  const existing = await sql\`
+  const existing = await sql`
     SELECT last_signature FROM pool_deposit_scan_state
     WHERE scanner = 'pool-wallet' LIMIT 1
-  \`;
+  `;
   if (existing.length) return;
   const latest = await connection.getSignaturesForAddress(botKeypair.publicKey, { limit: 1 }, "finalized");
   const baseline = latest[0]?.signature ?? null;
-  await sql\`
+  await sql`
     INSERT INTO pool_deposit_scan_state(scanner, last_signature)
-    VALUES ('pool-wallet', \${baseline})
+    VALUES ('pool-wallet', ${baseline})
     ON CONFLICT(scanner) DO NOTHING
-  \`;
+  `;
   console.log("Collective deposit monitor baseline initialized; only new deposits will be credited.");
 }
 
@@ -323,10 +323,10 @@ async function scanIncomingDeposits() {
   if (!DEPOSITS_ENABLED || depositScanInProgress) return;
   depositScanInProgress = true;
   try {
-    const state = await sql\`
+    const state = await sql`
       SELECT last_signature FROM pool_deposit_scan_state
       WHERE scanner = 'pool-wallet' LIMIT 1
-    \`;
+    `;
     if (!state.length) throw new Error("حالة مراقبة الإيداعات غير مهيأة.");
     const cursor = state[0].last_signature as string | null;
     let before: string | undefined;
@@ -393,18 +393,22 @@ async function scanIncomingDeposits() {
             }
           }
           if (candidates.length === 1) {
-            await creditVerifiedDeposit(item.signature, candidates[0].wallet, candidates[0].amount);
-            console.log(\`Auto-credited deposit \${item.signature} for \${candidates[0].wallet}: \${formatLamports(candidates[0].amount)} SOL\`);
+            try {
+              await creditVerifiedDeposit(item.signature, candidates[0].wallet, candidates[0].amount);
+              console.log(`Auto-credited deposit ${item.signature} for ${candidates[0].wallet}: ${formatLamports(candidates[0].amount)} SOL`);
+            } catch (error) {
+              if (!(error instanceof Error) || !error.message.includes("تم احتساب هذه المعاملة من قبل")) throw error;
+            }
           } else if (candidates.length > 1) {
-            console.warn(\`Deposit \${item.signature} has multiple possible senders and was held for manual review.\`);
+            console.warn(`Deposit ${item.signature} has multiple possible senders and was held for manual review.`);
           }
         }
       }
-      await sql\`
+      await sql`
         UPDATE pool_deposit_scan_state
-        SET last_signature = \${item.signature}, updated_at = NOW()
+        SET last_signature = ${item.signature}, updated_at = NOW()
         WHERE scanner = 'pool-wallet'
-      \`;
+      `;
     }
     lastDepositScanAt = new Date().toISOString();
     lastDepositScanFailed = false;
