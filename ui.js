@@ -303,6 +303,50 @@ const collectiveStyleElement = document.createElement("style");
 collectiveStyleElement.textContent = ".collective-panel {\n  background: linear-gradient(135deg, rgba(14, 203, 129, 0.08), rgba(56, 189, 248, 0.05)), var(--bg-card);\n  border: 1px solid rgba(56, 189, 248, 0.22);\n  border-radius: 16px;\n  padding: 18px;\n  display: grid;\n  gap: 12px;\n}\n.collective-panel-head { display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; }\n.collective-panel h2 { margin:0; font-size:16px; color:var(--text-primary); }\n.collective-status { display:inline-flex; align-items:center; gap:7px; border-radius:999px; padding:6px 10px; background:rgba(245,158,11,.12); color:#fbbf24; font-size:12px; font-weight:700; }\n.collective-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:9px; }\n.collective-stat { background:var(--bg-card-inner); border:1px solid var(--border-subtle); border-radius:10px; padding:11px; }\n.collective-stat small { display:block; color:var(--text-muted); font-size:11px; margin-bottom:5px; }\n.collective-stat strong { font-size:14px; }\n.collective-note { margin:0; color:var(--text-muted); font-size:12px; line-height:1.8; }\n.collective-action { justify-self:start; border:1px solid var(--border-subtle); border-radius:9px; padding:9px 13px; background:var(--bg-card-inner); color:var(--text-muted); font-weight:700; cursor:not-allowed; }\n@media(max-width:600px){.collective-stats{grid-template-columns:1fr 1fr}.collective-panel{padding:14px}}\n.collective-wallet { display:grid; gap:8px; padding:12px; border:1px solid var(--border-subtle); border-radius:12px; background:var(--bg-card-inner); min-width:0; }\n.collective-wallet small { color:var(--text-muted); font-size:11px; }\n.collective-wallet-address { direction:ltr; text-align:left; overflow-wrap:anywhere; color:var(--accent-blue); font-size:12px; user-select:all; }\n.collective-wallet-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }\n.collective-explorer { color:var(--accent-blue); font-size:12px; text-decoration:none; }\n.collective-explorer:hover { text-decoration:underline; } \n";
 document.head.append(collectiveStyleElement);
 
+
+/* Noxbot premium homepage experience */
+const landingStyle = document.createElement("style");
+landingStyle.textContent = `
+  body { max-width: 1440px; padding: clamp(10px,2vw,26px) !important; gap: 18px !important; }
+  .nox-hero { position:relative; overflow:hidden; display:grid; grid-template-columns:1.25fr .75fr; gap:22px; align-items:center; padding:clamp(22px,4vw,48px); border:1px solid rgba(103,232,249,.22); border-radius:26px; background: radial-gradient(circle at 12% 15%,rgba(14,203,129,.18),transparent 36%), radial-gradient(circle at 88% 10%,rgba(56,189,248,.20),transparent 34%), linear-gradient(135deg,#101d34,#080f1d 72%); box-shadow:0 24px 70px rgba(0,0,0,.28); }
+  .nox-hero:after { content:""; position:absolute; width:280px;height:280px;border:1px solid rgba(125,211,252,.12);border-radius:50%;left:-100px;bottom:-180px;box-shadow:0 0 0 28px rgba(125,211,252,.025),0 0 0 58px rgba(125,211,252,.02);pointer-events:none; }
+  .nox-hero-copy { position:relative;z-index:1;display:grid;gap:13px; }
+  .nox-eyebrow { color:#67e8f9;font-size:11px;font-weight:800;letter-spacing:.16em; }
+  .nox-hero h1 { margin:0;color:#f8fbff;font-size:clamp(27px,4vw,46px);line-height:1.25;letter-spacing:-.04em; }
+  .nox-hero p { margin:0;max-width:650px;color:#a9bad2;font-size:14px;line-height:2; }
+  .nox-hero-actions { display:flex;gap:10px;flex-wrap:wrap;margin-top:5px; }
+  .nox-hero-link { display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:12px;text-decoration:none;font-size:13px;font-weight:800;background:linear-gradient(135deg,#0ecb81,#31d7b0);color:#032419;border:1px solid transparent; }
+  .nox-hero-link.secondary { background:rgba(148,163,184,.08);border-color:rgba(148,163,184,.2);color:#e2f3ff; }
+  .nox-hero-visual { position:relative;z-index:1;display:grid;gap:10px;padding:18px;border:1px solid rgba(125,211,252,.18);border-radius:20px;background:rgba(4,12,24,.62);backdrop-filter:blur(14px); }
+  .nox-hero-metric { display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 13px;border:1px solid rgba(148,163,184,.12);border-radius:12px;background:rgba(255,255,255,.025); }
+  .nox-hero-metric span { color:#8fa4bf;font-size:12px; }.nox-hero-metric strong { color:#e8f7ff;font-size:14px; }
+  .nox-hero-metric em { color:#34d399;font-size:11px;font-style:normal;font-weight:800; }
+  .pro-navbar { border-radius:16px !important; }
+  .collective-panel { border-radius:20px !important; padding:clamp(16px,2.5vw,26px) !important; background:radial-gradient(circle at 100% 0%,rgba(14,203,129,.10),transparent 36%),linear-gradient(145deg,#101e33,#091321) !important; border-color:rgba(52,211,153,.23) !important; box-shadow:0 18px 48px rgba(0,0,0,.2); }
+  .collective-stat { border-radius:13px !important;padding:14px !important; }.collective-stat strong {line-height:1.7}
+  .collective-wallet { border-radius:14px !important;padding:15px !important; }
+  @media(max-width:760px){.nox-hero{grid-template-columns:1fr;padding:22px 17px;border-radius:19px}.nox-hero h1{font-size:29px}.nox-hero-visual{padding:12px}.nox-hero-actions>*{flex:1}.nox-hero-link{width:100%}}
+  @media(prefers-reduced-motion:no-preference){.nox-hero-visual{animation:noxFloat 7s ease-in-out infinite}@keyframes noxFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}}
+`;
+document.head.append(landingStyle);
+const landingHero = el("section", "nox-hero");
+const heroCopy = el("div", "nox-hero-copy");
+heroCopy.append(el("span","nox-eyebrow","NOXBOT  /  SOLANA INTELLIGENCE"));
+const heroTitle = el("h1","","تداول ذكي، ورؤية أوضح لأصولك الرقمية");
+const heroText = el("p","","منصة Noxbot تجمع أدوات متابعة السوق والتحليل والتنفيذ، مع منطقة مستقلة للصندوق الجماعي لمتابعة الإيداعات والحصص وسجل العمليات بشفافية.");
+const heroActions = el("div","nox-hero-actions");
+const heroTradeLink = el("a","nox-hero-link","استكشف منصة التداول");
+heroTradeLink.href="#market-terminal";
+const heroPoolLink = el("a","nox-hero-link secondary","منطقة الاشتراك والصندوق");
+heroPoolLink.href="/collective";
+heroActions.append(heroTradeLink,heroPoolLink);
+heroCopy.append(heroTitle,heroText,heroActions);
+const heroVisual = el("div","nox-hero-visual");
+for (const [label,value,tag] of [["تحليلات السوق","SOL / USD","مؤشرات مباشرة"],["إدارة الصندوق","لوحة موحدة","إيداع وسجل"],["اتصال المحافظ","Solana Wallets","محافظ متعددة"]]) {
+ const metric=el("div","nox-hero-metric"); metric.append(el("span","",label),el("strong","",value),el("em","",tag));heroVisual.append(metric);
+}
+landingHero.append(heroCopy,heroVisual);
+
 /* 1. TOP NAVBAR */
 const navbar = el("header", "pro-navbar");
 const brand = el("div", "pro-brand");
@@ -592,7 +636,8 @@ async function checkCollectiveStatus() {
 }
 checkCollectiveStatus();
 
-document.body.append(navbar, collectivePanel, topRow, bottomRow);
+topRow.id = "market-terminal";
+document.body.append(landingHero, navbar, collectivePanel, topRow, bottomRow);
 
 /* 4. LOGIC & INTERACTION */
 let adminPass = sessionStorage.getItem("sol_admin_pass") || "";
