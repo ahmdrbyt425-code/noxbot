@@ -10,6 +10,7 @@ const AUTO_START = Deno.env.get("AUTO_START") === "true";
 const LIVE_TRADING_ENABLED = Deno.env.get("LIVE_TRADING_ENABLED") === "true";
 const TG_TOKEN = Deno.env.get("TG_BOT_TOKEN");
 const TG_CHAT = Deno.env.get("TG_CHAT_ID");
+const COLLECTIVE_SERVICE_HOSTPORT = (Deno.env.get("COLLECTIVE_SERVICE_HOSTPORT") || "").trim();
 
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -910,6 +911,34 @@ function isAuthorized(req: Request): boolean {
 Deno.serve({ port: PORT }, async (req: Request) => {
   const url = new URL(req.url);
 
+  // Same-origin reverse proxy for the separately deployed collective service.
+  const collectiveApiPaths = new Set([
+    "/api/pool-info", "/api/auth/challenge", "/api/auth/verify",
+    "/api/balance", "/api/history", "/api/deposit", "/api/withdraw"
+  ]);
+  if (COLLECTIVE_SERVICE_HOSTPORT &&
+      (url.pathname === "/collective" || url.pathname === "/collective/" || collectiveApiPaths.has(url.pathname))) {
+    const targetPath = url.pathname === "/collective" || url.pathname === "/collective/" ? "/" : url.pathname;
+    const targetUrl = `http://${COLLECTIVE_SERVICE_HOSTPORT}${targetPath}${url.search}`;
+    try {
+      const body = req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer();
+      const upstream = await fetch(targetUrl, {
+        method: req.method,
+        headers: req.headers,
+        body,
+        signal: AbortSignal.timeout(15000),
+        redirect: "manual"
+      });
+      return new Response(upstream.body, {
+        status: upstream.status,
+        statusText: upstream.statusText,
+        headers: upstream.headers
+      });
+    } catch {
+      return Response.json({ error: "خدمة الصندوق الجماعي غير متاحة حاليًا." }, { status: 503 });
+    }
+  }
+
   if (url.pathname === "/api/status") {
     const tf = Number(url.searchParams.get("tf") || 1);
     const series = chartSeries[tf] || candles;
@@ -940,16 +969,25 @@ Deno.serve({ port: PORT }, async (req: Request) => {
   }
 
   if (url.pathname === "/api/collective-status" && req.method === "GET") {
-    return Response.json({
-      available: false,
-      depositsEnabled: false,
-      withdrawalsEnabled: false,
-      tradingEnabled: false,
-      databaseConfigured: Boolean(Deno.env.get("DATABASE_URL")),
-      separateSignerConfigured: Boolean(Deno.env.get("COLLECTIVE_PRIVATE_KEY")),
-      feeWalletConfigured: Boolean(Deno.env.get("PLATFORM_FEE_WALLET")),
-      message: "خدمة الصندوق الجماعي لم تُربط بعد بخادم Noxbot الرئيسي. الإيداع والسحب والتداول الجماعي متوقفة للحماية."
-    }, { headers: { "Cache-Control": "no-store" } });
+    if (!COLLECTIVE_SERVICE_HOSTPORT) {
+      return Response.json({
+        available: false, depositsEnabled: false, withdrawalsEnabled: false, tradingEnabled: false,
+        message: "لم يتم ربط خدمة الصندوق الجماعي بعد."
+      }, { headers: { "Cache-Control": "no-store" } });
+    }
+    try {
+      const response = await fetch(`http://${COLLECTIVE_SERVICE_HOSTPORT}/api/pool-info`, {
+        signal: AbortSignal.timeout(5000)
+      });
+      if (!response.ok) throw new Error("collective service unavailable");
+      const info = await response.json();
+      return Response.json({ available: true, ...info }, { headers: { "Cache-Control": "no-store" } });
+    } catch {
+      return Response.json({
+        available: false, depositsEnabled: false, withdrawalsEnabled: false, tradingEnabled: false,
+        message: "تعذر الاتصال بخدمة الصندوق الجماعي."
+      }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    }
   }
 
   if (url.pathname === "/api/wallet-check" && req.method === "GET") {
