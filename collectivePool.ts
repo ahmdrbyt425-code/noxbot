@@ -48,7 +48,6 @@ const secretKey = PRIVATE_KEY.startsWith("[")
   : bs58.decode(PRIVATE_KEY);
 const botKeypair = Keypair.fromSecretKey(secretKey);
 const botWallet = botKeypair.publicKey.toBase58();
-const feeWallet = botKeypair.publicKey;
 const EXPECTED_POOL_WALLET = "D9qydTe5mRQv2jHRYs313vcWLGnCtVb4qPT6pubBK6ww";
 if (botWallet !== EXPECTED_POOL_WALLET) throw new Error("مفتاح الصندوق لا يطابق العنوان المعتمد؛ أوقفنا الخدمة لحماية الأموال.");
 
@@ -419,9 +418,6 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
   }).add(
     SystemProgram.transfer({ fromPubkey: botKeypair.publicKey, toPubkey: new PublicKey(wallet), lamports: 1 }),
   );
-  if (!feeWallet.equals(botKeypair.publicKey)) {
-    quoteTx.add(SystemProgram.transfer({ fromPubkey: botKeypair.publicKey, toPubkey: feeWallet, lamports: 1 }));
-  }
   const feeQuote = await connection.getFeeForMessage(quoteTx.compileMessage(), "confirmed");
   if (feeQuote.value === null) throw new Error("تعذر تقدير رسوم شبكة Solana؛ لم يتم خصم أي رصيد.");
   if (grossLamports > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('مبلغ السحب أكبر من الحد الآمن لمعالجة معاملات Solana.');
@@ -464,13 +460,6 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
   );
   // In single-wallet mode the platform fee is retained by the pool wallet,
   // so no external fee transfer is created.
-  if (!feeWallet.equals(botKeypair.publicKey)) {
-    tx.add(SystemProgram.transfer({
-      fromPubkey: botKeypair.publicKey,
-      toPubkey: feeWallet,
-      lamports: Number(feePlan.platformFeeLamports),
-    }));
-  }
   tx.sign(botKeypair);
   const expectedSignature = bs58.encode(tx.signature!);
   await sql`
