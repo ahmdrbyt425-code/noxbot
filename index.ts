@@ -922,20 +922,35 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     const targetUrl = `http://${COLLECTIVE_SERVICE_HOSTPORT}${targetPath}${url.search}`;
     try {
       const body = req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer();
+      const forwardHeaders = new Headers();
+      for (const name of ["content-type", "authorization", "accept"]) {
+        const value = req.headers.get(name);
+        if (value) forwardHeaders.set(name, value);
+      }
       const upstream = await fetch(targetUrl, {
         method: req.method,
-        headers: req.headers,
+        headers: forwardHeaders,
         body,
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(10000),
         redirect: "manual"
       });
+      const responseHeaders = new Headers();
+      for (const name of ["content-type", "cache-control", "retry-after"]) {
+        const value = upstream.headers.get(name);
+        if (value) responseHeaders.set(name, value);
+      }
+      responseHeaders.set("cache-control", "no-store");
       return new Response(upstream.body, {
         status: upstream.status,
         statusText: upstream.statusText,
-        headers: upstream.headers
+        headers: responseHeaders
       });
-    } catch {
-      return Response.json({ error: "خدمة الصندوق الجماعي غير متاحة حاليًا." }, { status: 503 });
+    } catch (error) {
+      console.error("Collective proxy failed:", url.pathname, error);
+      return Response.json({ error: "تعذر الوصول إلى خدمة الصندوق خلال المهلة المحددة. أعد المحاولة." }, {
+        status: 503,
+        headers: { "Cache-Control": "no-store" }
+      });
     }
   }
 
