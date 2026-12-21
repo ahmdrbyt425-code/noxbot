@@ -529,10 +529,14 @@ explorerLink.rel = "noopener noreferrer";
 feeWalletActions.append(copyFeeWalletBtn, explorerLink);
 feeWalletBox.append(feeWalletLabel, feeWalletValue, feeWalletActions);
 const collectiveNote = el("p", "collective-note",
-  "الاشتراك الجماعي ظاهر في الموقع، لكن التسجيل والإيداع والسحب والتداول الجماعي لم تُفعّل بعد لأن خدمة الصندوق لم تُربط بمحرك التداول ولم تجتز اختبارات دورة الأموال. لا ترسل أموالاً إلى عنوان الرسوم على أنه عنوان إيداع."
+  "افتح صفحة الصندوق لربط محفظة Solana ومراجعة رصيدك وسجل العمليات. لا ترسل أموالاً قبل التأكد من أن الإيداع التجريبي واختبارات الأمان اكتملت."
 );
-const collectiveAction = el("button", "collective-action", "التسجيل والإيداع متوقفان مؤقتاً");
+const collectiveAction = el("button", "collective-action", "فتح صفحة الاشتراك وربط المحفظة");
 collectiveAction.disabled = true;
+collectiveAction.style.cursor = "not-allowed";
+collectiveAction.addEventListener("click", () => {
+  if (!collectiveAction.disabled) window.location.href = "/collective";
+});
 const collectiveDetail = el("p", "collective-note", "حالة الربط: جارٍ التحقق...");
 collectivePanel.append(collectiveHead, collectiveStats, feeWalletBox, collectiveNote, collectiveAction, collectiveDetail);
 async function checkCollectiveStatus() {
@@ -540,10 +544,20 @@ async function checkCollectiveStatus() {
     const response = await fetch("/api/collective-status", { cache: "no-store" });
     if (!response.ok) throw new Error("تعذر فحص الخدمة");
     const status = await response.json();
-    collectiveDetail.innerText = status.message || "خدمة الصندوق غير متاحة.";
     collectiveStatus.innerText = status.available ? "● الخدمة متاحة" : "● الاشتراك قيد التجهيز";
+    collectiveAction.disabled = !status.available;
+    collectiveAction.style.cursor = status.available ? "pointer" : "not-allowed";
+    collectiveAction.innerText = status.available
+      ? "فتح صفحة الاشتراك وربط المحفظة"
+      : "خدمة الصندوق غير متاحة حالياً";
+    collectiveDetail.innerText = status.available
+      ? (status.depositsEnabled
+          ? "خدمة الصندوق متصلة. حالة الإيداع تظهر داخل صفحة الصندوق."
+          : "خدمة الصندوق متصلة؛ الإيداعات تبقى مغلقة حتى اكتمال اختبارات الأمان.")
+      : (status.message || "خدمة الصندوق غير متاحة.");
   } catch {
-    collectiveDetail.innerText = "تعذر الاتصال بخدمة الصندوق. الإيداع والسحب متوقفان.";
+    collectiveAction.disabled = true;
+    collectiveDetail.innerText = "تعذر الاتصال بخدمة الصندوق. أعد تحميل الصفحة لاحقاً.";
   }
 }
 checkCollectiveStatus();
