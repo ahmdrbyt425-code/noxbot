@@ -175,11 +175,30 @@ function recordLiveTickInRam(price: number) {
 }
 
 /* US-Compatible Real-Time WebSocket (Coinbase Exchange) */
+import { marketReconnectDelayMs } from "./marketReconnect.ts";
+let wsReconnectAttempts = 0;
+let wsReconnectTimer: number | undefined;
+
+function scheduleMarketWebSocketReconnect() {
+  if (wsReconnectTimer !== undefined) return;
+  const delay = marketReconnectDelayMs(wsReconnectAttempts++);
+  softLog("market-ws-reconnect", `⚠️ انقطع بث الأسعار؛ إعادة المحاولة خلال ${Math.round(delay / 1000)} ثانية.`, 5000);
+  wsReconnectTimer = setTimeout(() => {
+    wsReconnectTimer = undefined;
+    startMarketWebSocket();
+  }, delay);
+}
+
 function startMarketWebSocket() {
   try {
     const ws = new WebSocket(COINBASE_WS_URL);
     ws.onopen = () => {
       wsConnected = true;
+      wsReconnectAttempts = 0;
+      if (wsReconnectTimer !== undefined) {
+        clearTimeout(wsReconnectTimer);
+        wsReconnectTimer = undefined;
+      }
       activeSource = "Coinbase WS";
       ws.send(JSON.stringify({
         type: "subscribe",
@@ -193,7 +212,7 @@ function startMarketWebSocket() {
         const data = JSON.parse(String(event.data));
         if (data?.type === "ticker" && data?.price) {
           const price = Number(data.price);
-          if (price > 0) {
+          if (Number.isFinite(price) && price > 0) {
             wsLivePrice = price;
             wsLivePriceAt = Date.now();
             recordLiveTickInRam(price);
@@ -203,13 +222,15 @@ function startMarketWebSocket() {
     };
     ws.onclose = () => {
       wsConnected = false;
-      setTimeout(startMarketWebSocket, 3000);
+      scheduleMarketWebSocketReconnect();
     };
     ws.onerror = () => {
       wsConnected = false;
+      try { ws.close(); } catch { scheduleMarketWebSocketReconnect(); }
     };
   } catch {
     wsConnected = false;
+    scheduleMarketWebSocketReconnect();
   }
 }
 
