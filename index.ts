@@ -1145,6 +1145,15 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     }
   }
 
+  if (url.pathname === "/i18n.js") {
+    try {
+      const js = await Deno.readTextFile("./i18n.js");
+      return new Response(js, { headers: { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-cache" } });
+    } catch {
+      return new Response("// i18n.js not found", { status: 404 });
+    }
+  }
+
   if (url.pathname === "/ui.js") {
     try {
       const js = await Deno.readTextFile("./ui.js");
@@ -1162,6 +1171,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
   <title>SOLANA PRO TERMINAL</title>
 </head>
 <body>
+  <script src="/i18n.js"></script>
   <script src="/ui.js"></script>
 </body>
 </html>`;
