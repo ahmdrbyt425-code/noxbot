@@ -1,7 +1,7 @@
 FROM denoland/deno:alpine
 
 WORKDIR /app
-COPY index.ts ui.js collectivePool.ts collectivePoolCore.ts collectivePage.ts ./ 
+COPY index.ts ui.js collectivePool.ts collectivePoolCore.ts collectivePage.ts marketReconnect.ts ./
 RUN deno cache index.ts collectivePool.ts collectivePage.ts
 EXPOSE 3000
 # Run the pool API privately on localhost:3001 and the public dashboard on PORT.
