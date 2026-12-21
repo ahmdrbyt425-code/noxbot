@@ -57,6 +57,10 @@ const encoder = new TextEncoder();
 const LAMPORTS_PER_SOL = 1_000_000_000n;
 const SESSION_TTL_SECONDS = 60 * 60 * 12;
 const MAX_BODY_BYTES = 16_384;
+let depositScanInProgress = false;
+let lastDepositScanAt: string | null = null;
+let lastDepositScanFailed = false;
+const DEPOSIT_SCAN_INTERVAL_MS = 15_000;
 
 async function initializeDatabase() {
   await sql`
@@ -140,6 +144,13 @@ async function initializeDatabase() {
   await sql`
     CREATE INDEX IF NOT EXISTS pool_ledger_wallet_created_idx
     ON pool_ledger(wallet, created_at DESC)
+  `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS pool_deposit_scan_state (
+      scanner TEXT PRIMARY KEY,
+      last_signature TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
   `;
 }
 
@@ -230,6 +241,46 @@ async function verifyChallenge(walletInput: unknown, nonceInput: unknown, signat
   });
   return { token, wallet, expiresInSeconds: SESSION_TTL_SECONDS };
 }
+async function creditVerifiedDeposit(signature: string, wallet: string, amount: bigint) {
+  if (amount <= 0n) throw new Error("مبلغ الإيداع غير صالح.");
+  if (wallet === botWallet) throw new Error("لا يمكن تسجيل محفظة الصندوق كمودع.");
+  await sql.begin(async db => {
+    await db\`
+      INSERT INTO pool_participants(wallet)
+      VALUES (\${wallet})
+      ON CONFLICT(wallet) DO NOTHING
+    \`;
+    const inserted = await db\`
+      INSERT INTO pool_deposits(signature, wallet, amount_lamports)
+      VALUES (\${signature}, \${wallet}, \${amount.toString()})
+      ON CONFLICT(signature) DO NOTHING
+      RETURNING signature
+    \`;
+    if (!inserted.length) throw new Error("تم احتساب هذه المعاملة من قبل.");
+    await db\`
+      UPDATE pool_participants
+      SET available_lamports = available_lamports + \${amount.toString()},
+          total_deposited_lamports = total_deposited_lamports + \${amount.toString()},
+          updated_at = NOW()
+      WHERE wallet = \${wallet}
+    \`;
+    await db\`
+      INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
+      VALUES (\${wallet}, 'deposit', \${amount.toString()}, \${"deposit:" + signature},
+        \${db.json({ signature, depositFeeBps: 0, source: "solana_auto_monitor" })})
+    \`;
+  });
+  return {
+    signature,
+    grossLamports: amount.toString(),
+    grossSol: formatLamports(amount),
+    creditedLamports: amount.toString(),
+    creditedSol: formatLamports(amount),
+    depositFeeLamports: "0",
+    depositFeeSol: "0",
+  };
+}
+
 async function verifyAndCreditDeposit(signatureInput: unknown, wallet: string) {
   if (typeof signatureInput !== "string" || !signatureInput.trim()) throw new Error("رمز معاملة الإيداع مطلوب.");
   const signature = signatureInput.includes("/tx/")
@@ -249,36 +300,120 @@ async function verifyAndCreditDeposit(signatureInput: unknown, wallet: string) {
   if (botIndex < 0) throw new Error("محفظة الصندوق غير موجودة في سجل المعاملة.");
   const netReceived = BigInt(tx.meta.postBalances[botIndex] - tx.meta.preBalances[botIndex]);
   if (netReceived < amount) throw new Error("صافي المبلغ الذي وصل إلى الصندوق أقل من التحويل المسجل؛ لم يُحتسب الإيداع.");
-  const signatureSeen = await sql`SELECT signature FROM pool_deposits WHERE signature = ${signature} LIMIT 1`;
-  if (signatureSeen.length) throw new Error("تم احتساب هذه المعاملة من قبل.");
-  await sql.begin(async db => {
-    await db`
-      INSERT INTO pool_participants(wallet, available_lamports, total_deposited_lamports)
-      VALUES (${wallet}, ${amount.toString()}, ${amount.toString()})
-      ON CONFLICT(wallet) DO UPDATE SET
-        available_lamports = pool_participants.available_lamports + EXCLUDED.available_lamports,
-        total_deposited_lamports = pool_participants.total_deposited_lamports + EXCLUDED.total_deposited_lamports,
-        updated_at = NOW()
-    `;
-    await db`
-      INSERT INTO pool_deposits(signature, wallet, amount_lamports)
-      VALUES (${signature}, ${wallet}, ${amount.toString()})
-    `;
-    await db`
-      INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
-      VALUES (${wallet}, 'deposit', ${amount.toString()}, ${"deposit:" + signature},
-        ${db.json({ signature, depositFeeBps: 0 })})
-    `;
-  });
-  return {
-    signature,
-    grossLamports: amount.toString(),
-    grossSol: formatLamports(amount),
-    creditedLamports: amount.toString(),
-    creditedSol: formatLamports(amount),
-    depositFeeLamports: "0",
-    depositFeeSol: "0",
-  };
+  return await creditVerifiedDeposit(signature, wallet, amount);
+}
+
+async function initializeDepositScanner() {
+  const existing = await sql\`
+    SELECT last_signature FROM pool_deposit_scan_state
+    WHERE scanner = 'pool-wallet' LIMIT 1
+  \`;
+  if (existing.length) return;
+  const latest = await connection.getSignaturesForAddress(botKeypair.publicKey, { limit: 1 }, "finalized");
+  const baseline = latest[0]?.signature ?? null;
+  await sql\`
+    INSERT INTO pool_deposit_scan_state(scanner, last_signature)
+    VALUES ('pool-wallet', \${baseline})
+    ON CONFLICT(scanner) DO NOTHING
+  \`;
+  console.log("Collective deposit monitor baseline initialized; only new deposits will be credited.");
+}
+
+async function scanIncomingDeposits() {
+  if (!DEPOSITS_ENABLED || depositScanInProgress) return;
+  depositScanInProgress = true;
+  try {
+    const state = await sql\`
+      SELECT last_signature FROM pool_deposit_scan_state
+      WHERE scanner = 'pool-wallet' LIMIT 1
+    \`;
+    if (!state.length) throw new Error("حالة مراقبة الإيداعات غير مهيأة.");
+    const cursor = state[0].last_signature as string | null;
+    let before: string | undefined;
+    let cursorFound = !cursor;
+    const pending: any[] = [];
+
+    for (let pageNo = 0; pageNo < 20; pageNo++) {
+      const options: any = { limit: 1000 };
+      if (before) options.before = before;
+      const page = await connection.getSignaturesForAddress(botKeypair.publicKey, options, "finalized");
+      if (!page.length) {
+        cursorFound = true;
+        break;
+      }
+      const cursorIndex = cursor ? page.findIndex(item => item.signature === cursor) : -1;
+      if (cursorIndex >= 0) {
+        pending.push(...page.slice(0, cursorIndex));
+        cursorFound = true;
+        break;
+      }
+      pending.push(...page);
+      before = page[page.length - 1].signature;
+      if (page.length < 1000) {
+        cursorFound = true;
+        break;
+      }
+    }
+
+    if (cursor && !cursorFound) {
+      lastDepositScanFailed = true;
+      console.error("Collective deposit monitor backlog exceeds the safe scan window; cursor was not advanced.");
+      return;
+    }
+
+    for (const item of pending.reverse()) {
+      if (!item.err) {
+        const tx = await connection.getParsedTransaction(item.signature, {
+          maxSupportedTransactionVersion: 0,
+          commitment: "finalized",
+        });
+        if (!tx || !tx.meta) {
+          lastDepositScanFailed = true;
+          return;
+        }
+        if (!tx.meta.err) {
+          const keys = tx.transaction.message.accountKeys as any[];
+          const instructions = tx.transaction.message.instructions as any[];
+          const botIndex = keys.findIndex((key: any) => key.pubkey.toBase58() === botWallet);
+          const candidates: Array<{ wallet: string; amount: bigint }> = [];
+          if (botIndex >= 0) {
+            const netReceived = BigInt(tx.meta.postBalances[botIndex] - tx.meta.preBalances[botIndex]);
+            if (netReceived > 0n) {
+              const signers = keys
+                .filter((key: any) => key.signer && key.pubkey.toBase58() !== botWallet)
+                .map((key: any) => key.pubkey.toBase58());
+              for (const wallet of [...new Set(signers)]) {
+                try {
+                  const amount = sumVerifiedIncomingTransfers(instructions, wallet, botWallet);
+                  if (netReceived >= amount) candidates.push({ wallet, amount });
+                } catch {
+                  // This signer did not make a direct SOL transfer into the pool.
+                }
+              }
+            }
+          }
+          if (candidates.length === 1) {
+            await creditVerifiedDeposit(item.signature, candidates[0].wallet, candidates[0].amount);
+            console.log(\`Auto-credited deposit \${item.signature} for \${candidates[0].wallet}: \${formatLamports(candidates[0].amount)} SOL\`);
+          } else if (candidates.length > 1) {
+            console.warn(\`Deposit \${item.signature} has multiple possible senders and was held for manual review.\`);
+          }
+        }
+      }
+      await sql\`
+        UPDATE pool_deposit_scan_state
+        SET last_signature = \${item.signature}, updated_at = NOW()
+        WHERE scanner = 'pool-wallet'
+      \`;
+    }
+    lastDepositScanAt = new Date().toISOString();
+    lastDepositScanFailed = false;
+  } catch (error) {
+    lastDepositScanFailed = true;
+    console.error("Collective deposit monitor error:", error);
+  } finally {
+    depositScanInProgress = false;
+  }
 }
 
 export async function allocatePoolForTrade(tokenMint: string, allocationBps = 8_000): Promise<TradeSnapshot> {
@@ -602,14 +737,19 @@ async function getHistory(wallet: string) {
     FROM pool_ledger WHERE wallet = ${wallet}
     ORDER BY created_at DESC LIMIT 100
   `;
-  return rows.map(row => ({
-    type: row.entry_type,
-    amountSol: formatLamports(BigInt(row.amount_lamports)),
-    profitSol: row.details?.pnlLamports ? formatLamports(BigInt(row.details.pnlLamports)) : null,
-    reference: row.reference,
-    details: row.details,
-    createdAt: row.created_at,
-  }));
+  return rows.map(row => {
+    const signature = typeof row.details?.signature === "string" ? row.details.signature : null;
+    return {
+      type: row.entry_type,
+      amountSol: formatLamports(BigInt(row.amount_lamports)),
+      profitSol: row.details?.pnlLamports ? formatLamports(BigInt(row.details.pnlLamports)) : null,
+      reference: row.reference,
+      signature,
+      explorerUrl: signature ? "https://solscan.io/tx/" + signature : null,
+      details: row.details,
+      createdAt: row.created_at,
+    };
+  });
 }
 
 async function poolInfo() {
@@ -630,6 +770,10 @@ async function poolInfo() {
     depositsEnabled: DEPOSITS_ENABLED,
     withdrawalsEnabled: WITHDRAWALS_ENABLED,
     tradingEnabled: TRADING_ENABLED,
+    autoDepositScanEnabled: DEPOSITS_ENABLED,
+    depositScanIntervalSeconds: DEPOSIT_SCAN_INTERVAL_MS / 1000,
+    depositScanStatus: !DEPOSITS_ENABLED ? "disabled" : lastDepositScanFailed ? "error" : "active",
+    lastDepositScanAt,
   };
 }
 
@@ -637,6 +781,11 @@ async function poolInfo() {
 export async function startCollectiveServer(port = PORT) {
   if (!POOL_ENABLED) throw new Error("الخدمة مغلقة. اضبط COLLECTIVE_POOL_ENABLED=true بعد تجهيز قاعدة البيانات ومراجعة الإعدادات.");
   await initializeDatabase();
+  await initializeDepositScanner();
+  if (DEPOSITS_ENABLED) {
+    void scanIncomingDeposits();
+    setInterval(() => { void scanIncomingDeposits(); }, DEPOSIT_SCAN_INTERVAL_MS);
+  }
   console.log(`Noxbot Collective service listening on ${port}; pool wallet ${botWallet}`);
   Deno.serve({ port }, async req => {
     const url = new URL(req.url);
