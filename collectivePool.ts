@@ -212,21 +212,22 @@ async function verifyChallenge(walletInput: unknown, nonceInput: unknown, signat
   if (typeof nonceInput !== "string" || typeof signatureInput !== "string") {
     throw new Error("بيانات توقيع الدخول غير مكتملة.");
   }
-  const rows = await sql`
-    SELECT nonce FROM pool_auth_challenges
-    WHERE wallet = ${wallet} AND nonce = ${nonceInput} AND expires_at > NOW()
-    LIMIT 1
-  `;
-  if (!rows.length) throw new Error("رمز التحقق منتهي أو غير صالح.");
   const signature = bs58.decode(signatureInput);
   const message = encoder.encode(`Noxbot login: ${wallet}\nNonce: ${nonceInput}`);
-  const verified = nacl.sign.detached.verify(message, signature, new PublicKey(wallet).toBytes());
-  if (!verified) throw new Error("توقيع المحفظة غير صحيح.");
   const tokenBytes = crypto.getRandomValues(new Uint8Array(32));
   const token = bs58.encode(tokenBytes);
   const tokenHash = await sha256(token);
   await sql.begin(async tx => {
-    await tx`DELETE FROM pool_auth_challenges WHERE wallet = ${wallet} AND nonce = ${nonceInput}`;
+    const rows = await tx`
+      SELECT nonce FROM pool_auth_challenges
+      WHERE wallet = ${wallet} AND nonce = ${nonceInput} AND expires_at > NOW()
+      FOR UPDATE
+    `;
+    if (!rows.length) throw new Error("رمز التحقق منتهي أو مستخدم سابقًا.");
+    const verified = nacl.sign.detached.verify(message, signature, new PublicKey(wallet).toBytes());
+    if (!verified) throw new Error("توقيع المحفظة غير صحيح.");
+    const consumed = await tx`DELETE FROM pool_auth_challenges WHERE wallet = ${wallet} AND nonce = ${nonceInput} RETURNING wallet`;
+    if (!consumed.length) throw new Error("تم استخدام رمز التحقق بالفعل؛ أعد المحاولة.");
     await tx`
       INSERT INTO pool_sessions(token_hash, wallet, expires_at)
       VALUES (${tokenHash}, ${wallet}, NOW() + INTERVAL '12 hours')
@@ -234,7 +235,6 @@ async function verifyChallenge(walletInput: unknown, nonceInput: unknown, signat
   });
   return { token, wallet, expiresInSeconds: SESSION_TTL_SECONDS };
 }
-
 async function verifyAndCreditDeposit(signatureInput: unknown, wallet: string) {
   if (typeof signatureInput !== "string" || !signatureInput.trim()) throw new Error("رمز معاملة الإيداع مطلوب.");
   const signature = signatureInput.includes("/tx/")
