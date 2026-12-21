@@ -507,7 +507,7 @@ for (const [label, value] of [
   stat.append(el("small", "", label), el("strong", "", value));
   collectiveStats.append(stat);
 }
-const feeWalletAddress = "D9qydTe5mRQv2jHRYs313vcWLGnCtVb4qPT6pubBK6ww";
+const feeWalletAddress = "65zKA21VSh2iWFMH8LVoyuxFmeYuSAaqpgctV3kPR7fL";
 const feeWalletBox = el("div", "collective-wallet");
 const feeWalletLabel = el("small", "", "محفظة استلام الرسوم (ليست محفظة إيداع الصندوق)");
 const feeWalletValue = el("code", "collective-wallet-address", feeWalletAddress);
