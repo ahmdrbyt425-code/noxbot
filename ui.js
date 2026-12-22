@@ -868,9 +868,9 @@ const multiBotsStatus = el("span","collective-status","● جارٍ الاتصا
 multiBotsHead.append(multiBotsTitleWrap,multiBotsStatus);
 const multiBotsModes = el("div","multi-bots-modes");
 for(const [title,desc] of [
-  ["Hybrid operation","كل بوت مستقل، مع طبقة مخاطر مركزية تنسق التعارضات."],
-  ["Auto + manual markets","اكتشاف تلقائي للعملات مع قائمة اختيار يدوية للعميل."],
-  ["Admin + client controls","المسؤول يحدد البوتات المتاحة والعميل يختار منها."]
+  ["Hybrid operation","كل بوت يحلل بشكل مستقل؛ لا يوجد تنسيق تنفيذ حي بين البوتات حاليًا."],
+  ["Auto + manual markets","مسح العملات الرائجة تلقائيًا وإضافة عناوين Solana يدويًا لقائمة المراقبة."],
+  ["Admin + client controls","المسؤول يحدد البوتات المتاحة والعميل يختار ما يعرضه على جهازه."]
 ]){
   const item=el("div","multi-bots-mode");
   item.append(el("strong","",title),el("span","",desc));
