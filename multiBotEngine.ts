@@ -202,7 +202,7 @@ export async function getMultiBotSnapshot(manualTokenAddresses: string[] = []) {
 
   const marketFetchDurationMs = Number((performance.now() - snapshotStartedAt).toFixed(2));
   const analysisStartedAt = performance.now();
-  const bots = BOT_CATALOG.map(bot => {
+  const bots = await Promise.all(BOT_CATALOG.map(async bot => {
     const botStartedAt = performance.now();
     const enabled = settings.enabledBots.includes(bot.id);
     const candidates = enabled ? pools
@@ -222,12 +222,35 @@ export async function getMultiBotSnapshot(manualTokenAddresses: string[] = []) {
         ageHours: pool.ageHours === null ? null : Math.round(pool.ageHours)
       })) : [];
     return { ...bot, enabled, mode: "monitoring-only", candidates, analysisDurationMs: Number((performance.now() - botStartedAt).toFixed(2)) };
-  });
+  }));
   const strategyAnalysisDurationMs = Number((performance.now() - analysisStartedAt).toFixed(2));
+
+  const consensusByAddress = new Map<string, { candidate: any; botIds: BotId[]; totalScore: number; maxScore: number }>();
+  for (const bot of bots) {
+    if (!bot.enabled) continue;
+    for (const candidate of bot.candidates) {
+      const key = String(candidate.address).toLowerCase();
+      const current = consensusByAddress.get(key);
+      if (!current) consensusByAddress.set(key, { candidate, botIds: [bot.id], totalScore: candidate.score, maxScore: candidate.score });
+      else {
+        current.botIds.push(bot.id);
+        current.totalScore += candidate.score;
+        if (candidate.score > current.maxScore) { current.maxScore = candidate.score; current.candidate = candidate; }
+      }
+    }
+  }
+  const consensus = [...consensusByAddress.values()].map(item => ({
+    ...item.candidate,
+    supportingBots: item.botIds,
+    agreementCount: item.botIds.length,
+    consensusScore: Math.min(100, Math.round(item.maxScore + (item.botIds.length - 1) * 5)),
+    combinedScore: item.totalScore
+  })).sort((a, b) => b.agreementCount - a.agreementCount || b.consensusScore - a.consensusScore || b.combinedScore - a.combinedScore);
 
   return {
     settings: { ...settings, enabledBots: [...settings.enabledBots] },
     bots,
+    consensus,
     scanner: {
       provider: "GeckoTerminal + DexScreener",
       available: !scannerError && pools.length > 0,
