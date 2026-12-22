@@ -606,7 +606,7 @@ async function verifyNeonAccessToken(token: string): Promise<{ sub: string }> {
 }
 
 async function authenticateBotUser(req: Request): Promise<string> {
-  const token = (req.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+  const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
   if (!token || token.length < 32 || token.length > 8192) {
     throw new Error("سجّل الدخول باستخدام Google أو اربط محفظتك أولًا.");
   }
