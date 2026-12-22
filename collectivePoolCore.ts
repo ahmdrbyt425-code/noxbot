@@ -57,7 +57,7 @@ export const USDC_DECIMALS = 6;
 /** Parse a decimal USDC amount without floating point or rounding. */
 export function parseUsdcToUnits(value: string | number): bigint {
   const raw = String(value).trim();
-  if (!/^(?:0|[1-9]\\d*)(?:\\.\\d{1,6})?$/.test(raw)) {
+  if (!/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(raw)) {
     throw new Error("مبلغ USDC غير صالح؛ الحد الأقصى 6 منازل عشرية.");
   }
   const [whole, fraction = ""] = raw.split(".");
