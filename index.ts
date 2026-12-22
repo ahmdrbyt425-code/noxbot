@@ -1301,9 +1301,9 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       if (message) message.textContent = "A startup task failed. Please reload the page.";
     });
   </script>
-  <script src="/i18n.js?v=20261222-5"></script>
-  <script src="/ui.js?v=20261222-5"></script>
-  <script src="/consent.js?v=20261222-5"></script>
+  <script src="/i18n.js?v=20261222-6"></script>
+  <script src="/ui.js?v=20261222-6"></script>
+  <script src="/consent.js?v=20261222-6"></script>
 </body>
 </html>`;
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store, max-age=0" } });
