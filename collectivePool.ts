@@ -423,13 +423,18 @@ async function runPaperTradingCycle() {
       `;
       const startingRows = await sql`
         SELECT COALESCE(SUM(starting_balance_usdc), 0)::FLOAT8 AS total
-        FROM bot_paper_accounts WHERE wallet = ${wallet}
+        FROM bot_paper_accounts WHERE wallet = ${wallet} AND bot_id = ANY(${activeBots})
       `;
       const dailyLimit = Number(startingRows[0]?.total ?? 0) * risk.maxDailyLossPct;
       if (Number(dailyRows[0]?.pnl ?? 0) <= -dailyLimit) {
         await sql`
           INSERT INTO bot_risk_events(wallet, event_type, details)
-          VALUES (${wallet}, 'daily_loss_limit_block', ${sql.json({ dailyPnl: Number(dailyRows[0]?.pnl ?? 0), limitUsdc: dailyLimit })})
+          SELECT ${wallet}, 'daily_loss_limit_block', ${sql.json({ dailyPnl: Number(dailyRows[0]?.pnl ?? 0), limitUsdc: dailyLimit })}
+          WHERE NOT EXISTS (
+            SELECT 1 FROM bot_risk_events
+            WHERE wallet = ${wallet} AND event_type = 'daily_loss_limit_block'
+              AND created_at > NOW() - INTERVAL '5 minutes'
+          )
         `;
         continue;
       }
