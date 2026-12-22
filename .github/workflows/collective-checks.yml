@@ -1,0 +1,28 @@
+name: Noxbot collective checks
+
+on:
+  push:
+    branches:
+      - master
+      - feature/usdc-ledger-and-collective-execution
+  pull_request:
+    branches:
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  collective-core:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Install Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check collective core
+        run: deno check collectivePoolCore.ts collectivePoolCore.test.ts
+      - name: Run collective accounting tests
+        run: deno test --no-check collectivePoolCore.test.ts
