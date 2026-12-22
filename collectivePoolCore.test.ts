@@ -173,3 +173,14 @@ Deno.test("USDC losses are capped at invested capital and disclose excess loss",
   equal(result.unallocatedLossUsdcUnits, 1_000n, "excess loss flagged");
   assert(result.shares.every(x => x.returnedUsdcUnits >= 0n), "no negative returned balances");
 });
+
+Deno.test("USDC parser accepts whole and fractional amounts without accepting malformed input", () => {
+  equal(parseUsdcToUnits("0"), 0n, "zero");
+  equal(parseUsdcToUnits("100"), 100_000_000n, "whole amount");
+  equal(parseUsdcToUnits("0.1"), 100_000n, "leading fractional amount");
+  for (const invalid of ["", "-1", "01", "1.0000001", "1x", ".5"]) {
+    let threw = false;
+    try { parseUsdcToUnits(invalid); } catch { threw = true; }
+    assert(threw, `invalid USDC amount must be rejected: ${invalid}`);
+  }
+});
