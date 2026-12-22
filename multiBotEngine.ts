@@ -181,6 +181,7 @@ function rankForBot(id: BotId, pool: MarketPool): number {
 }
 
 export async function getMultiBotSnapshot(manualTokenAddresses: string[] = []) {
+  const snapshotStartedAt = performance.now();
   let pools: MarketPool[] = [];
   let scannerError: string | null = null;
   try {
@@ -199,7 +200,10 @@ export async function getMultiBotSnapshot(manualTokenAddresses: string[] = []) {
     scannerError = error instanceof Error ? error.message : "Market scanner unavailable";
   }
 
+  const marketFetchDurationMs = Number((performance.now() - snapshotStartedAt).toFixed(2));
+  const analysisStartedAt = performance.now();
   const bots = BOT_CATALOG.map(bot => {
+    const botStartedAt = performance.now();
     const enabled = settings.enabledBots.includes(bot.id);
     const candidates = enabled ? pools
       .map(pool => ({ ...pool, score: Math.round(rankForBot(bot.id, pool)) }))
@@ -217,8 +221,9 @@ export async function getMultiBotSnapshot(manualTokenAddresses: string[] = []) {
         score: pool.score,
         ageHours: pool.ageHours === null ? null : Math.round(pool.ageHours)
       })) : [];
-    return { ...bot, enabled, mode: "monitoring-only", candidates };
+    return { ...bot, enabled, mode: "monitoring-only", candidates, analysisDurationMs: Number((performance.now() - botStartedAt).toFixed(2)) };
   });
+  const strategyAnalysisDurationMs = Number((performance.now() - analysisStartedAt).toFixed(2));
 
   return {
     settings: { ...settings, enabledBots: [...settings.enabledBots] },
@@ -229,7 +234,15 @@ export async function getMultiBotSnapshot(manualTokenAddresses: string[] = []) {
       error: scannerError,
       marketPools: pools.length,
       manualTokens: [...new Set(manualTokenAddresses)].filter(address => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)).slice(0, 10),
-      updatedAt: cacheUpdatedAt ? new Date(cacheUpdatedAt).toISOString() : null
+      updatedAt: cacheUpdatedAt ? new Date(cacheUpdatedAt).toISOString() : null,
+      cacheAgeMs: cacheUpdatedAt ? Math.max(0, Date.now() - cacheUpdatedAt) : null
+    },
+    performance: {
+      marketFetchDurationMs,
+      strategyAnalysisDurationMs,
+      totalDurationMs: Number((performance.now() - snapshotStartedAt).toFixed(2)),
+      timingUnit: "ms",
+      measuredAt: new Date().toISOString()
     },
     execution: {
       mode: "monitoring-only",
