@@ -1920,7 +1920,9 @@ document.head.append(noxRailInteractionStyle);
 })();
 
 /* Glass surface refinement for the complete side rail */
-.nox-terminal-rail{isolation:isolate; -webkit-backdrop-filter:blur(30px) saturate(180%) !important; backdrop-filter:blur(30px) saturate(180%) !important; background:linear-gradient(145deg,rgba(27,48,76,.62),rgba(7,16,32,.54)) !important; border:1px solid rgba(186,230,253,.30) !important; box-shadow:0 20px 58px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.17),inset 0 0 24px rgba(125,211,252,.045) !important;}
+const glassRefinementStyle = document.createElement("style");
+glassRefinementStyle.textContent = `.nox-terminal-rail{isolation:isolate; -webkit-backdrop-filter:blur(30px) saturate(180%) !important; backdrop-filter:blur(30px) saturate(180%) !important; background:linear-gradient(145deg,rgba(27,48,76,.62),rgba(7,16,32,.54)) !important; border:1px solid rgba(186,230,253,.30) !important; box-shadow:0 20px 58px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.17),inset 0 0 24px rgba(125,211,252,.045) !important;}
 .nox-terminal-rail.is-open{background:linear-gradient(145deg,rgba(25,48,78,.78),rgba(7,17,34,.74)) !important;}
 .nox-terminal-rail .pro-panel{background:linear-gradient(145deg,rgba(20,39,64,.74),rgba(8,19,36,.70)) !important;border-color:rgba(186,230,253,.19) !important;backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);}
-@supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){.nox-terminal-rail{background:rgba(10,22,40,.96)!important}}
+@supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){.nox-terminal-rail{background:rgba(10,22,40,.96)!important}}`;
+document.head.append(glassRefinementStyle);
