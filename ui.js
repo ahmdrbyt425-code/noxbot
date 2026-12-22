@@ -878,6 +878,16 @@ for(const [title,desc] of [
 }
 const multiBotsClientLabel=el("div","multi-bots-sub","اختيار البوتات على هذا الجهاز:");
 const multiBotsClientControls=el("div","multi-bot-controls");
+const multiBotsManualRow=el("div","multi-bot-controls");
+const multiBotsManualInput=el("input","");
+multiBotsManualInput.type="text";
+multiBotsManualInput.placeholder="ألصق عنوان عملة Solana لمراقبتها يدويًا";
+multiBotsManualInput.autocomplete="off";
+multiBotsManualInput.style.cssText="flex:1;min-width:220px;background:#071525;border:1px solid rgba(125,169,210,.25);border-radius:10px;padding:10px;color:#eaf6ff";
+const multiBotsManualAdd=el("button","pro-btn","＋ إضافة عملة");
+multiBotsManualAdd.type="button";
+const multiBotsManualChips=el("div","multi-bot-controls");
+multiBotsManualRow.append(multiBotsManualInput,multiBotsManualAdd);
 const multiBotsAdminControls=el("div","multi-bot-admin");
 const multiBotsAdminTitle=el("strong","","إدارة البوتات — صلاحيات المسؤول");
 const multiBotsAdminButtons=el("div","multi-bot-controls");
@@ -896,6 +906,11 @@ if (startupFallback) startupFallback.remove();
 let adminPass = sessionStorage.getItem("sol_admin_pass") || "";
 
 let multiBotSnapshot = null;
+let manualTokenAddresses = [];
+try {
+  const savedTokens = JSON.parse(localStorage.getItem("noxbot_manual_tokens") || "[]");
+  if (Array.isArray(savedTokens)) manualTokenAddresses = savedTokens.filter(v => typeof v === "string").slice(0, 10);
+} catch {}
 let selectedClientBots = new Set();
 try {
   const saved = JSON.parse(localStorage.getItem("noxbot_selected_bots") || "[]");
