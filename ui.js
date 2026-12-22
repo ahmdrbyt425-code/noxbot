@@ -869,7 +869,8 @@ const multiBotsHead = el("div","multi-bots-head");
 const multiBotsTitleWrap = el("div","");
 multiBotsTitleWrap.append(el("h2","","🧠 Noxbot Multi-Bot Ecosystem"),el("div","multi-bots-sub","خمسة محركات مستقلة للتداول الافتراضي، يشرف عليها منسّق مخاطر مركزي."));
 const multiBotsStatus = el("span","collective-status","● جارٍ الاتصال بماسح السوق");
-multiBotsHead.append(multiBotsTitleWrap,multiBotsStatus);
+const multiBotsCoordinatorStatus = el("div","multi-bots-sub","منسّق المخاطر: انتظار اتصال الخادم");
+multiBotsHead.append(multiBotsTitleWrap,multiBotsStatus,multiBotsCoordinatorStatus);
 const multiBotsModes = el("div","multi-bots-modes");
 for(const [title,desc] of [
   ["Hybrid operation","كل بوت يحلل بشكل مستقل؛ لا يوجد تنسيق تنفيذ حي بين البوتات حاليًا."],
@@ -1077,6 +1078,18 @@ async function refreshMultiBots() {
     const data=await response.json();
     if(!response.ok) throw new Error(data.error||"Scanner unavailable");
     renderMultiBotPanel(data);
+    if(adminPass) {
+      try {
+        const statusResponse=await fetch("/api/bots/engine-status",{headers:{"x-admin-pass":adminPass},cache:"no-store"});
+        const statusData=await statusResponse.json();
+        if(statusResponse.ok) {
+          const last=statusData.lastCycleAt?new Date(statusData.lastCycleAt).toLocaleTimeString():"لم تبدأ بعد";
+          multiBotsCoordinatorStatus.innerText="منسّق المخاطر المركزي • "+statusData.users+" حسابًا • "+statusData.openPaperPositions+" صفقة افتراضية مفتوحة • آخر دورة: "+last+(statusData.lastCycleError?" • خطأ: "+statusData.lastCycleError:"");
+        } else multiBotsCoordinatorStatus.innerText="حالة المنسّق متاحة للمسؤول فقط.";
+      } catch { multiBotsCoordinatorStatus.innerText="تعذر قراءة حالة منسّق المخاطر."; }
+    } else {
+      multiBotsCoordinatorStatus.innerText="منسّق المخاطر المركزي يعمل بوضع المحاكاة فقط.";
+    }
   } catch(error) {
     multiBotsStatus.innerText="● تعذر تحديث بيانات السوق";
     multiBotsStatus.title=error?.message||"";
