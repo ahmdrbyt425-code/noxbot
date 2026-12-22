@@ -1140,6 +1140,8 @@ export async function startCollectiveServer(port = PORT) {
   if (!POOL_ENABLED) throw new Error("الخدمة مغلقة. اضبط COLLECTIVE_POOL_ENABLED=true بعد تجهيز قاعدة البيانات ومراجعة الإعدادات.");
   await initializeDatabase();
   await initializeDepositScanner();
+  void runPaperTradingCycle();
+  setInterval(() => { void runPaperTradingCycle(); }, 30_000);
   if (DEPOSITS_ENABLED) {
     void scanIncomingDeposits();
     setInterval(() => { void scanIncomingDeposits(); }, DEPOSIT_SCAN_INTERVAL_MS);
@@ -1152,6 +1154,27 @@ export async function startCollectiveServer(port = PORT) {
         return new Response(COLLECTIVE_PAGE, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
       }
       if (req.method === "GET" && url.pathname === "/api/pool-info") return json(await poolInfo());
+      if (req.method === "GET" && url.pathname === "/api/bots/public-settings") {
+        return json(await readGlobalBotSettings());
+      }
+      if (req.method === "POST" && url.pathname === "/api/bots/admin/settings") {
+        const body = await readJson(req);
+        return json({ ok: true, settings: await saveGlobalBotSettings(req, body) });
+      }
+      if (req.method === "GET" && url.pathname === "/api/bots/engine-status") {
+        if (!isAdminRequest(req)) return json({ error: "صلاحية المسؤول مطلوبة." }, 401);
+        return json(await getPaperEngineStatus());
+      }
+      if (req.method === "GET" && url.pathname === "/api/bots/me") {
+        const wallet = await authenticate(req);
+        return json(await getBotUserOverview(wallet));
+      }
+      if (req.method === "POST" && url.pathname === "/api/bots/preferences") {
+        const wallet = await authenticate(req);
+        const body = await readJson(req);
+        return json({ ok: true, account: await saveBotUserPreferences(wallet, body) });
+      }
+
       if (req.method === "POST" && url.pathname === "/api/auth/challenge") {
         const body = await readJson(req);
         return json(await createChallenge(body.wallet));
