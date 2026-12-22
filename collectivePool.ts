@@ -595,11 +595,21 @@ async function verifyNeonAccessToken(token: string): Promise<{ sub: string }> {
     throw new Error("مفتاح توقيع جلسة Google غير معروف.");
   }
   const publicKey = await crypto.subtle.importKey("jwk", jwk, { name: "Ed25519" }, false, ["verify"]);
+  const signatureBytes = decodeBase64Url(parts[2]);
+  const signatureBuffer = signatureBytes.buffer.slice(
+    signatureBytes.byteOffset,
+    signatureBytes.byteOffset + signatureBytes.byteLength
+  ) as ArrayBuffer;
+  const signingBytes = new TextEncoder().encode(parts[0] + "." + parts[1]);
+  const signingBuffer = signingBytes.buffer.slice(
+    signingBytes.byteOffset,
+    signingBytes.byteOffset + signingBytes.byteLength
+  ) as ArrayBuffer;
   const verified = await crypto.subtle.verify(
     { name: "Ed25519" },
     publicKey,
-    decodeBase64Url(parts[2]),
-    new TextEncoder().encode(parts[0] + "." + parts[1])
+    signatureBuffer,
+    signingBuffer
   );
   if (!verified) throw new Error("تعذر التحقق من توقيع جلسة Google.");
   return { sub: claims.sub };
