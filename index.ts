@@ -941,7 +941,9 @@ Deno.serve({ port: PORT }, async (req: Request) => {
   // Same-origin reverse proxy for the separately deployed collective service.
   const collectiveApiPaths = new Set([
     "/api/pool-info", "/api/auth/challenge", "/api/auth/verify",
-    "/api/balance", "/api/history", "/api/deposit", "/api/withdraw"
+    "/api/balance", "/api/history", "/api/deposit", "/api/withdraw",
+    "/api/bots/public-settings", "/api/bots/me", "/api/bots/preferences",
+    "/api/bots/admin/settings", "/api/bots/engine-status"
   ]);
   if (COLLECTIVE_SERVICE_HOSTPORT &&
       (url.pathname === "/collective" || url.pathname === "/collective/" || collectiveApiPaths.has(url.pathname))) {
@@ -950,7 +952,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     try {
       const body = req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer();
       const forwardHeaders = new Headers();
-      for (const name of ["content-type", "authorization", "accept"]) {
+      for (const name of ["content-type", "authorization", "accept", "x-admin-pass"]) {
         const value = req.headers.get(name);
         if (value) forwardHeaders.set(name, value);
       }
@@ -1222,9 +1224,24 @@ Deno.serve({ port: PORT }, async (req: Request) => {
 
   if (url.pathname === "/api/multi-bots" && req.method === "GET") {
     try {
+      if (!COLLECTIVE_SERVICE_HOSTPORT) {
+        return Response.json({ error: "خدمة قاعدة البيانات غير متصلة؛ لم يتم تحميل إعدادات البوتات الدائمة." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+      }
+      const settingsResponse = await fetch(`http://${COLLECTIVE_SERVICE_HOSTPORT}/api/bots/public-settings`, {
+        headers: { "Accept": "application/json" },
+        signal: AbortSignal.timeout(5000),
+        cache: "no-store"
+      });
+      if (!settingsResponse.ok) throw new Error("تعذر تحميل إعدادات البوتات من قاعدة البيانات.");
+      const settings = await settingsResponse.json();
+      updateMultiBotSettings({ operationMode: "hybrid", coinMode: "both", customerChoice: true, enabledBots: settings.enabledBots });
       const manualTokens = (url.searchParams.get("tokens") || "").split(",").filter(Boolean).slice(0, 10);
       const snapshot = await getMultiBotSnapshot(manualTokens);
-      return Response.json(snapshot, { headers: { "Cache-Control": "no-store" } });
+      return Response.json({ ...snapshot, persistentSettings: settings, execution: {
+        mode: "paper-only",
+        liveTradingEnabled: false,
+        message: "التنفيذ التجريبي فقط؛ لا يتم إرسال أوامر حقيقية."
+      } }, { headers: { "Cache-Control": "no-store" } });
     } catch (error) {
       return Response.json({ error: error instanceof Error ? error.message : "Multi-bot scanner unavailable" }, {
         status: 503, headers: { "Cache-Control": "no-store" }
@@ -1233,17 +1250,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
   }
 
   if (url.pathname === "/api/multi-bots/config" && req.method === "POST") {
-    if (!isAuthorized(req)) return Response.json({ error: "كلمة المرور غير صحيحة" }, { status: 401 });
-    try {
-      const body = await req.json();
-      const settings = updateMultiBotSettings(body);
-      addLog("🧠 تم تحديث إعدادات منظومة البوتات المتعددة؛ التنفيذ الحقيقي ما زال مقفولاً.");
-      return Response.json({ ok: true, settings, message: "تم حفظ إعدادات المنظومة في ذاكرة الخادم." }, {
-        headers: { "Cache-Control": "no-store" }
-      });
-    } catch (error) {
-      return Response.json({ error: error instanceof Error ? error.message : "Invalid settings" }, { status: 400 });
-    }
+    return Response.json({ error: "استخدم خدمة إعدادات البوتات المرتبطة بقاعدة البيانات." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
 
   if (url.pathname === "/api/status") {
