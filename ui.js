@@ -858,7 +858,7 @@ multiBotStyle.textContent = `
 .multi-bot-admin{display:none;gap:9px;padding:13px;border:1px solid rgba(245,158,11,.22);border-radius:14px;background:rgba(120,70,8,.08)}
 .multi-bot-empty{color:#9fb4cc;font-size:11px;padding:8px}
 @media(max-width:760px){.multi-bots-modes,.multi-bots-grid{grid-template-columns:1fr}.multi-bot-candidate{grid-template-columns:minmax(0,1fr) auto}}
-.multi-bots-panel .multi-bot-portfolio{display:grid;gap:10px}
+.multi-bots-performance{width:100%;padding:10px 12px;border:1px solid rgba(56,189,248,.22);border-radius:12px;background:linear-gradient(120deg,rgba(8,145,178,.10),rgba(16,185,129,.07));color:#bfeaff;font:600 11px/1.8 ui-monospace,monospace;direction:rtl;overflow-wrap:anywhere}.multi-bots-panel .multi-bot-portfolio{display:grid;gap:10px}
 .multi-bots-panel .multi-bot-portfolio .multi-bots-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:760px){.multi-bots-panel .multi-bot-portfolio .multi-bots-grid{grid-template-columns:1fr}}
 
@@ -870,7 +870,8 @@ const multiBotsTitleWrap = el("div","");
 multiBotsTitleWrap.append(el("h2","","🧠 Noxbot Multi-Bot Ecosystem"),el("div","multi-bots-sub","خمسة محركات مستقلة للتداول الافتراضي، يشرف عليها منسّق مخاطر مركزي."));
 const multiBotsStatus = el("span","collective-status","● جارٍ الاتصال بماسح السوق");
 const multiBotsCoordinatorStatus = el("div","multi-bots-sub","منسّق المخاطر: انتظار اتصال الخادم");
-multiBotsHead.append(multiBotsTitleWrap,multiBotsStatus,multiBotsCoordinatorStatus);
+const multiBotsPerformance = el("div","multi-bots-performance","زمن التحليل: بانتظار أول قياس");
+multiBotsHead.append(multiBotsTitleWrap,multiBotsStatus,multiBotsCoordinatorStatus,multiBotsPerformance);
 const multiBotsModes = el("div","multi-bots-modes");
 for(const [title,desc] of [
   ["Hybrid operation","كل بوت يحلل بشكل مستقل؛ لا يوجد تنسيق تنفيذ حي بين البوتات حاليًا."],
@@ -899,7 +900,10 @@ const multiBotsAdminTitle=el("strong","","إدارة البوتات — صلاح
 const multiBotsAdminButtons=el("div","multi-bot-controls");
 const multiBotsAdminSave=el("button","pro-btn","حفظ إعدادات البوتات");
 multiBotsAdminSave.type="button";
-multiBotsAdminControls.append(multiBotsAdminTitle,multiBotsAdminButtons,multiBotsAdminSave);
+const multiBotsBenchmarkButton=el("button","pro-btn","اختبار سرعة البوتات");
+multiBotsBenchmarkButton.type="button";
+const multiBotsBenchmarkResult=el("div","multi-bot-empty","اختبار متتابع دون إرسال أي أوامر تداول.");
+multiBotsAdminControls.append(multiBotsAdminTitle,multiBotsAdminButtons,multiBotsAdminSave,multiBotsBenchmarkButton,multiBotsBenchmarkResult);
 const multiBotsGrid=el("div","multi-bots-grid");
 const multiBotsDisclaimer=el("div","multi-bots-sub","كل الأرصدة والصفقات المعروضة افتراضية بالكامل (10,000 USDC تجريبي لكل بوت عند إنشاء الحساب). لا توجد أوامر حقيقية ولا يتم استخدام أموال العملاء أو محفظة الصندوق.");
 multiBotsPanel.append(multiBotsHead,multiBotsModes,multiBotsClientLabel,multiBotsClientControls,multiBotsPortfolio,multiBotsManualRow,multiBotsManualChips,multiBotsAdminControls,multiBotsGrid,multiBotsDisclaimer);
@@ -1053,6 +1057,12 @@ function renderMultiBotPanel(snapshot) {
     multiBotsGrid.append(card);
   }
   if(!multiBotsGrid.children.length) multiBotsGrid.append(el("div","multi-bot-empty","اختر بوتًا واحدًا على الأقل لعرض نتائجه."));
+  const timing=snapshot.performance||{};
+  const botTimings=bots.map(bot=>bot.name.replace("Noxbot ","")+": "+Number(bot.analysisDurationMs||0).toFixed(2)+"ms").join(" · ");
+  multiBotsPerformance.textContent=timing.totalDurationMs!==undefined
+    ? "زمن الخادم "+Number(timing.totalDurationMs).toFixed(2)+"ms | السوق "+Number(timing.marketFetchDurationMs||0).toFixed(2)+"ms | تحليل الاستراتيجيات "+Number(timing.strategyAnalysisDurationMs||0).toFixed(2)+"ms | عمر الكاش "+(snapshot.scanner?.cacheAgeMs==null?"—":Math.round(snapshot.scanner.cacheAgeMs)+"ms")
+    : "قياسات الأداء غير متاحة من الخادم";
+  multiBotsPerformance.title=botTimings;
   if(snapshot.scanner?.error) multiBotsStatus.title=snapshot.scanner.error;
 }
 
@@ -1117,7 +1127,34 @@ multiBotsAdminSave.onclick=async()=>{
   finally{multiBotsAdminSave.disabled=false}
 };
 refreshMultiBots();
-setInterval(refreshMultiBots,30000);
+setInterval(refreshMultiBots,15000);
+
+multiBotsBenchmarkButton.onclick=async()=>{
+  if(!adminPass) return alert("افتح قفل المسؤول أولاً.");
+  multiBotsBenchmarkButton.disabled=true;
+  multiBotsBenchmarkButton.textContent="جارٍ الاختبار…";
+  multiBotsBenchmarkResult.textContent="جارٍ تنفيذ 5 طلبات قياس متتابعة؛ لا توجد صفقات أو تحويلات حقيقية.";
+  try{
+    const samples=[];
+    let latest=null;
+    for(let i=0;i<5;i++){
+      const started=performance.now();
+      const response=await fetch("/api/multi-bots",{cache:"no-store",headers:{"Accept":"application/json"}});
+      const data=await response.json();
+      const roundTrip=performance.now()-started;
+      if(!response.ok) throw new Error(data.error||"فشل طلب القياس");
+      samples.push({roundTrip,server:Number(data.performance?.totalDurationMs||0)});
+      latest=data;
+    }
+    const sorted=samples.map(item=>item.roundTrip).sort((a,b)=>a-b);
+    const median=sorted[Math.floor(sorted.length/2)];
+    const p95=sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*.95)-1)];
+    const avgServer=samples.reduce((sum,item)=>sum+item.server,0)/samples.length;
+    renderMultiBotPanel(latest);
+    multiBotsBenchmarkResult.textContent="اكتمل الاختبار: 5/5 | استجابة API الوسيطة "+median.toFixed(1)+"ms | P95 "+p95.toFixed(1)+"ms | متوسط معالجة الخادم "+avgServer.toFixed(2)+"ms. "+(latest.scanner?.available?"بيانات السوق متاحة.":"تحذير: بيانات السوق غير متاحة.");
+  }catch(error){multiBotsBenchmarkResult.textContent="فشل الاختبار: "+(error?.message||"خطأ غير معروف");}
+  finally{multiBotsBenchmarkButton.disabled=false;multiBotsBenchmarkButton.textContent="إعادة اختبار سرعة البوتات";}
+};
 
 function updateLockUI() {
   const unlocked = Boolean(adminPass);
