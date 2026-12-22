@@ -886,7 +886,7 @@ multiBotsAdminSave.type="button";
 multiBotsAdminControls.append(multiBotsAdminTitle,multiBotsAdminButtons,multiBotsAdminSave);
 const multiBotsGrid=el("div","multi-bots-grid");
 const multiBotsDisclaimer=el("div","multi-bots-sub","تنبيه: هذه النتائج قوائم مراقبة مبنية على بيانات السوق وليست توصيات شراء أو بيع. لا تُرسل المنصة أي أوامر تداول عبر هذه البوتات. اختيار العميل الحالي محفوظ محليًا على هذا الجهاز؛ مزامنته بين الأجهزة تتطلب حسابات مستخدمين.");
-multiBotsPanel.append(multiBotsHead,multiBotsModes,multiBotsClientLabel,multiBotsClientControls,multiBotsAdminControls,multiBotsGrid,multiBotsDisclaimer);
+multiBotsPanel.append(multiBotsHead,multiBotsModes,multiBotsClientLabel,multiBotsClientControls,multiBotsManualRow,multiBotsManualChips,multiBotsAdminControls,multiBotsGrid,multiBotsDisclaimer);
 
 document.body.append(landingHero, navbar, topRow, bottomRow, collectivePanel, multiBotsPanel);
 const startupFallback = document.getElementById("nox-startup-fallback");
@@ -903,6 +903,26 @@ try {
 } catch {}
 const knownBotIds = ["volatility","momentum","scalper","breakout","meme"];
 if (!selectedClientBots.size) selectedClientBots = new Set(knownBotIds);
+
+function renderManualTokenChips() {
+  multiBotsManualChips.replaceChildren();
+  for(const address of manualTokenAddresses) {
+    const chip=el("button","",address.slice(0,6)+"…"+address.slice(-5)+" ×");
+    chip.type="button"; chip.title="إزالة العملة من قائمة المراقبة";
+    chip.onclick=()=>{manualTokenAddresses=manualTokenAddresses.filter(item=>item!==address);localStorage.setItem("noxbot_manual_tokens",JSON.stringify(manualTokenAddresses));renderManualTokenChips();refreshMultiBots();};
+    multiBotsManualChips.append(chip);
+  }
+}
+multiBotsManualAdd.onclick=()=>{
+  const address=multiBotsManualInput.value.trim();
+  if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) return alert("أدخل عنوان Solana صحيحًا.");
+  if(manualTokenAddresses.includes(address)) return alert("هذه العملة موجودة بالفعل.");
+  if(manualTokenAddresses.length>=10) return alert("يمكن مراقبة 10 عناوين يدويًا كحد أقصى.");
+  manualTokenAddresses.push(address); localStorage.setItem("noxbot_manual_tokens",JSON.stringify(manualTokenAddresses));
+  multiBotsManualInput.value=""; renderManualTokenChips(); refreshMultiBots();
+};
+multiBotsManualInput.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();multiBotsManualAdd.click();}});
+renderManualTokenChips();
 
 function renderMultiBotPanel(snapshot) {
   multiBotSnapshot = snapshot;
@@ -966,7 +986,7 @@ function renderMultiBotPanel(snapshot) {
 
 async function refreshMultiBots() {
   try {
-    const response=await fetch("/api/multi-bots",{cache:"no-store"});
+    const query=manualTokenAddresses.length?"?tokens="+encodeURIComponent(manualTokenAddresses.join(",")):"";\n    const response=await fetch("/api/multi-bots"+query,{cache:"no-store"});
     const data=await response.json();
     if(!response.ok) throw new Error(data.error||"Scanner unavailable");
     renderMultiBotPanel(data);
