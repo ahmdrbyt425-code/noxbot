@@ -1024,6 +1024,11 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     if (recent.length >= 8) return Response.json({ error: "AI Admin rate limit reached. Try again in one minute." }, { status: 429, headers: noStore });
     recent.push(now);
     aiAdminRateLimits.set(ip, recent);
+    if (aiAdminRateLimits.size > 1000) {
+      for (const [key, times] of aiAdminRateLimits) {
+        if (!times.some(time => now - time < 60_000)) aiAdminRateLimits.delete(key);
+      }
+    }
     try {
       const raw = await req.text();
       if (raw.length > 12_000) return Response.json({ error: "Request is too large." }, { status: 413, headers: noStore });
