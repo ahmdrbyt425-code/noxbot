@@ -151,11 +151,21 @@ function rankForBot(id: BotId, pool: MarketPool): number {
   return (isYoung || nameLooksMeme) && pool.volume1h >= 10000 ? Math.min(100, 35 + activity + Math.min(20, Math.abs(pool.change1h))) : 0;
 }
 
-export async function getMultiBotSnapshot() {
+export async function getMultiBotSnapshot(manualTokenAddresses: string[] = []) {
   let pools: MarketPool[] = [];
   let scannerError: string | null = null;
   try {
-    pools = await fetchTrendingPools();
+    const [trending, manual] = await Promise.all([
+      fetchTrendingPools(),
+      fetchManualPools(manualTokenAddresses)
+    ]);
+    const combined = new Map<string, MarketPool>();
+    for (const pool of [...trending, ...manual]) {
+      const key = pool.address.toLowerCase();
+      const current = combined.get(key);
+      if (!current || pool.liquidity > current.liquidity) combined.set(key, pool);
+    }
+    pools = [...combined.values()];
   } catch (error) {
     scannerError = error instanceof Error ? error.message : "Market scanner unavailable";
   }
@@ -185,16 +195,17 @@ export async function getMultiBotSnapshot() {
     settings: { ...settings, enabledBots: [...settings.enabledBots] },
     bots,
     scanner: {
-      provider: "GeckoTerminal trending pools",
+      provider: "GeckoTerminal + DexScreener",
       available: !scannerError && pools.length > 0,
       error: scannerError,
       marketPools: pools.length,
+      manualTokens: [...new Set(manualTokenAddresses)].filter(address => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)).slice(0, 10),
       updatedAt: cacheUpdatedAt ? new Date(cacheUpdatedAt).toISOString() : null
     },
     execution: {
-      mode: "paper-and-monitoring-only",
+      mode: "monitoring-only",
       liveTradingEnabled: false,
-      message: "Signals are watchlist research only. No orders are created or submitted."
+      message: "Signals are watchlist research only. No paper orders or live orders are created or submitted."
     }
   };
 }
