@@ -163,6 +163,7 @@ const DEFAULT_BOT_RISK = {
   paperModeOnly: true,
   maxOpenPositionsPerWallet: 3,
   maxPositionPct: 0.10,
+  riskPerTradePct: 0.01,
   maxDailyLossPct: 0.03,
   stopLossPct: 0.03,
   takeProfitPct: 0.06,
@@ -344,7 +345,8 @@ async function openPaperPosition(wallet: string, botId: BotId, candidate: any, r
     if (!accountRows.length) return false;
     const startingBalance = Number(accountRows[0].starting_balance_usdc);
     const cash = Number(accountRows[0].cash_balance_usdc);
-    const invested = Math.min(cash / (1 + risk.simulatedFeePct), startingBalance * risk.maxPositionPct);
+    const riskBudgetPosition = startingBalance * risk.riskPerTradePct / Math.max(risk.stopLossPct, 0.001);
+    const invested = Math.min(cash / (1 + risk.simulatedFeePct), startingBalance * risk.maxPositionPct, riskBudgetPosition);
     if (!Number.isFinite(invested) || invested < 10) return false;
     const entryFee = invested * risk.simulatedFeePct;
     const quantity = invested / entryPrice;
