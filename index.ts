@@ -1277,9 +1277,33 @@ Deno.serve({ port: PORT }, async (req: Request) => {
   <title>Noxbot | Solana Trading Terminal</title>
 </head>
 <body>
-  <script src="/i18n.js?v=20261221-2"></script>
-  <script src="/ui.js?v=20261221-2"></script>
-  <script src="/consent.js?v=20261222-4"></script>
+  <main id="nox-startup-fallback" role="status" aria-live="polite">
+    <div class="nox-startup-card">
+      <strong>Noxbot</strong>
+      <p id="nox-startup-message">Loading trading terminal…</p>
+      <button type="button" onclick="location.reload()">Reload page</button>
+    </div>
+  </main>
+  <style>
+    #nox-startup-fallback{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;padding:24px;background:#060913;color:#eef6ff;font:15px system-ui}
+    #nox-startup-fallback .nox-startup-card{width:min(420px,100%);padding:26px;border:1px solid #29435e;border-radius:18px;background:#0c1728;box-shadow:0 20px 70px #0008;text-align:center}
+    #nox-startup-fallback strong{font-size:24px;color:#38bdf8}
+    #nox-startup-fallback p{color:#b8c7d9;line-height:1.7}
+    #nox-startup-fallback button{border:0;border-radius:10px;padding:11px 18px;background:#0ecb81;color:#062319;font-weight:800}
+  </style>
+  <script>
+    window.addEventListener("error", function(event) {
+      var message = document.getElementById("nox-startup-message");
+      if (message) message.textContent = "The terminal could not finish loading. Please reload the page. " + (event && event.message ? event.message : "");
+    });
+    window.addEventListener("unhandledrejection", function() {
+      var message = document.getElementById("nox-startup-message");
+      if (message) message.textContent = "A startup task failed. Please reload the page.";
+    });
+  </script>
+  <script src="/i18n.js?v=20261222-5"></script>
+  <script src="/ui.js?v=20261222-5"></script>
+  <script src="/consent.js?v=20261222-5"></script>
 </body>
 </html>`;
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store, max-age=0" } });
