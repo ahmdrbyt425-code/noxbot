@@ -50,6 +50,55 @@ export function formatLamports(value: bigint): string {
   return `${negative ? "-" : ""}${whole}${fraction ? "." + fraction : ""}`;
 }
 
+
+export const USDC_MINT_MAINNET = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+export const USDC_DECIMALS = 6;
+
+/** Parse a decimal USDC amount without floating point or rounding. */
+export function parseUsdcToUnits(value: string | number): bigint {
+  const raw = String(value).trim();
+  if (!/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(raw)) {
+    throw new Error("مبلغ USDC غير صالح؛ الحد الأقصى 6 منازل عشرية.");
+  }
+  const [whole, fraction = ""] = raw.split(".");
+  return BigInt(whole) * 1_000_000n + BigInt((fraction + "000000").slice(0, 6));
+}
+
+export function formatUsdcUnits(value: bigint): string {
+  const negative = value < 0n;
+  const absolute = negative ? -value : value;
+  const whole = absolute / 1_000_000n;
+  const fraction = (absolute % 1_000_000n).toString().padStart(6, "0").replace(/0+$/, "");
+  return `${negative ? "-" : ""}${whole}${fraction ? "." + fraction : ""}`;
+}
+
+/**
+ * Verify only checked SPL-token transfers: sender authority, exact mint,
+ * six decimals, and destination token account ownership must all match.
+ * destinationOwners is built from the transaction's parsed pre/post token balances.
+ */
+export function sumVerifiedIncomingUsdcTransfers(
+  instructions: Array<{ program?: string; parsed?: { type?: string; info?: Record<string, any> } }>,
+  senderWallet: string,
+  poolWallet: string,
+  destinationOwners: Map<string, string>,
+  expectedMint = USDC_MINT_MAINNET,
+): bigint {
+  let received = 0n;
+  for (const instruction of instructions) {
+    if (instruction.program !== "spl-token" || instruction.parsed?.type !== "transferChecked") continue;
+    const info = instruction.parsed.info || {};
+    const tokenAmount = info.tokenAmount || {};
+    if (info.authority !== senderWallet || info.mint !== expectedMint) continue;
+    if (destinationOwners.get(String(info.destination)) !== poolWallet) continue;
+    if (Number(tokenAmount.decimals) !== USDC_DECIMALS) continue;
+    const amount = BigInt(String(tokenAmount.amount ?? "0"));
+    if (amount > 0n) received += amount;
+  }
+  if (received <= 0n) throw new Error("لم يتم العثور على تحويل USDC SPL موثّق إلى حساب الصندوق.");
+  return received;
+}
+
 /** Allocate integer lamports proportionally and deterministically; remainder goes to sorted wallets. */
 export function allocateProRata(total: bigint, weights: TradeShare[]): Map<string, bigint> {
   if (total < 0n) throw new Error("لا يمكن توزيع مبلغ سالب بهذه الدالة.");

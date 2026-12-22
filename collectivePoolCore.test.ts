@@ -7,6 +7,10 @@ import {
   parseSolToLamports,
   settleTrade,
   sumVerifiedIncomingTransfers,
+  parseUsdcToUnits,
+  formatUsdcUnits,
+  sumVerifiedIncomingUsdcTransfers,
+  USDC_MINT_MAINNET,
   type ParticipantBalance,
 } from "./collectivePoolCore.ts";
 
@@ -16,6 +20,37 @@ function assert(condition: unknown, message: string): asserts condition {
 function equal(actual: unknown, expected: unknown, message: string) {
   assert(actual === expected, `${message}: expected ${String(expected)}, got ${String(actual)}`);
 }
+
+
+Deno.test("USDC parsing uses exact six-decimal integer units", () => {
+  equal(parseUsdcToUnits("1.000001"), 1_000_001n, "USDC parse");
+  equal(formatUsdcUnits(1_230_000n), "1.23", "USDC format");
+  let threw = false;
+  try { parseUsdcToUnits("0.0000001"); } catch { threw = true; }
+  assert(threw, "more than 6 decimals must be rejected");
+});
+
+Deno.test("USDC SPL verifier accepts only sender-authorized checked transfers to pool-owned token accounts", () => {
+  const instructions = [{
+    program: "spl-token",
+    parsed: { type: "transferChecked", info: {
+      authority: "owner", source: "ownerAta", destination: "poolAta",
+      mint: USDC_MINT_MAINNET, tokenAmount: { amount: "2500000", decimals: 6 }
+    } }
+  }];
+  const owners = new Map([["poolAta", "pool"]]);
+  equal(sumVerifiedIncomingUsdcTransfers(instructions, "owner", "pool", owners), 2_500_000n,
+    "verified USDC units");
+  let rejected = false;
+  try { sumVerifiedIncomingUsdcTransfers(instructions, "impostor", "pool", owners); } catch { rejected = true; }
+  assert(rejected, "wrong sender must be rejected");
+  rejected = false;
+  try { sumVerifiedIncomingUsdcTransfers(instructions, "owner", "pool", new Map([["poolAta", "attacker"]])); } catch { rejected = true; }
+  assert(rejected, "token account not owned by pool must be rejected");
+  rejected = false;
+  try { sumVerifiedIncomingUsdcTransfers(instructions, "owner", "pool", owners, "wrong-mint"); } catch { rejected = true; }
+  assert(rejected, "wrong mint must be rejected");
+});
 
 Deno.test("SOL conversion uses exact integer lamports", () => {
   equal(parseSolToLamports("1.000000001"), 1_000_000_001n, "parse");
