@@ -724,8 +724,15 @@ export async function cancelTradeAllocation(tradeId: string, reason = "buy_not_e
 }
 
 async function getBalance(wallet: string) {
+  // A valid signed wallet session is sufficient to create an empty member account.
+  // New users must be able to see a zero balance before making their first deposit.
+  await sql`
+    INSERT INTO pool_participants(wallet)
+    VALUES (${wallet})
+    ON CONFLICT(wallet) DO NOTHING
+  `;
   const rows = await sql`SELECT * FROM pool_participants WHERE wallet = ${wallet} LIMIT 1`;
-  if (!rows.length) throw new Error("لا يوجد حساب مشترك لهذا العنوان.");
+  if (!rows.length) throw new Error("تعذر إنشاء حساب الصندوق لهذا العنوان.");
   const row = rows[0];
   const available = BigInt(row.available_lamports);
   const allocated = BigInt(row.allocated_lamports);
