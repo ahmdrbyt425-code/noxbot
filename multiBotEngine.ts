@@ -1,0 +1,181 @@
+export type BotId = "volatility" | "momentum" | "scalper" | "breakout" | "meme";
+
+export const BOT_CATALOG = [
+  { id: "volatility", name: "Noxbot Volatility Hunter", strategy: "High-volatility moves", risk: "Very high", description: "Finds unusually large short-term price moves with minimum liquidity and volume filters." },
+  { id: "momentum", name: "Noxbot Momentum", strategy: "Momentum continuation", risk: "High", description: "Ranks assets with positive short- and medium-term momentum." },
+  { id: "scalper", name: "Noxbot Scalper", strategy: "Short-horizon activity", risk: "High", description: "Finds liquid, actively traded pools with frequent short-term movement." },
+  { id: "breakout", name: "Noxbot Breakout", strategy: "Breakout watchlist", risk: "Very high", description: "Watches strong hourly moves supported by broader positive momentum." },
+  { id: "meme", name: "Noxbot Meme Scanner", strategy: "New and trending meme assets", risk: "Extreme", description: "Surfaces young or trending pools; token legitimacy and rug-pull risk are not guaranteed." }
+] as const;
+
+type BotSettings = {
+  operationMode: "hybrid";
+  coinMode: "both";
+  customerChoice: true;
+  enabledBots: BotId[];
+};
+
+const settings: BotSettings = {
+  operationMode: "hybrid",
+  coinMode: "both",
+  customerChoice: true,
+  enabledBots: ["volatility", "momentum", "scalper", "breakout", "meme"]
+};
+
+type MarketPool = {
+  name: string;
+  address: string;
+  price: number;
+  change1h: number;
+  change6h: number;
+  change24h: number;
+  volume1h: number;
+  volume24h: number;
+  liquidity: number;
+  createdAt: string | null;
+  ageHours: number | null;
+};
+
+let cachedPools: MarketPool[] = [];
+let cacheUpdatedAt = 0;
+let scanInFlight: Promise<MarketPool[]> | null = null;
+
+function numeric(value: unknown): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function poolAgeHours(createdAt: unknown): number | null {
+  if (typeof createdAt !== "string") return null;
+  const time = Date.parse(createdAt);
+  return Number.isFinite(time) ? Math.max(0, (Date.now() - time) / 3600000) : null;
+}
+
+async function fetchTrendingPools(): Promise<MarketPool[]> {
+  if (Date.now() - cacheUpdatedAt < 30000 && cachedPools.length) return cachedPools;
+  if (scanInFlight) return await scanInFlight;
+
+  scanInFlight = (async () => {
+    const response = await fetch("https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=1", {
+      headers: { "Accept": "application/json" },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) throw new Error(`Market scanner HTTP ${response.status}`);
+    const payload = await response.json();
+    const rows = Array.isArray(payload?.data) ? payload.data : [];
+    const parsed = rows.map((row: any): MarketPool | null => {
+      const a = row?.attributes ?? {};
+      const relationships = row?.relationships ?? {};
+      const base = relationships?.base_token?.data?.id ?? "";
+      const address = typeof base === "string" ? base.split("_").pop() : "";
+      const change = a.price_change_percentage ?? {};
+      const volume = a.volume_usd ?? {};
+      const liquidity = numeric(a.reserve_in_usd);
+      const price = numeric(a.base_token_price_usd);
+      if (!address || !price || liquidity <= 0) return null;
+      const createdAt = typeof a.pool_created_at === "string" ? a.pool_created_at : null;
+      return {
+        name: String(a.name ?? address).slice(0, 100),
+        address,
+        price,
+        change1h: numeric(change.h1),
+        change6h: numeric(change.h6),
+        change24h: numeric(change.h24),
+        volume1h: numeric(volume.h1),
+        volume24h: numeric(volume.h24),
+        liquidity,
+        createdAt,
+        ageHours: poolAgeHours(createdAt)
+      };
+    }).filter((pool: MarketPool | null): pool is MarketPool => Boolean(pool))
+      .filter((pool: MarketPool) => pool.liquidity >= 25000 && pool.volume1h >= 5000)
+      .sort((a: MarketPool, b: MarketPool) => b.volume1h / Math.max(1, b.liquidity) - a.volume1h / Math.max(1, a.liquidity));
+
+    cachedPools = parsed;
+    cacheUpdatedAt = Date.now();
+    return parsed;
+  })();
+
+  try {
+    return await scanInFlight;
+  } finally {
+    scanInFlight = null;
+  }
+}
+
+function rankForBot(id: BotId, pool: MarketPool): number {
+  const activity = Math.min(40, (pool.volume1h / Math.max(pool.liquidity, 1)) * 100);
+  if (id === "volatility") return Math.abs(pool.change1h) >= 4 ? Math.min(100, 45 + Math.abs(pool.change1h) * 3 + activity / 3) : 0;
+  if (id === "momentum") return pool.change1h >= 2 && pool.change6h > 0 ? Math.min(100, 40 + pool.change1h * 4 + Math.max(0, pool.change6h)) : 0;
+  if (id === "scalper") return pool.liquidity >= 100000 && pool.volume1h / Math.max(pool.liquidity, 1) >= 0.08 ? Math.min(100, 45 + activity) : 0;
+  if (id === "breakout") return pool.change1h >= 3 && pool.change6h > 0 && pool.change24h > -5 ? Math.min(100, 45 + pool.change1h * 3 + activity / 3) : 0;
+  const isYoung = pool.ageHours !== null && pool.ageHours <= 24 * 14;
+  const nameLooksMeme = /meme|doge|inu|pepe|cat|bonk/i.test(pool.name);
+  return (isYoung || nameLooksMeme) && pool.volume1h >= 10000 ? Math.min(100, 35 + activity + Math.min(20, Math.abs(pool.change1h))) : 0;
+}
+
+export async function getMultiBotSnapshot() {
+  let pools: MarketPool[] = [];
+  let scannerError: string | null = null;
+  try {
+    pools = await fetchTrendingPools();
+  } catch (error) {
+    scannerError = error instanceof Error ? error.message : "Market scanner unavailable";
+  }
+
+  const bots = BOT_CATALOG.map(bot => {
+    const enabled = settings.enabledBots.includes(bot.id);
+    const candidates = enabled ? pools
+      .map(pool => ({ ...pool, score: Math.round(rankForBot(bot.id, pool)) }))
+      .filter(pool => pool.score >= 45)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5)
+      .map(pool => ({
+        name: pool.name,
+        address: pool.address,
+        price: pool.price,
+        change1h: Number(pool.change1h.toFixed(2)),
+        change24h: Number(pool.change24h.toFixed(2)),
+        volume1h: Math.round(pool.volume1h),
+        liquidity: Math.round(pool.liquidity),
+        score: pool.score,
+        ageHours: pool.ageHours === null ? null : Math.round(pool.ageHours)
+      })) : [];
+    return { ...bot, enabled, mode: "monitoring-only", candidates };
+  });
+
+  return {
+    settings: { ...settings, enabledBots: [...settings.enabledBots] },
+    bots,
+    scanner: {
+      provider: "GeckoTerminal trending pools",
+      available: !scannerError && pools.length > 0,
+      error: scannerError,
+      marketPools: pools.length,
+      updatedAt: cacheUpdatedAt ? new Date(cacheUpdatedAt).toISOString() : null
+    },
+    execution: {
+      mode: "paper-and-monitoring-only",
+      liveTradingEnabled: false,
+      message: "Signals are watchlist research only. No orders are created or submitted."
+    }
+  };
+}
+
+export function updateMultiBotSettings(input: unknown) {
+  if (!input || typeof input !== "object") throw new Error("Invalid multi-bot settings");
+  const body = input as Record<string, unknown>;
+  if (body.operationMode !== undefined && body.operationMode !== "hybrid") throw new Error("Only hybrid mode is currently supported.");
+  if (body.coinMode !== undefined && body.coinMode !== "both") throw new Error("Automatic and manual coin selection are enabled together.");
+  if (body.customerChoice !== undefined && body.customerChoice !== true) throw new Error("Customer bot selection remains enabled.");
+  if (body.enabledBots !== undefined) {
+    if (!Array.isArray(body.enabledBots) || body.enabledBots.some(id => !BOT_CATALOG.some(bot => bot.id === id))) {
+      throw new Error("Invalid bot selection.");
+    }
+    settings.enabledBots = [...new Set(body.enabledBots as BotId[])];
+  }
+  settings.operationMode = "hybrid";
+  settings.coinMode = "both";
+  settings.customerChoice = true;
+  return { ...settings, enabledBots: [...settings.enabledBots] };
+}
