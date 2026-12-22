@@ -1,3 +1,4 @@
+import { getMultiBotSnapshot, updateMultiBotSettings } from "./multiBotEngine.ts";
 import { marketReconnectDelayMs } from "./marketReconnect.ts";
 import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction, clusterApiUrl } from "npm:@solana/web3.js@1.95.8";
 import { Buffer } from "node:buffer";
@@ -1216,6 +1217,31 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       return Response.json({ error: "Unable to process your message. Please try again." }, {
         status: 502, headers: { "Cache-Control": "no-store" }
       });
+    }
+  }
+
+  if (url.pathname === "/api/multi-bots" && req.method === "GET") {
+    try {
+      const snapshot = await getMultiBotSnapshot();
+      return Response.json(snapshot, { headers: { "Cache-Control": "no-store" } });
+    } catch (error) {
+      return Response.json({ error: error instanceof Error ? error.message : "Multi-bot scanner unavailable" }, {
+        status: 503, headers: { "Cache-Control": "no-store" }
+      });
+    }
+  }
+
+  if (url.pathname === "/api/multi-bots/config" && req.method === "POST") {
+    if (!isAuthorized(req)) return Response.json({ error: "كلمة المرور غير صحيحة" }, { status: 401 });
+    try {
+      const body = await req.json();
+      const settings = updateMultiBotSettings(body);
+      addLog("🧠 تم تحديث إعدادات منظومة البوتات المتعددة؛ التنفيذ الحقيقي ما زال مقفولاً.");
+      return Response.json({ ok: true, settings, message: "تم حفظ إعدادات المنظومة في ذاكرة الخادم." }, {
+        headers: { "Cache-Control": "no-store" }
+      });
+    } catch (error) {
+      return Response.json({ error: error instanceof Error ? error.message : "Invalid settings" }, { status: 400 });
     }
   }
 
