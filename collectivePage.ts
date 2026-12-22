@@ -67,6 +67,8 @@ input{border-radius:12px;padding:13px;background:#071321;border-color:rgba(125,1
 .guide-later{background:transparent;color:#d5e3f4;border:1px solid #38516d;border-radius:11px;padding:10px 18px;font:inherit;cursor:pointer}
 @media(max-width:620px){.guide-dialog{padding:17px;border-radius:16px}.guide-dialog h2{font-size:19px}.guide-open{padding:8px 10px;font-size:13px}}
 
+/* Simple deposit and withdrawal shortcuts */
+.pool-quick-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0 4px}.quick-action{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:3px;min-height:88px;padding:14px 17px;text-align:left;border:1px solid rgba(56,189,248,.28);border-radius:15px;background:linear-gradient(135deg,rgba(16,185,129,.18),rgba(56,189,248,.10));color:#e7fbff}.quick-action>span{font-size:22px;line-height:1.1}.quick-action strong{font-size:16px}.quick-action small{font-size:12px;color:#b5c9dc;font-weight:500}.withdraw-action{background:linear-gradient(135deg,rgba(56,189,248,.18),rgba(99,102,241,.12));border-color:rgba(129,170,255,.3)}#depositSection,#withdrawSection{scroll-margin-top:100px}@media(max-width:520px){.pool-quick-actions{gap:8px}.quick-action{min-height:82px;padding:12px}.quick-action strong{font-size:14px}.quick-action small{font-size:11px}}
 </style>
 </head>
 <body><main>
@@ -80,7 +82,7 @@ input{border-radius:12px;padding:13px;background:#071321;border-color:rgba(125,1
 <div class="stat"><span>عدد الصفقات المسجلة</span><b id="trades">—</b></div>
 </div>
 <div class="muted" style="margin-top:14px">عنوان محفظة الصندوق</div><div class="address" id="poolWallet">جارٍ التحميل…</div>
-<div class="wallet-actions"><button class="secondary" id="copyWallet" type="button">نسخ عنوان المحفظة</button><a href="https://solscan.io/account/D9qydTe5mRQv2jHRYs313vcWLGnCtVb4qPT6pubBK6ww" target="_blank" rel="noopener noreferrer">عرض على Solscan ↗</a><button class="secondary" id="reload" type="button">تحديث البيانات</button></div><p class="section-hint">عمولة السحب 3% تُحتفظ بها في عنوان الصندوق نفسه، ولا تُحوّل إلى محفظة خارجية. رسوم شبكة Solana تُخصم بحسب المعاملة.</p>
+<div class="wallet-actions"><button class="secondary" id="copyWallet" type="button">نسخ عنوان المحفظة</button><a href="https://solscan.io/account/D9qydTe5mRQv2jHRYs313vcWLGnCtVb4qPT6pubBK6ww" target="_blank" rel="noopener noreferrer">عرض على Solscan ↗</a><button class="secondary" id="reload" type="button">تحديث البيانات</button></div><div class="pool-quick-actions" aria-label="إجراءات الصندوق"><button class="quick-action deposit-action" id="quickDeposit" type="button"><span>＋</span><strong>إيداع SOL</strong><small>نسخ عنوان الصندوق</small></button><button class="quick-action withdraw-action" id="quickWithdraw" type="button"><span>↗</span><strong>سحب SOL</strong><small>الانتقال إلى طلب السحب</small></button></div><p class="section-hint">عمولة السحب 3% تُحتفظ بها في عنوان الصندوق نفسه، ولا تُحوّل إلى محفظة خارجية. رسوم شبكة Solana تُخصم بحسب المعاملة.</p>
 </section>
 <div class="grid" style="margin-top:14px">
 <section class="card">
@@ -91,15 +93,13 @@ input{border-radius:12px;padding:13px;background:#071321;border-color:rgba(125,1
 </div><button class="secondary" id="refreshAccount" type="button">تحديث بيانات حسابي</button></div>
 <div id="message" class="notice" role="status" aria-live="polite">جاهز للاتصال.</div>
 </section>
-<section class="card">
+<section class="card" id="depositSection">
 <h2>الإيداع التلقائي</h2>
 <div class="deposit-monitor"><div class="monitor-line"><strong>مراقبة محفظة الصندوق</strong><span id="depositWatcher" class="monitor-live">جارٍ فحص المراقبة…</span></div>
 <p class="monitor-help">أرسل SOL مباشرة إلى عنوان الصندوق أعلاه من محفظتك. يكتشف Noxbot التحويل بعد التأكيد النهائي ويضيفه إلى حسابك تلقائيًا؛ لا تحتاج إلى إدخال رقم المعاملة.</p>
 <p class="monitor-help">الإيداعات الآلية المدعومة حاليًا: SOL المباشر على Solana Mainnet. لا ترسل USDC إلى هذا المسار قبل إضافة دفتر محاسبي مستقل للعملات.</p></div>
-<div style="height:12px"></div><label for="withdrawAmount">مبلغ السحب بـ SOL</label><input id="withdrawAmount" inputmode="decimal" placeholder="0.00">
-<button id="withdraw" type="button" disabled>طلب سحب</button>
-<div id="transferStatus" class="notice" role="status" aria-live="polite">جارٍ التحقق من حالة الإيداع والسحب من الخادم…</div>
 </section>
+<section class="card" id="withdrawSection"><h2>السحب</h2><p>أدخل المبلغ الذي تريد سحبه بعملة SOL. سيتم إرسال الطلب إلى المحفظة المرتبطة بحسابك بعد التحقق من الرصيد وحالة الخدمة.</p><label for="withdrawAmount">مبلغ السحب بـ SOL</label><input id="withdrawAmount" inputmode="decimal" placeholder="0.00"><button id="withdraw" type="button" disabled>طلب سحب SOL</button><div id="transferStatus" class="notice" role="status" aria-live="polite">جارٍ التحقق من حالة الإيداع والسحب من الخادم…</div></section>
 <section class="card wide"><h2>سجل حسابي</h2><div id="history" class="muted">اربط محفظتك لعرض السجل.</div></section>
 </div>
 <div class="guide-overlay" id="guideOverlay" role="presentation">
@@ -159,6 +159,8 @@ async function connect(){const isMobile=/Android|iPhone|iPad|iPod/i.test(navigat
 async function refreshAccount(){if(!state.token)throw new Error("اربط محفظتك أولًا.");const [b,h]=await Promise.all([request("/api/balance"),request("/api/history")]);$("available").textContent=b.availableSol+" SOL";$("allocated").textContent=b.allocatedSol+" SOL";$("ownership").textContent=b.ownershipPercent;$("deposited").textContent=b.totalDepositedSol+" SOL";$("withdrawn").textContent=b.totalWithdrawnSol+" SOL";$("profit").textContent=b.netProfitSol+" SOL";const target=$("history");target.replaceChildren();for(const item of h.entries||[]){const row=document.createElement("div");row.className="history-row";const summary=document.createElement("span");summary.textContent=item.type+" · "+item.amountSol+" SOL · "+new Date(item.createdAt).toLocaleString(document.documentElement.lang || "en");row.append(summary);if(item.explorerUrl){const link=document.createElement("a");link.href=item.explorerUrl;link.target="_blank";link.rel="noopener noreferrer";link.textContent="عرض المعاملة ↗";row.append(link);}target.append(row);}if(!h.entries?.length)target.textContent="لا توجد عمليات مسجلة بعد.";updateControls();}
 async function copyWallet(){const value=$("poolWallet").textContent;if(!value||value==="جارٍ التحميل…")throw new Error("عنوان الصندوق غير متاح بعد.");try{await navigator.clipboard.writeText(value);}catch{const field=document.createElement("textarea");field.value=value;document.body.append(field);field.select();const ok=document.execCommand("copy");field.remove();if(!ok)throw new Error("تعذر نسخ العنوان تلقائيًا؛ حدده وانسخه يدويًا.");}message("تم نسخ عنوان الصندوق.","success");}
 async function withdraw(){const amount=$("withdrawAmount").value.trim();if(!amount)throw new Error("أدخل مبلغ السحب.");const keyName="noxbot-withdraw:"+state.wallet;let idempotencyKey=sessionStorage.getItem(keyName);if(!idempotencyKey){idempotencyKey=crypto.randomUUID().replaceAll("-","");sessionStorage.setItem(keyName,idempotencyKey);}const result=await request("/api/withdraw",{amountSol:amount,idempotencyKey});if(result.status==="confirmed")sessionStorage.removeItem(keyName);message("تم تأكيد السحب. رقم المعاملة: "+result.signature,"success");await refreshAccount();}
+$("quickDeposit").addEventListener("click",()=>{ $("depositSection").scrollIntoView({behavior:"smooth",block:"center"}); $("copyWallet").click(); });
+$("quickWithdraw").addEventListener("click",()=>{ $("withdrawSection").scrollIntoView({behavior:"smooth",block:"center"}); $("withdrawAmount").focus({preventScroll:true}); });
 $("reload").addEventListener("click",()=>withButton("reload",async()=>renderPoolInfo(await request("/api/pool-info"))));
 $("copyWallet").addEventListener("click",()=>withButton("copyWallet",copyWallet));
 $("connect").addEventListener("click",()=>withButton("connect",connect));
