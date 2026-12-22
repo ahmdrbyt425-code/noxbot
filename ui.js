@@ -260,6 +260,17 @@ document.documentElement.lang = "ar";
 const noxbotPolishStyle = document.createElement("style");
 noxbotPolishStyle.textContent = `
   body { padding: clamp(8px, 1.8vw, 22px) !important; gap: 16px !important; }
+  .nox-terminal-navbar-shell { position: static !important; display: block !important; min-height: 0; padding: 0 !important; margin: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }
+  .nox-terminal-rail { position: fixed; z-index: 1200; left: 0; top: 36%; width: 16px; max-width: min(330px, calc(100vw - 18px)); padding: 8px 0; display: flex; align-items: flex-start; gap: 8px; overflow: hidden; border: 1px solid rgba(56,189,248,.36); border-left: 0; border-radius: 0 15px 15px 0; background: rgba(5,12,25,.94); box-shadow: 0 12px 38px rgba(0,0,0,.42); backdrop-filter: blur(16px); transition: width .24s ease, box-shadow .24s ease; }
+  .nox-terminal-rail:hover, .nox-terminal-rail:focus-within, .nox-terminal-rail.is-open { width: min(330px, calc(100vw - 18px)); box-shadow: 0 16px 46px rgba(0,0,0,.55); }
+  .nox-terminal-rail-handle { flex: 0 0 15px; width: 15px; min-width: 15px; min-height: 62px; margin: 0; padding: 0; border: 0; border-radius: 0 9px 9px 0; background: linear-gradient(180deg,#0ecb81,#38bdf8); color: #03111b; font-size: 13px; cursor: pointer; writing-mode: vertical-rl; }
+  .nox-terminal-rail-content { display: flex; min-width: 0; flex-direction: column; align-items: stretch; gap: 12px; padding: 2px 10px 2px 0; opacity: 0; pointer-events: none; transform: translateX(-8px); transition: opacity .16s ease, transform .2s ease; }
+  .nox-terminal-rail:hover .nox-terminal-rail-content, .nox-terminal-rail:focus-within .nox-terminal-rail-content, .nox-terminal-rail.is-open .nox-terminal-rail-content { opacity: 1; pointer-events: auto; transform: translateX(0); }
+  .nox-terminal-rail .pro-brand { flex-wrap: wrap; gap: 8px; }
+  .nox-terminal-rail .pro-nav-actions { display: flex; flex-direction: column; align-items: stretch; gap: 7px; }
+  .nox-terminal-rail .pro-nav-actions > * { width: 100%; justify-content: center; }
+  .nox-terminal-rail .pro-nav-actions .pro-btn { min-height: 36px; }
+  @media (prefers-reduced-motion: reduce) { .nox-terminal-rail, .nox-terminal-rail-content { transition: none !important; } }
   .pro-navbar { position: sticky; top: 8px; z-index: 20; backdrop-filter: blur(18px); background: rgba(12,17,32,.88); border-color: rgba(125,211,252,.16); box-shadow: 0 12px 32px rgba(0,0,0,.18); }
   .pro-panel { background: linear-gradient(145deg, rgba(15,25,45,.98), rgba(8,14,27,.98)); border-color: rgba(148,163,184,.16); box-shadow: 0 16px 42px rgba(0,0,0,.18); }
   .pro-panel-title { letter-spacing: -.01em; }
@@ -502,7 +513,28 @@ languageSelect.addEventListener("change", async () => {
   });
 });
 languageWrap.append(languageSelect);
-navbar.append(brand, navActions, languageWrap);
+const terminalRail = el("aside", "nox-terminal-rail");
+terminalRail.setAttribute("aria-label", "Solana Pro Terminal controls");
+const railHandle = el("button", "nox-terminal-rail-handle", "⚡");
+railHandle.type = "button";
+railHandle.setAttribute("aria-label", "إظهار أو إخفاء شريط منصة التداول");
+railHandle.setAttribute("aria-expanded", "false");
+railHandle.addEventListener("click", () => {
+  const expanded = terminalRail.classList.toggle("is-open");
+  railHandle.setAttribute("aria-expanded", String(expanded));
+});
+terminalRail.addEventListener("keydown", event => {
+  if (event.key === "Escape") {
+    terminalRail.classList.remove("is-open");
+    railHandle.setAttribute("aria-expanded", "false");
+    railHandle.focus();
+  }
+});
+const railContent = el("div", "nox-terminal-rail-content");
+railContent.append(brand, navActions);
+terminalRail.append(railHandle, railContent);
+navbar.classList.add("nox-terminal-navbar-shell");
+navbar.append(terminalRail, languageWrap);
 applyTheme(activeTheme);
 
 /* 2. TOP ROW: DUAL CHARTS (BASELINE AREA + ZOOMABLE TRADINGVIEW CANDLES) + STATS */
