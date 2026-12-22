@@ -2,7 +2,7 @@
   "use strict";
   if (window.__noxConsentInstalled) return;
 
-  const VERSION = "2026-12-22-v4";
+  const VERSION = "2026-12-22-v5";
   const KEY = "noxbot_consent_v1";
   const lang = () => (window.NoxI18n?.getLanguage?.() || document.documentElement.lang || "en").slice(0,2);
   const ar = {
@@ -147,7 +147,7 @@
   card.append(heading,intro,cookie,terms,guideButton,guide,termsCheck,riskCheck,error,actions,version,footer);root.append(card);document.body.append(root);
   const reopen=make("button","","review");reopen.id="nox-consent-reopen";reopen.type="button";document.body.append(reopen);
   const applyCopy=()=>{const c=copy();card.querySelectorAll("[data-copy]").forEach(n=>{const key=n.dataset.copy;if(c[key])n.textContent=c[key]});reopen.textContent=c.review;root.dir=lang()==="ar"?"rtl":"ltr";};
-  const show=(forceGuide=false)=>{applyCopy();root.classList.add("open");document.body.style.overflow="hidden";guide.classList.toggle("open",forceGuide);error.textContent="";let hasSaved=false;try{hasSaved=!!localStorage.getItem(KEY)}catch{}close.style.display=hasSaved?"inline-block":"none";termsInput.checked=false;riskInput.checked=false;};
+  const show=(forceGuide=false)=>{applyCopy();root.classList.add("open");document.body.style.overflow="hidden";guide.classList.toggle("open",forceGuide);error.textContent="";let hasCurrentConsent=false;try{const prior=JSON.parse(localStorage.getItem(KEY)||"null");hasCurrentConsent=!!(prior&&prior.version===VERSION&&prior.termsAccepted&&prior.privacyAccepted&&prior.riskAcknowledged)}catch{}close.style.display=hasCurrentConsent?"inline-block":"none";termsInput.checked=false;riskInput.checked=false;updateButtons();};
   const hide=()=>{root.classList.remove("open");document.body.style.overflow="";};
   const updateButtons=()=>{const ok=termsInput.checked&&riskInput.checked;necessary.disabled=!ok;all.disabled=!ok;};
   termsInput.addEventListener("change",updateButtons);riskInput.addEventListener("change",updateButtons);
