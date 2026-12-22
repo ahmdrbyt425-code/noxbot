@@ -53,9 +53,16 @@ export function formatLamports(value: bigint): string {
 /** Allocate integer lamports proportionally and deterministically; remainder goes to sorted wallets. */
 export function allocateProRata(total: bigint, weights: TradeShare[]): Map<string, bigint> {
   if (total < 0n) throw new Error("لا يمكن توزيع مبلغ سالب بهذه الدالة.");
-  const denominator = weights.reduce((sum, item) => sum + item.investedLamports, 0n);
-  if (denominator <= 0n) return new Map();
+  const seenWallets = new Set<string>();
+  for (const item of weights) {
+    if (!item.wallet.trim()) throw new Error("عنوان محفظة غير صالح في أوزان التوزيع.");
+    if (item.investedLamports < 0n) throw new Error("وزن الاستثمار لا يمكن أن يكون سالبًا.");
+    if (seenWallets.has(item.wallet)) throw new Error("لا يمكن تكرار المحفظة في أوزان التوزيع.");
+    seenWallets.add(item.wallet);
+  }
   const ordered = [...weights].filter(x => x.investedLamports > 0n).sort((a, b) => a.wallet.localeCompare(b.wallet));
+  const denominator = ordered.reduce((sum, item) => sum + item.investedLamports, 0n);
+  if (denominator <= 0n) return new Map();
   const result = new Map<string, bigint>();
   let assigned = 0n;
   for (const item of ordered) {
