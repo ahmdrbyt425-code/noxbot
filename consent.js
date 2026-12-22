@@ -2,7 +2,7 @@
   "use strict";
   if (window.__noxConsentInstalled) return;
 
-  const VERSION = "2026-12-22-v5";
+  const VERSION = "2026-12-22-v6";
   const KEY = "noxbot_consent_v1";
   const lang = () => (window.NoxI18n?.getLanguage?.() || document.documentElement.lang || "en").slice(0,2);
   const ar = {
@@ -14,6 +14,10 @@
     termsBody:"Noxbot يوفر أدوات معلومات ومتابعة للسوق وواجهة للصندوق الجماعي. استخدامك للموقع لا ينشئ وعداً بتحقيق أرباح ولا علاقة إيداع مصرفي ولا ضماناً لرأس المال. أنت مسؤول عن التحقق من عناوين المحافظ والشبكة والأصول والرسوم قبل توقيع أي معاملة. معاملات البلوك تشين قد تكون نهائية ولا يمكن عكسها. لا تشارك المفتاح الخاص أو عبارة الاسترداد مع أي شخص.",
     privacyTitle:"سياسة الخصوصية",
     privacyBody:"قد تتم معالجة عنوان محفظتك العام وتوقيعات الدخول وبيانات المعاملات اللازمة لتشغيل الخدمات، إضافة إلى بيانات تقنية أساسية وسجل الأخطاء. لا تطلب Noxbot عبارة الاسترداد أو المفتاح الخاص. لا تضع معلومات سرية في المحادثات أو النماذج. تفاصيل الاحتفاظ بالبيانات وحقوقك القانونية يجب أن تُراجع في سياسة خصوصية نهائية يحددها مشغّل الخدمة وكيانه القانوني ووسائل التواصل معه.",
+    featuresTitle:"مميزات Noxbot",
+    featuresBody:"توفر المنصة متابعة أسعار السوق ومؤشرات SOL/USD وأدوات تحليل وسجل نشاط المحرك، وواجهة لمراجعة حالة الصندوق الجماعي وأرصدة الحساب والتخصيص والعمليات عند توافرها، إضافة إلى دعم فني متعدد اللغات. توافر الإيداع أو السحب أو التداول يعتمد على حالة الخدمة الفعلية وما يظهر داخل حسابك؛ لا تفترض أن أي خدمة مفعلة لمجرد ظهورها في الواجهة.",
+    profitTitle:"الأرباح المحتملة",
+    profitBody:"قد تحقق الاستراتيجية أرباحاً إذا تحرك السوق بما يناسبها ونجحت عمليات التنفيذ، وقد تكون الأرباح معدومة أو أقل من الرسوم، وقد تتكبد خسائر. لا يوجد معدل عائد ثابت أو يومي أو شهري يمكن التعهد به، ولا يمكن تقدير ربحك المستقبلي من الأداء السابق أو من أمثلة افتراضية. النتيجة الصافية تتأثر بتقلب الأسعار والسيولة والانزلاق والرسوم وأخطاء الشبكة والتنفيذ، وقد تخسر كامل المبلغ المخصص. لا تستثمر إلا ما يمكنك تحمل خسارته.",
     riskTitle:"إقرار المخاطر",
     riskBody:"التداول في الأصول الرقمية شديد التقلب وقد يؤدي إلى خسارة جزء من رأس المال أو كله. لا توجد أرباح مضمونة ولا حماية لرأس المال. الخسائر لا تُرد نقداً تلقائياً؛ وقد تزيد الأرباح الصافية المحققة مستقبلاً رصيدك وتخفف الخسائر السابقة، لكن قد لا تتحقق أرباح كافية أو لا تتحقق أرباح مطلقاً. لا تودع أموالاً لا يمكنك تحمل خسارتها.",
     guideTitle:"دليل Noxbot الشامل",
@@ -59,6 +63,10 @@
     termsBody:"Noxbot provides market information, monitoring tools, and a collective-pool interface. Use of the site is not a promise of profit, a bank deposit relationship, or a guarantee of capital. You are responsible for checking wallet addresses, networks, assets, and fees before signing any transaction. Blockchain transactions may be irreversible. Never share your private key or recovery phrase.",
     privacyTitle:"Privacy Policy",
     privacyBody:"The service may process your public wallet address, sign-in proofs, transaction data needed to operate the service, and basic technical and error logs. Noxbot does not ask for your recovery phrase or private key. Do not submit secrets in chats or forms. Data-retention details and legal rights must be completed in a final privacy policy identifying the service operator, legal entity, and contact channels.",
+    featuresTitle:"Noxbot features",
+    featuresBody:"The platform provides market-price monitoring, SOL/USD indicators, analysis tools, engine activity history, and an interface for reviewing collective-pool status, account balances, allocations, and transactions when available, plus multilingual support. Deposit, withdrawal, and trading availability depends on the service’s actual status and what is shown in your account; a feature appearing in the interface does not mean it is enabled.",
+    profitTitle:"Potential returns",
+    profitBody:"The strategy may generate gains if market conditions are favorable and execution succeeds, but returns may be zero, lower than fees, or negative. No fixed, daily, or monthly return is promised, and future profit cannot be estimated from past performance or hypothetical examples. Net results depend on price volatility, liquidity, slippage, fees, network conditions, and execution; you may lose the entire allocated amount. Only commit funds you can afford to lose.",
     riskTitle:"Risk acknowledgement",
     riskBody:"Digital-asset trading is highly volatile and may result in the loss of some or all of your capital. Profits are not guaranteed and capital is not protected. Losses are not automatically reimbursed in cash; future realized net profits may increase your balance and reduce prior losses, but profits may be insufficient or may never occur. Do not deposit money you cannot afford to lose.",
     guideTitle:"Noxbot Complete Guide",
@@ -132,7 +140,8 @@
   const cookie=make("section","nc-section");const cookieH=make("h3","","cookiesTitle"),cookieP=make("p","","cookiesBody"),choiceH=make("h3","","cookieChoice"),essentialP=make("p","","necessaryDesc"),optionalP=make("p","","optionalDesc");
   cookie.append(cookieH,cookieP,choiceH,essentialP,optionalP);
   const terms=make("section","nc-section"),termsH=make("h3","","termsTitle"),termsP=make("p","","termsBody"),privacyH=make("h3","","privacyTitle"),privacyP=make("p","","privacyBody"),riskH=make("h3","","riskTitle"),riskP=make("p","","riskBody");
-  terms.append(termsH,termsP,privacyH,privacyP,riskH,riskP);
+  const featuresH=make("h3","","featuresTitle"),featuresP=make("p","","featuresBody"),profitH=make("h3","","profitTitle"),profitP=make("p","","profitBody");
+  terms.append(termsH,termsP,featuresH,featuresP,profitH,profitP,privacyH,privacyP,riskH,riskP);
   const guideButton=make("button","nc-secondary","guideTitle");guideButton.type="button";
   const guide=make("section","nc-guide"),guideH=make("h3","","guideTitle"),guideIntro=make("p","","guideIntro");
   const guideKeys=[];for(let i=1;i<=9;i++){guideKeys.push("guide"+i+"Title","guide"+i+"Body");}
