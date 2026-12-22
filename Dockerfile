@@ -1,7 +1,7 @@
 FROM denoland/deno:alpine
 
 WORKDIR /app
-COPY index.ts ui.js i18n.js collectivePool.ts collectivePoolCore.ts collectivePage.ts marketReconnect.ts ./
+COPY index.ts ui.js i18n.js collectivePool.ts collectivePoolCore.ts collectivePage.ts marketReconnect.ts collectivePoolCore.test.ts ./
 RUN deno cache index.ts collectivePool.ts collectivePage.ts
 RUN deno test collectivePoolCore.test.ts
 EXPOSE 3000
