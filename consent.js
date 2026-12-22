@@ -2,7 +2,7 @@
   "use strict";
   if (window.__noxConsentInstalled) return;
   window.__noxConsentInstalled = true;
-  const VERSION = "2026-12-22-v1";
+  const VERSION = "2026-12-22-v2";
   const KEY = "noxbot_consent_v1";
   const lang = () => (window.NoxI18n?.getLanguage?.() || document.documentElement.lang || "en").slice(0,2);
   const ar = {
@@ -39,8 +39,8 @@
     checkTerms:"أوافق على الشروط والأحكام وسياسة الخصوصية.",
     checkRisk:"أقر بأنني قرأت وفهمت مخاطر التداول وإمكانية خسارة كامل رأس المال.",
     required:"يجب تحديد مربعي الموافقة على الشروط وإقرار المخاطر للمتابعة.",
-    necessary:"قبول الضروري فقط",
-    acceptAll:"قبول الكل والمتابعة",
+    necessary:"رفض ملفات الارتباط الاختيارية",
+    acceptAll:"قبول جميع ملفات الارتباط",
     review:"إعدادات الموافقة والدليل",
     close:"إغلاق",
     saved:"تم حفظ اختياراتك على هذا المتصفح.",
@@ -84,8 +84,8 @@
     checkTerms:"I agree to the Terms & Conditions and Privacy Policy.",
     checkRisk:"I acknowledge that I have read and understand the trading risks, including the possibility of losing all my capital.",
     required:"You must check both the terms and risk acknowledgement boxes to continue.",
-    necessary:"Essential only",
-    acceptAll:"Accept all & continue",
+    necessary:"Reject optional cookies",
+    acceptAll:"Accept all cookies",
     review:"Consent settings & guide",
     close:"Close",
     saved:"Your choices have been saved in this browser.",
@@ -109,7 +109,7 @@
   #nox-consent-card .nc-section{padding:12px 14px;border:1px solid rgba(148,163,184,.16);border-radius:13px;background:rgba(255,255,255,.025);margin-top:10px}
   #nox-consent-card .nc-check{display:flex;gap:10px;align-items:flex-start;margin:12px 0;color:#f3f7ff}
   #nox-consent-card .nc-check input{width:18px;height:18px;min-width:18px;margin:4px 0 0;accent-color:#34d399}
-  #nox-consent-card .nc-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:15px}
+  #nox-consent-card .nc-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:15px}#nox-consent-card .nc-actions button{min-height:48px;flex:1;font-size:13px}#nox-consent-card .nc-actions button:first-child{border-color:rgba(148,163,184,.42);background:#172c46;color:#f1f5f9}#nox-consent-card .nc-actions button:nth-child(2){background:linear-gradient(135deg,#0d9c80,#087f9f);color:#fff;border-color:#34d399}#nox-consent-card .nc-actions button:last-child{grid-column:1/-1;min-height:40px}
   #nox-consent-card button,#nox-consent-reopen{border:1px solid rgba(125,211,252,.25);border-radius:11px;padding:11px 15px;font:700 13px system-ui;cursor:pointer}
   #nox-consent-card button:disabled{opacity:.42;cursor:not-allowed}
   #nox-consent-card .nc-primary{background:#0d9c80;color:#041b18;border-color:#34d399}
@@ -122,7 +122,7 @@
   #nox-consent-card .nc-doc.open{display:block}
   #nox-consent-reopen{position:fixed;z-index:49999;bottom:14px;left:14px;background:#10243b;color:#dff6ff;box-shadow:0 8px 25px rgba(0,0,0,.3)}
   html[dir="rtl"] #nox-consent-reopen{left:auto;right:14px}
-  @media(max-width:560px){#nox-consent-root{padding:7px}#nox-consent-card{max-height:96vh;border-radius:15px;padding:14px}#nox-consent-card .nc-actions>*{flex:1 1 100%}#nox-consent-reopen{bottom:9px;left:9px;font-size:11px;padding:9px 11px}}
+  @media(max-width:560px){#nox-consent-root{padding:7px}#nox-consent-card{max-height:96vh;border-radius:15px;padding:14px}#nox-consent-card .nc-actions{grid-template-columns:1fr}#nox-consent-card .nc-actions button:last-child{grid-column:auto}#nox-consent-reopen{bottom:9px;left:9px;font-size:11px;padding:9px 11px}}
   `;
   document.head.append(style);
   const root=document.createElement("div");root.id="nox-consent-root";root.setAttribute("role","dialog");root.setAttribute("aria-modal","true");
