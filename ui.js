@@ -678,7 +678,18 @@ quickTools.append(pauseBtn, settingsToggleBtn, reclaimBtn, resetBtn, walletCheck
 const walletStatus = el("div", "pro-mini-label", "حالة المحفظة: لم يتم الفحص بعد");
 walletStatus.style.cssText = "margin-top:10px;line-height:1.8;direction:rtl;overflow-wrap:anywhere";
 
-const adminEls = [tradePills, quickTools];
+const adminOverview = el("section", "nox-admin-overview");
+adminOverview.style.cssText = "display:none;margin-top:12px;padding:12px;border:1px solid rgba(56,189,248,.2);border-radius:14px;background:rgba(3,10,22,.62)";
+const adminOverviewHead = el("div", "pro-panel-header");
+adminOverviewHead.append(el("span", "pro-panel-title", "🛡️ مركز مراقبة الموقع"));
+const adminRefreshBtn = el("button", "pro-btn", "↻ تحديث الحالة");
+adminRefreshBtn.type = "button";
+adminOverviewHead.append(adminRefreshBtn);
+const adminOverviewText = el("div", "pro-mini-label", "اضغط تحديث الحالة لقراءة حالة الخادم والصندوق من واجهات الحالة الفعلية.");
+adminOverviewText.style.cssText = "line-height:1.9;white-space:pre-line;overflow-wrap:anywhere";
+adminOverview.append(adminOverviewHead, adminOverviewText);
+
+const adminEls = [tradePills, quickTools, adminOverview];
 adminEls.forEach(e => e.style.display = "none");
 
 const settingsPanel = el("div", "");
@@ -721,7 +732,7 @@ const saveCfgBtn = el("button", "btn-mint", "💾 حفظ وتطبيق الإعد
 saveCfgBtn.style.width = "100%";
 settingsPanel.append(spGrid, saveCfgBtn);
 
-ctrlPanel.append(ctrlHead, tradePills, quickTools, walletStatus, settingsPanel);
+ctrlPanel.append(ctrlHead, tradePills, quickTools, walletStatus, adminOverview, settingsPanel);
 railContent.append(ctrlPanel);
 
 const logPanel = el("section", "pro-panel");
@@ -877,6 +888,54 @@ async function sendCmd(action, payload = {}) {
     alert("⚠️ تعذر الاتصال بالخادم");
   }
 }
+
+async function refreshAdminOverview() {
+  if (!adminPass) {
+    adminOverviewText.innerText = "🔒 افتح قفل المسؤول أولاً لعرض معلومات التشغيل.";
+    return;
+  }
+  adminRefreshBtn.disabled = true;
+  adminRefreshBtn.innerText = "⏳ جارٍ التحديث...";
+  adminOverviewText.innerText = "جارٍ قراءة حالة المحرك والخادم والصندوق الجماعي...";
+  try {
+    const headers = { "x-admin-pass": adminPass };
+    const [engineResponse, poolResponse] = await Promise.all([
+      fetch("/api/status", { headers, cache: "no-store" }),
+      fetch("/api/collective-status", { cache: "no-store" })
+    ]);
+    if (engineResponse.status === 401) {
+      adminPass = "";
+      sessionStorage.removeItem("sol_admin_pass");
+      updateLockUI();
+      adminOverviewText.innerText = "🔒 انتهت جلسة المسؤول؛ افتح القفل مجدداً.";
+      return;
+    }
+    if (!engineResponse.ok) throw new Error("تعذر قراءة حالة محرك التداول");
+    const engine = await engineResponse.json();
+    const pool = poolResponse.ok ? await poolResponse.json() : { available: false, message: "تعذر قراءة حالة الصندوق" };
+    const lines = [
+      "المحرك: " + (engine.paused ? "⏸️ متوقف مؤقتاً" : "🟢 يعمل"),
+      "المركز الحالي: " + (engine.position || "غير متاح"),
+      "مصدر السعر: " + (engine.source || "غير متاح"),
+      "التداول الحقيقي: " + (engine.liveTradingEnabled === true ? "مفعّل على الخادم" : "متوقف/غير مفعّل"),
+      "إعدادات المحرك: " + (engine.cfg ? "تم تحميلها" : "غير متاحة"),
+      "الصندوق الجماعي: " + (pool.available ? "متصل" : "غير متاح"),
+      "الإيداعات: " + (pool.depositsEnabled ? "مفعّلة بالخادم" : "متوقفة"),
+      "السحوبات: " + (pool.withdrawalsEnabled ? "مفعّلة بالخادم" : "متوقفة"),
+      "تداول الصندوق: " + (pool.tradingEnabled ? "مفعّل بالخادم" : "متوقف"),
+      "آخر فحص: " + new Date().toLocaleTimeString()
+    ];
+    adminOverviewText.innerText = lines.join("\n");
+    adminOverviewText.style.color = "#cbd5e1";
+  } catch (error) {
+    adminOverviewText.innerText = "⚠️ " + (error?.message || "تعذر تحديث معلومات التشغيل.");
+    adminOverviewText.style.color = "#fbbf24";
+  } finally {
+    adminRefreshBtn.disabled = false;
+    adminRefreshBtn.innerText = "↻ تحديث الحالة";
+  }
+}
+adminRefreshBtn.onclick = refreshAdminOverview;
 
 walletCheckBtn.onclick = async () => {
   if (!adminPass) return alert("يرجى فتح القفل أولاً");
@@ -1986,3 +2045,50 @@ glassRefinementStyle.textContent = `.nox-terminal-rail{isolation:isolate; -webki
 .nox-terminal-rail .pro-panel{background:linear-gradient(145deg,rgba(20,39,64,.74),rgba(8,19,36,.70)) !important;border-color:rgba(186,230,253,.19) !important;backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);}
 @supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){.nox-terminal-rail{background:rgba(10,22,40,.96)!important}}`;
 document.head.append(glassRefinementStyle);
+
+/* Admin console polish: dark tactile controls and explicit press feedback. */
+const noxAdminConsoleStyle = document.createElement("style");
+noxAdminConsoleStyle.textContent = `
+  .nox-terminal-rail .pro-btn,
+  .nox-terminal-rail .nox-admin-overview button,
+  .nox-terminal-rail #quick-execution-panel button:not(.btn-mint):not(.btn-coral) {
+    color:#e6f2ff !important;
+    background:linear-gradient(145deg,#101b2d,#070e1b) !important;
+    border:1px solid rgba(125,170,210,.24) !important;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.055),0 5px 14px rgba(0,0,0,.22) !important;
+    transition:background .14s ease,border-color .14s ease,box-shadow .14s ease,transform .14s ease !important;
+  }
+  .nox-terminal-rail .pro-btn:hover,
+  .nox-terminal-rail .nox-admin-overview button:hover,
+  .nox-terminal-rail #quick-execution-panel button:not(.btn-mint):not(.btn-coral):hover {
+    background:linear-gradient(145deg,#172943,#0b1729) !important;
+    border-color:rgba(56,189,248,.58) !important;
+  }
+  .nox-terminal-rail .pro-btn:active,
+  .nox-terminal-rail .nox-admin-overview button:active,
+  .nox-terminal-rail #quick-execution-panel button:active,
+  .nox-terminal-rail-handle:active {
+    transform:translateY(1px) scale(.975) !important;
+    background:linear-gradient(145deg,#063b39,#092b49) !important;
+    border-color:#38bdf8 !important;
+    box-shadow:0 0 0 2px rgba(56,189,248,.22),0 0 22px rgba(14,203,129,.28),inset 0 0 16px rgba(56,189,248,.12) !important;
+    filter:brightness(1.22) !important;
+  }
+  .nox-terminal-rail .pro-btn:focus-visible,
+  .nox-terminal-rail .nox-admin-overview button:focus-visible,
+  .nox-terminal-rail-handle:focus-visible {
+    outline:2px solid #38bdf8 !important; outline-offset:3px !important;
+  }
+  .nox-terminal-rail .pro-btn:disabled,
+  .nox-terminal-rail .nox-admin-overview button:disabled { opacity:.55;cursor:wait; }
+  .nox-admin-overview { display:grid; gap:9px; }
+  .nox-admin-overview .pro-panel-header { margin:0; padding:0 0 8px; }
+  .nox-admin-overview button { min-height:34px; border-radius:9px; padding:6px 10px; }
+  .nox-terminal-rail #quick-execution-panel input,
+  .nox-terminal-rail #quick-execution-panel select {
+    background:#070e1b !important; color:#e6f2ff !important;
+    border-color:rgba(125,170,210,.28) !important;
+  }
+  @media(prefers-reduced-motion:reduce){.nox-terminal-rail .pro-btn,.nox-terminal-rail-handle{transition:none!important}}
+`;
+document.head.append(noxAdminConsoleStyle);
