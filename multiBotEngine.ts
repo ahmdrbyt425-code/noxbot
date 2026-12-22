@@ -140,6 +140,35 @@ async function fetchManualPools(addresses: string[]): Promise<MarketPool[]> {
     .sort((a: MarketPool, b: MarketPool) => b.liquidity - a.liquidity);
 }
 
+export async function getTokenPriceMap(addresses: string[]): Promise<Map<string, number>> {
+  const valid = [...new Set(addresses)].filter(address => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)).slice(0, 300);
+  const prices = new Map<string, number>();
+  for (let offset = 0; offset < valid.length; offset += 30) {
+    const batch = valid.slice(offset, offset + 30);
+    try {
+      const response = await fetch("https://api.dexscreener.com/latest/dex/tokens/" + batch.join(","), {
+        headers: { "Accept": "application/json" },
+        signal: AbortSignal.timeout(8000)
+      });
+      if (!response.ok) continue;
+      const payload = await response.json();
+      const pairs = Array.isArray(payload?.pairs) ? payload.pairs : [];
+      for (const pair of pairs) {
+        if (pair?.chainId !== "solana") continue;
+        const address = String(pair?.baseToken?.address ?? "");
+        const price = numeric(pair?.priceUsd);
+        if (!address || price <= 0) continue;
+        const current = prices.get(address);
+        const liquidity = numeric(pair?.liquidity?.usd);
+        if (current === undefined || liquidity > 0) prices.set(address, price);
+      }
+    } catch {
+      // A failed price batch must never create a synthetic exit or an order.
+    }
+  }
+  return prices;
+}
+
 function rankForBot(id: BotId, pool: MarketPool): number {
   const activity = Math.min(40, (pool.volume1h / Math.max(pool.liquidity, 1)) * 100);
   if (id === "volatility") return Math.abs(pool.change1h) >= 4 ? Math.min(100, 45 + Math.abs(pool.change1h) * 3 + activity / 3) : 0;
