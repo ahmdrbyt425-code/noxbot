@@ -157,7 +157,7 @@ export async function getMultiBotSnapshot(manualTokenAddresses: string[] = []) {
   try {
     const [trending, manual] = await Promise.all([
       fetchTrendingPools(),
-      fetchManualPools(manualTokenAddresses)
+      fetchManualPools(manualTokenAddresses).catch(() => [])
     ]);
     const combined = new Map<string, MarketPool>();
     for (const pool of [...trending, ...manual]) {
