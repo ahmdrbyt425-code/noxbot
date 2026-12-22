@@ -1036,7 +1036,13 @@ Deno.serve({ port: PORT }, async (req: Request) => {
         },
         body: JSON.stringify({
           model: AI_SUPPORT_MODEL,
-          messages: [{ role: "system", content: systemPrompt }, ...messages],
+          messages: [{
+            role: "system",
+            content: systemPrompt + " Support every language naturally, including Arabic, English, French, Spanish, German, Turkish, Portuguese, Russian, Chinese, Japanese, and Hindi. Match the user's language automatically unless they explicitly choose another language in the support language selector. Be conversational and interactive: ask one focused follow-up question when essential, offer clear numbered steps, use a few relevant emojis without overdoing them, and adapt explanations for mobile or desktop."
+              + (typeof body.language === "string" && /^[a-z]{2,5}$/i.test(body.language) && body.language.toLowerCase() !== "auto"
+                ? ` The user's selected response language is ${body.language}; reply in that language.`
+                : " The response language is automatic; reply in the language of the latest user message.")
+          }, ...messages],
           max_completion_tokens: 650
         }),
         signal: AbortSignal.timeout(30_000)
