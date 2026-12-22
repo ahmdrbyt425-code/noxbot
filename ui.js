@@ -829,12 +829,177 @@ async function checkCollectiveStatus() {
 checkCollectiveStatus();
 
 topRow.id = "market-terminal";
-document.body.append(landingHero, navbar, topRow, bottomRow, collectivePanel);
+
+/* Multi-bot ecosystem: market discovery and watchlists; no live execution controls. */
+const multiBotStyle = el("style");
+multiBotStyle.textContent = `
+.multi-bots-panel{display:grid;gap:16px;margin-top:4px;padding:clamp(17px,2.5vw,28px);border:1px solid rgba(56,189,248,.22);border-radius:24px;background:radial-gradient(ellipse at 100% 0%,rgba(56,189,248,.12),transparent 36%),linear-gradient(145deg,#102139,#071321);box-shadow:0 22px 58px rgba(0,0,0,.24)}
+.multi-bots-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.multi-bots-head h2{margin:0;color:#f2f8ff;font-size:clamp(18px,2vw,22px)}
+.multi-bots-sub{color:#9fb4cc;font-size:12px;line-height:1.8}
+.multi-bots-modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.multi-bots-mode{padding:12px;border:1px solid rgba(125,169,210,.18);border-radius:13px;background:rgba(4,14,27,.62);min-width:0}
+.multi-bots-mode strong{display:block;color:#dff4ff;font-size:12px;margin-bottom:5px}
+.multi-bots-mode span{color:#9bb0c9;font-size:11px;line-height:1.7}
+.multi-bots-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.multi-bot-card{min-width:0;padding:15px;border:1px solid rgba(125,169,210,.17);border-radius:16px;background:linear-gradient(145deg,rgba(19,39,64,.92),rgba(6,17,31,.95));display:grid;gap:10px}
+.multi-bot-title{display:flex;justify-content:space-between;gap:8px;align-items:start}
+.multi-bot-title strong{color:#f0f8ff;font-size:13px}
+.multi-bot-pill{white-space:nowrap;border-radius:99px;padding:4px 8px;background:rgba(14,203,129,.1);color:#86efac;font-size:10px}
+.multi-bot-meta{color:#9bb0c9;font-size:11px;line-height:1.8}
+.multi-bot-list{display:grid;gap:7px}
+.multi-bot-candidate{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:9px;border:1px solid rgba(125,169,210,.12);border-radius:10px;background:rgba(2,9,18,.42)}
+.multi-bot-candidate a{color:#bfeaff;text-decoration:none;font-size:11px;overflow-wrap:anywhere}
+.multi-bot-candidate small{display:block;color:#91a6bf;font-size:10px;margin-top:3px}
+.multi-bot-score{color:#67e8f9;font:700 11px ui-monospace,monospace}
+.multi-bot-controls{display:flex;gap:8px;flex-wrap:wrap}
+.multi-bot-controls button{border:1px solid rgba(125,169,210,.22);border-radius:10px;padding:8px 11px;background:#0b1a2c;color:#dff4ff;font-size:11px;font-weight:700}
+.multi-bot-controls button.active{border-color:#34d399;background:rgba(16,185,129,.14);color:#a7f3d0}
+.multi-bot-admin{display:none;gap:9px;padding:13px;border:1px solid rgba(245,158,11,.22);border-radius:14px;background:rgba(120,70,8,.08)}
+.multi-bot-empty{color:#9fb4cc;font-size:11px;padding:8px}
+@media(max-width:760px){.multi-bots-modes,.multi-bots-grid{grid-template-columns:1fr}.multi-bot-candidate{grid-template-columns:minmax(0,1fr) auto}}
+`;
+document.head.append(multiBotStyle);
+const multiBotsPanel = el("section","multi-bots-panel");
+const multiBotsHead = el("div","multi-bots-head");
+const multiBotsTitleWrap = el("div","");
+multiBotsTitleWrap.append(el("h2","","🧠 Noxbot Multi-Bot Ecosystem"),el("div","multi-bots-sub","خمسة محركات متخصصة لاكتشاف الفرص الساخنة — مراقبة وتحليل تجريبي فقط."));
+const multiBotsStatus = el("span","collective-status","● جارٍ الاتصال بماسح السوق");
+multiBotsHead.append(multiBotsTitleWrap,multiBotsStatus);
+const multiBotsModes = el("div","multi-bots-modes");
+for(const [title,desc] of [
+  ["Hybrid operation","كل بوت مستقل، مع طبقة مخاطر مركزية تنسق التعارضات."],
+  ["Auto + manual markets","اكتشاف تلقائي للعملات مع قائمة اختيار يدوية للعميل."],
+  ["Admin + client controls","المسؤول يحدد البوتات المتاحة والعميل يختار منها."]
+]){
+  const item=el("div","multi-bots-mode");
+  item.append(el("strong","",title),el("span","",desc));
+  multiBotsModes.append(item);
+}
+const multiBotsClientLabel=el("div","multi-bots-sub","اختيار البوتات على هذا الجهاز:");
+const multiBotsClientControls=el("div","multi-bot-controls");
+const multiBotsAdminControls=el("div","multi-bot-admin");
+const multiBotsAdminTitle=el("strong","","إدارة البوتات — صلاحيات المسؤول");
+const multiBotsAdminButtons=el("div","multi-bot-controls");
+const multiBotsAdminSave=el("button","pro-btn","حفظ إعدادات البوتات");
+multiBotsAdminSave.type="button";
+multiBotsAdminControls.append(multiBotsAdminTitle,multiBotsAdminButtons,multiBotsAdminSave);
+const multiBotsGrid=el("div","multi-bots-grid");
+const multiBotsDisclaimer=el("div","multi-bots-sub","تنبيه: هذه النتائج قوائم مراقبة مبنية على بيانات السوق وليست توصيات شراء أو بيع. لا تُرسل المنصة أي أوامر تداول عبر هذه البوتات. اختيار العميل الحالي محفوظ محليًا على هذا الجهاز؛ مزامنته بين الأجهزة تتطلب حسابات مستخدمين.");
+multiBotsPanel.append(multiBotsHead,multiBotsModes,multiBotsClientLabel,multiBotsClientControls,multiBotsAdminControls,multiBotsGrid,multiBotsDisclaimer);
+
+document.body.append(landingHero, navbar, topRow, bottomRow, collectivePanel, multiBotsPanel);
 const startupFallback = document.getElementById("nox-startup-fallback");
 if (startupFallback) startupFallback.remove();
 
 /* 4. LOGIC & INTERACTION */
 let adminPass = sessionStorage.getItem("sol_admin_pass") || "";
+
+let multiBotSnapshot = null;
+let selectedClientBots = new Set();
+try {
+  const saved = JSON.parse(localStorage.getItem("noxbot_selected_bots") || "[]");
+  if (Array.isArray(saved)) selectedClientBots = new Set(saved);
+} catch {}
+const knownBotIds = ["volatility","momentum","scalper","breakout","meme"];
+if (!selectedClientBots.size) selectedClientBots = new Set(knownBotIds);
+
+function renderMultiBotPanel(snapshot) {
+  multiBotSnapshot = snapshot;
+  const enabled = new Set(snapshot.settings?.enabledBots || knownBotIds);
+  const bots = Array.isArray(snapshot.bots) ? snapshot.bots : [];
+  multiBotsStatus.innerText = snapshot.scanner?.available
+    ? "● السوق متصل • " + snapshot.scanner.marketPools + " مجمعًا"
+    : "● الماسح غير متاح مؤقتًا";
+  multiBotsClientControls.replaceChildren();
+  for (const bot of bots) {
+    const button = el("button", selectedClientBots.has(bot.id) ? "active" : "", bot.name.replace("Noxbot ",""));
+    button.type = "button";
+    button.disabled = !enabled.has(bot.id);
+    button.title = enabled.has(bot.id) ? "إظهار أو إخفاء هذا البوت على هذا الجهاز" : "هذا البوت غير متاح حاليًا";
+    button.onclick = () => {
+      if (selectedClientBots.has(bot.id)) selectedClientBots.delete(bot.id);
+      else selectedClientBots.add(bot.id);
+      localStorage.setItem("noxbot_selected_bots", JSON.stringify([...selectedClientBots]));
+      renderMultiBotPanel(snapshot);
+    };
+    multiBotsClientControls.append(button);
+  }
+  multiBotsAdminButtons.replaceChildren();
+  for (const bot of bots) {
+    const button=el("button",enabled.has(bot.id)?"active":"", (enabled.has(bot.id)?"✓ ":"＋ ")+bot.name.replace("Noxbot ",""));
+    button.type="button";
+    button.onclick=()=> {
+      if(enabled.has(bot.id)) enabled.delete(bot.id); else enabled.add(bot.id);
+      snapshot.settings.enabledBots=[...enabled];
+      renderMultiBotPanel(snapshot);
+    };
+    multiBotsAdminButtons.append(button);
+  }
+  multiBotsGrid.replaceChildren();
+  for (const bot of bots) {
+    if (!selectedClientBots.has(bot.id)) continue;
+    const card=el("article","multi-bot-card");
+    const head=el("div","multi-bot-title");
+    head.append(el("strong","",bot.name),el("span","multi-bot-pill",enabled.has(bot.id)?"MONITORING":"DISABLED"));
+    card.append(head,el("div","multi-bot-meta",bot.description+" • Strategy: "+bot.strategy+" • Risk: "+bot.risk));
+    const list=el("div","multi-bot-list");
+    if(!enabled.has(bot.id)) list.append(el("div","multi-bot-empty","تم تعطيل هذا البوت من لوحة المسؤول."));
+    else if(!bot.candidates?.length) list.append(el("div","multi-bot-empty","لا توجد فرص مطابقة للفلاتر حاليًا؛ سيواصل الماسح الفحص."));
+    else for(const candidate of bot.candidates) {
+      const row=el("div","multi-bot-candidate");
+      const info=el("div","");
+      const link=el("a","",candidate.name);
+      link.href="https://dexscreener.com/solana/"+encodeURIComponent(candidate.address);
+      link.target="_blank"; link.rel="noopener noreferrer";
+      const detail=el("small","", "1h "+(candidate.change1h>=0?"+":"")+candidate.change1h+"% • 24h "+(candidate.change24h>=0?"+":"")+candidate.change24h+"% • Liquidity $"+Number(candidate.liquidity).toLocaleString());
+      info.append(link,detail);
+      row.append(info,el("span","multi-bot-score",String(candidate.score)+"/100"));
+      list.append(row);
+    }
+    card.append(list);
+    multiBotsGrid.append(card);
+  }
+  if(!multiBotsGrid.children.length) multiBotsGrid.append(el("div","multi-bot-empty","اختر بوتًا واحدًا على الأقل لعرض نتائجه."));
+  if(snapshot.scanner?.error) multiBotsStatus.title=snapshot.scanner.error;
+}
+
+async function refreshMultiBots() {
+  try {
+    const response=await fetch("/api/multi-bots",{cache:"no-store"});
+    const data=await response.json();
+    if(!response.ok) throw new Error(data.error||"Scanner unavailable");
+    renderMultiBotPanel(data);
+  } catch(error) {
+    multiBotsStatus.innerText="● تعذر تحديث بيانات السوق";
+    multiBotsStatus.title=error?.message||"";
+  }
+}
+multiBotsAdminSave.onclick=async()=>{
+  if(!adminPass) return alert("افتح قفل المسؤول أولاً.");
+  const enabled=[...multiBotsAdminButtons.querySelectorAll("button.active")].map(button=>{
+    const label=button.innerText.replace(/^✓ /,"");
+    const found=multiBotSnapshot?.bots?.find(bot=>bot.name.replace("Noxbot ","")===label);
+    return found?.id;
+  }).filter(Boolean);
+  multiBotsAdminSave.disabled=true;
+  try{
+    const response=await fetch("/api/multi-bots/config",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","x-admin-pass":adminPass},
+      body:JSON.stringify({operationMode:"hybrid",coinMode:"both",customerChoice:true,enabledBots:enabled}),
+      cache:"no-store"
+    });
+    const result=await response.json();
+    if(!response.ok) throw new Error(result.error||"تعذر حفظ الإعدادات");
+    await refreshMultiBots();
+    alert("تم حفظ صلاحيات البوتات على الخادم. التنفيذ الحقيقي ما زال مقفولًا.");
+  }catch(error){alert("⚠️ "+(error?.message||"تعذر حفظ الإعدادات"))}
+  finally{multiBotsAdminSave.disabled=false}
+};
+refreshMultiBots();
+setInterval(refreshMultiBots,30000);
+
 function updateLockUI() {
   const unlocked = Boolean(adminPass);
   unlockBtn.innerText = unlocked ? "🔒 قفل" : "🔑 فتح القفل";
