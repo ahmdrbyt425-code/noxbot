@@ -158,3 +158,121 @@ export function sumVerifiedIncomingTransfers(
   if (received <= 0n) throw new Error("لم يتم العثور على تحويل SOL مباشر من محفظتك إلى محفظة الصندوق.");
   return received;
 }
+
+
+/** USDC uses six decimal base units. All balances and PnL remain integer-only. */
+export const USDC_DECIMALS = 6;
+export const USDC_UNITS_PER_TOKEN = 1_000_000n;
+
+export interface UsdcParticipantBalance {
+  wallet: string;
+  availableUsdcUnits: bigint;
+  allocatedUsdcUnits: bigint;
+  joinedAt: number;
+}
+
+export interface UsdcTradeShare {
+  wallet: string;
+  investedUsdcUnits: bigint;
+}
+
+export interface UsdcTradeSnapshot {
+  tradeId: string;
+  tokenMint: string;
+  openedAt: number;
+  totalInvestedUsdcUnits: bigint;
+  shares: UsdcTradeShare[];
+}
+
+export interface UsdcTradeSettlement {
+  netPnlUsdcUnits: bigint;
+  distributedPnlUsdcUnits: bigint;
+  unallocatedLossUsdcUnits: bigint;
+  shares: Array<{
+    wallet: string;
+    investedUsdcUnits: bigint;
+    pnlUsdcUnits: bigint;
+    returnedUsdcUnits: bigint;
+  }>;
+}
+
+export function parseUsdcToUnits(value: string | number): bigint {
+  const raw = String(value).trim();
+  if (!/^(?:0|[1-9]\\d*)(?:\\.\\d{1,6})?$/.test(raw)) {
+    throw new Error("مبلغ USDC غير صالح؛ الحد الأقصى 6 منازل عشرية.");
+  }
+  const [whole, fraction = ""] = raw.split(".");
+  return BigInt(whole) * USDC_UNITS_PER_TOKEN +
+    BigInt((fraction + "000000").slice(0, USDC_DECIMALS));
+}
+
+export function formatUsdcUnits(value: bigint): string {
+  const negative = value < 0n;
+  const absolute = negative ? -value : value;
+  const whole = absolute / USDC_UNITS_PER_TOKEN;
+  const fraction = (absolute % USDC_UNITS_PER_TOKEN).toString()
+    .padStart(USDC_DECIMALS, "0").replace(/0+$/, "");
+  return `${negative ? "-" : ""}${whole}${fraction ? "." + fraction : ""}`;
+}
+
+export function createUsdcTradeSnapshot(
+  tradeId: string,
+  tokenMint: string,
+  openedAt: number,
+  participants: UsdcParticipantBalance[],
+  allocationBps = 8_000,
+): { snapshot: UsdcTradeSnapshot; allocations: Map<string, bigint> } {
+  if (!Number.isInteger(allocationBps) || allocationBps < 1 || allocationBps > 10_000) {
+    throw new Error("نسبة تخصيص رأس المال يجب أن تكون بين 1 و10000 نقطة أساس.");
+  }
+  const shares: UsdcTradeShare[] = [];
+  const allocations = new Map<string, bigint>();
+  for (const participant of [...participants].sort((a, b) => a.wallet.localeCompare(b.wallet))) {
+    if (participant.joinedAt > openedAt || participant.availableUsdcUnits <= 0n) continue;
+    const amount = participant.availableUsdcUnits * BigInt(allocationBps) / 10_000n;
+    if (amount <= 0n) continue;
+    shares.push({ wallet: participant.wallet, investedUsdcUnits: amount });
+    allocations.set(participant.wallet, amount);
+  }
+  const totalInvestedUsdcUnits = shares.reduce((sum, item) => sum + item.investedUsdcUnits, 0n);
+  return {
+    snapshot: { tradeId, tokenMint, openedAt, totalInvestedUsdcUnits, shares },
+    allocations,
+  };
+}
+
+export function settleUsdcTrade(
+  snapshot: UsdcTradeSnapshot,
+  grossPnlUsdcUnits: bigint,
+  actualCostsUsdcUnits: bigint,
+): UsdcTradeSettlement {
+  if (actualCostsUsdcUnits < 0n) throw new Error("المصاريف الفعلية لا يمكن أن تكون سالبة.");
+  if (snapshot.totalInvestedUsdcUnits <= 0n || snapshot.shares.length === 0) {
+    throw new Error("لا توجد مساهمات محفوظة لهذه الصفقة.");
+  }
+  const netPnlUsdcUnits = grossPnlUsdcUnits - actualCostsUsdcUnits;
+  const totalLoss = netPnlUsdcUnits < 0n ? -netPnlUsdcUnits : 0n;
+  const distributableLoss = totalLoss > snapshot.totalInvestedUsdcUnits
+    ? snapshot.totalInvestedUsdcUnits : totalLoss;
+  const magnitude = netPnlUsdcUnits >= 0n ? netPnlUsdcUnits : distributableLoss;
+  const allocations = allocateProRata(magnitude, snapshot.shares.map(item => ({
+    wallet: item.wallet,
+    investedLamports: item.investedUsdcUnits,
+  })));
+  const shares = snapshot.shares.map(item => {
+    const part = allocations.get(item.wallet) || 0n;
+    const pnlUsdcUnits = netPnlUsdcUnits >= 0n ? part : -part;
+    return {
+      wallet: item.wallet,
+      investedUsdcUnits: item.investedUsdcUnits,
+      pnlUsdcUnits,
+      returnedUsdcUnits: item.investedUsdcUnits + pnlUsdcUnits,
+    };
+  });
+  return {
+    netPnlUsdcUnits,
+    distributedPnlUsdcUnits: shares.reduce((sum, item) => sum + item.pnlUsdcUnits, 0n),
+    unallocatedLossUsdcUnits: totalLoss - distributableLoss,
+    shares,
+  };
+}
