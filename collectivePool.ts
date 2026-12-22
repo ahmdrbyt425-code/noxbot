@@ -8,6 +8,7 @@
  * index.ts trading engine must explicitly call the exported trade hooks.
  */
 import postgres from "npm:postgres@3.4.5";
+import { getMultiBotSnapshot, updateMultiBotSettings } from "./multiBotEngine.ts";
 import { COLLECTIVE_PAGE } from "./collectivePage.ts";
 import nacl from "npm:tweetnacl@1.0.3";
 import bs58 from "npm:bs58@5.0.0";
@@ -33,6 +34,7 @@ const PORT = Number(env("COLLECTIVE_POOL_PORT")) || 3001;
 const RPC_URL = env("SOLANA_RPC_URL") || "https://api.mainnet-beta.solana.com";
 const DATABASE_URL = env("DATABASE_URL");
 const PRIVATE_KEY = env("COLLECTIVE_PRIVATE_KEY");
+const ADMIN_PASS = env("ADMIN_PASS");
 const POOL_ENABLED = env("COLLECTIVE_POOL_ENABLED") === "true";
 const DEPOSITS_ENABLED = env("COLLECTIVE_DEPOSITS_ENABLED") === "true";
 const WITHDRAWALS_ENABLED = env("COLLECTIVE_WITHDRAWALS_ENABLED") === "true";
@@ -152,6 +154,315 @@ async function initializeDatabase() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+}
+
+
+const BOT_IDS = ["volatility", "momentum", "scalper", "breakout", "meme"] as const;
+type BotId = typeof BOT_IDS[number];
+const DEFAULT_BOT_RISK = {
+  paperModeOnly: true,
+  maxOpenPositionsPerWallet: 3,
+  maxPositionPct: 0.10,
+  maxDailyLossPct: 0.03,
+  stopLossPct: 0.03,
+  takeProfitPct: 0.06,
+  cooldownMinutes: 10,
+  simulatedFeePct: 0.001,
+  simulatedSlippagePct: 0.001
+};
+let paperCycleRunning = false;
+let lastPaperCycleAt: string | null = null;
+let lastPaperCycleError: string | null = null;
+
+function isAdminRequest(req: Request): boolean {
+  const supplied = (req.headers.get("x-admin-pass") || "").trim();
+  return Boolean(ADMIN_PASS && supplied && supplied === ADMIN_PASS);
+}
+
+function validateBotIds(value: unknown): BotId[] {
+  if (!Array.isArray(value) || value.some(id => typeof id !== "string" || !BOT_IDS.includes(id as BotId))) {
+    throw new Error("قائمة البوتات غير صحيحة.");
+  }
+  return [...new Set(value as BotId[])];
+}
+
+function validateManualTokens(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length > 10 || value.some(item => typeof item !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(item))) {
+    throw new Error("أدخل حتى 10 عناوين Solana صحيحة.");
+  }
+  return [...new Set(value as string[])];
+}
+
+async function readGlobalBotSettings() {
+  const rows = await sql`SELECT enabled_bots, risk_config, updated_at FROM bot_engine_settings WHERE singleton = TRUE LIMIT 1`;
+  const row = rows[0] ?? {};
+  const enabledBots = Array.isArray(row.enabled_bots) ? row.enabled_bots.filter((id: string) => BOT_IDS.includes(id as BotId)) : [...BOT_IDS];
+  const storedRisk = row.risk_config && typeof row.risk_config === "object" ? row.risk_config : {};
+  const riskConfig = { ...DEFAULT_BOT_RISK, ...storedRisk, paperModeOnly: true };
+  return { enabledBots, riskConfig, updatedAt: row.updated_at ?? null, operationMode: "hybrid", coinMode: "both", customerChoice: true };
+}
+
+async function ensurePaperWallet(wallet: string) {
+  await sql`INSERT INTO bot_user_preferences(wallet) VALUES (${wallet}) ON CONFLICT(wallet) DO NOTHING`;
+  await sql`
+    INSERT INTO bot_paper_accounts(wallet, bot_id)
+    SELECT ${wallet}, bot_id FROM unnest(ARRAY['volatility','momentum','scalper','breakout','meme']::TEXT[]) AS bot_id
+    ON CONFLICT(wallet, bot_id) DO NOTHING
+  `;
+}
+
+async function getBotUserOverview(wallet: string) {
+  await ensurePaperWallet(wallet);
+  const [prefRows, accountRows, positionRows, historyRows, eventRows] = await Promise.all([
+    sql`SELECT enabled_bots, manual_token_addresses, updated_at FROM bot_user_preferences WHERE wallet = ${wallet} LIMIT 1`,
+    sql`SELECT bot_id, starting_balance_usdc, cash_balance_usdc, realized_pnl_usdc FROM bot_paper_accounts WHERE wallet = ${wallet} ORDER BY bot_id`,
+    sql`SELECT position_id, bot_id, token_address, token_name, entry_price, quantity, invested_usdc, opened_at FROM bot_paper_positions WHERE wallet = ${wallet} AND status = 'open' ORDER BY opened_at DESC LIMIT 30`,
+    sql`SELECT position_id, bot_id, token_name, entry_price, exit_price, invested_usdc, realized_pnl_usdc, close_reason, opened_at, closed_at FROM bot_paper_positions WHERE wallet = ${wallet} AND status = 'closed' ORDER BY closed_at DESC LIMIT 20`,
+    sql`SELECT event_type, bot_id, details, created_at FROM bot_risk_events WHERE wallet = ${wallet} ORDER BY created_at DESC LIMIT 10`
+  ]);
+  const pref = prefRows[0] ?? {};
+  return {
+    wallet,
+    preferences: {
+      enabledBots: Array.isArray(pref.enabled_bots) ? pref.enabled_bots : [...BOT_IDS],
+      manualTokenAddresses: Array.isArray(pref.manual_token_addresses) ? pref.manual_token_addresses : [],
+      updatedAt: pref.updated_at ?? null
+    },
+    accounts: accountRows.map((row: any) => ({
+      botId: row.bot_id,
+      startingBalanceUsdc: Number(row.starting_balance_usdc),
+      cashBalanceUsdc: Number(row.cash_balance_usdc),
+      realizedPnlUsdc: Number(row.realized_pnl_usdc)
+    })),
+    openPositions: positionRows.map((row: any) => ({
+      ...row,
+      entry_price: Number(row.entry_price),
+      quantity: Number(row.quantity),
+      invested_usdc: Number(row.invested_usdc)
+    })),
+    recentTrades: historyRows.map((row: any) => ({
+      ...row,
+      entry_price: Number(row.entry_price),
+      exit_price: Number(row.exit_price),
+      invested_usdc: Number(row.invested_usdc),
+      realized_pnl_usdc: Number(row.realized_pnl_usdc)
+    })),
+    riskEvents: eventRows
+  };
+}
+
+async function saveBotUserPreferences(wallet: string, body: Record<string, unknown>) {
+  const enabledBots = validateBotIds(body.enabledBots);
+  const manualTokens = validateManualTokens(body.manualTokenAddresses);
+  await ensurePaperWallet(wallet);
+  await sql`
+    UPDATE bot_user_preferences
+    SET enabled_bots = ${enabledBots}, manual_token_addresses = ${manualTokens}, updated_at = NOW()
+    WHERE wallet = ${wallet}
+  `;
+  return await getBotUserOverview(wallet);
+}
+
+async function saveGlobalBotSettings(req: Request, body: Record<string, unknown>) {
+  if (!isAdminRequest(req)) throw new Error("صلاحية المسؤول مطلوبة.");
+  const enabledBots = validateBotIds(body.enabledBots);
+  await sql`
+    INSERT INTO bot_engine_settings(singleton, enabled_bots, risk_config, updated_at)
+    VALUES (TRUE, ${enabledBots}, ${sql.json(DEFAULT_BOT_RISK)}, NOW())
+    ON CONFLICT(singleton) DO UPDATE
+    SET enabled_bots = EXCLUDED.enabled_bots, updated_at = NOW()
+  `;
+  updateMultiBotSettings({ operationMode: "hybrid", coinMode: "both", customerChoice: true, enabledBots });
+  return await readGlobalBotSettings();
+}
+
+async function closePaperPosition(position: any, marketPrice: number, reason: string, risk: typeof DEFAULT_BOT_RISK) {
+  if (!Number.isFinite(marketPrice) || marketPrice <= 0) return false;
+  return await sql.begin(async tx => {
+    const locked = await tx`
+      SELECT * FROM bot_paper_positions
+      WHERE position_id = ${position.position_id} AND status = 'open'
+      FOR UPDATE
+    `;
+    if (!locked.length) return false;
+    const row = locked[0];
+    const qty = Number(row.quantity);
+    const invested = Number(row.invested_usdc);
+    const entryFee = Number(row.entry_fee_usdc);
+    const exitPrice = marketPrice * (1 - risk.simulatedSlippagePct);
+    const proceedsBeforeFee = qty * exitPrice;
+    const exitFee = proceedsBeforeFee * risk.simulatedFeePct;
+    const proceeds = Math.max(0, proceedsBeforeFee - exitFee);
+    const pnl = proceeds - invested - entryFee;
+    await tx`
+      UPDATE bot_paper_positions
+      SET status = 'closed', exit_price = ${exitPrice}, exit_fee_usdc = ${exitFee},
+          realized_pnl_usdc = ${pnl}, close_reason = ${reason}, closed_at = NOW()
+      WHERE position_id = ${row.position_id}
+    `;
+    await tx`
+      UPDATE bot_paper_accounts
+      SET cash_balance_usdc = cash_balance_usdc + ${proceeds},
+          realized_pnl_usdc = realized_pnl_usdc + ${pnl}, updated_at = NOW()
+      WHERE wallet = ${row.wallet} AND bot_id = ${row.bot_id}
+    `;
+    await tx`
+      INSERT INTO bot_risk_events(wallet, bot_id, event_type, details)
+      VALUES (${row.wallet}, ${row.bot_id}, 'paper_position_closed',
+        ${tx.json({ token: row.token_name, reason, pnlUsdc: Number(pnl.toFixed(6)), exitPrice })})
+    `;
+    return true;
+  });
+}
+
+async function openPaperPosition(wallet: string, botId: BotId, candidate: any, risk: typeof DEFAULT_BOT_RISK) {
+  const entryPrice = Number(candidate.price) * (1 + risk.simulatedSlippagePct);
+  if (!Number.isFinite(entryPrice) || entryPrice <= 0) return false;
+  return await sql.begin(async tx => {
+    const alreadyOpen = await tx`
+      SELECT position_id FROM bot_paper_positions
+      WHERE wallet = ${wallet} AND token_address = ${candidate.address} AND status = 'open'
+      FOR UPDATE
+    `;
+    if (alreadyOpen.length) return false;
+    const cooldown = await tx`
+      SELECT position_id FROM bot_paper_positions
+      WHERE wallet = ${wallet} AND bot_id = ${botId} AND token_address = ${candidate.address}
+        AND status = 'closed' AND closed_at > NOW() - (${risk.cooldownMinutes}::TEXT || ' minutes')::INTERVAL
+      LIMIT 1
+    `;
+    if (cooldown.length) return false;
+    const openCountRows = await tx`
+      SELECT COUNT(*)::INT AS count FROM bot_paper_positions
+      WHERE wallet = ${wallet} AND status = 'open'
+    `;
+    if (Number(openCountRows[0]?.count ?? 0) >= risk.maxOpenPositionsPerWallet) return false;
+    const accountRows = await tx`
+      SELECT starting_balance_usdc, cash_balance_usdc FROM bot_paper_accounts
+      WHERE wallet = ${wallet} AND bot_id = ${botId} FOR UPDATE
+    `;
+    if (!accountRows.length) return false;
+    const startingBalance = Number(accountRows[0].starting_balance_usdc);
+    const cash = Number(accountRows[0].cash_balance_usdc);
+    const invested = Math.min(cash / (1 + risk.simulatedFeePct), startingBalance * risk.maxPositionPct);
+    if (!Number.isFinite(invested) || invested < 10) return false;
+    const entryFee = invested * risk.simulatedFeePct;
+    const quantity = invested / entryPrice;
+    await tx`
+      INSERT INTO bot_paper_positions(wallet, bot_id, token_address, token_name, entry_price, quantity, invested_usdc, entry_fee_usdc)
+      VALUES (${wallet}, ${botId}, ${candidate.address}, ${String(candidate.name).slice(0,100)}, ${entryPrice}, ${quantity}, ${invested}, ${entryFee})
+    `;
+    await tx`
+      UPDATE bot_paper_accounts
+      SET cash_balance_usdc = cash_balance_usdc - ${invested + entryFee}, updated_at = NOW()
+      WHERE wallet = ${wallet} AND bot_id = ${botId}
+    `;
+    await tx`
+      INSERT INTO bot_risk_events(wallet, bot_id, event_type, details)
+      VALUES (${wallet}, ${botId}, 'paper_position_opened',
+        ${tx.json({ token: String(candidate.name).slice(0,100), score: candidate.score, investedUsdc: Number(invested.toFixed(6)), entryPrice })})
+    `;
+    return true;
+  });
+}
+
+async function runPaperTradingCycle() {
+  if (paperCycleRunning) return;
+  paperCycleRunning = true;
+  try {
+    const global = await readGlobalBotSettings();
+    updateMultiBotSettings({ operationMode: "hybrid", coinMode: "both", customerChoice: true, enabledBots: global.enabledBots });
+    const users = await sql`SELECT wallet, enabled_bots FROM bot_user_preferences WHERE cardinality(enabled_bots) > 0 ORDER BY updated_at DESC LIMIT 500`;
+    if (!users.length) {
+      lastPaperCycleAt = new Date().toISOString();
+      lastPaperCycleError = null;
+      return;
+    }
+    const snapshot = await getMultiBotSnapshot();
+    if (!snapshot.scanner?.available) throw new Error(snapshot.scanner?.error || "Market scanner has no current data.");
+    const bots = new Map(snapshot.bots.map((bot: any) => [bot.id, bot]));
+    const risk = global.riskConfig as typeof DEFAULT_BOT_RISK;
+    for (const user of users) {
+      const wallet = String(user.wallet);
+      const userEnabled = Array.isArray(user.enabled_bots) ? user.enabled_bots as BotId[] : [];
+      const activeBots = userEnabled.filter(id => global.enabledBots.includes(id));
+      await sql`
+        INSERT INTO bot_paper_accounts(wallet, bot_id)
+        SELECT ${wallet}, bot_id FROM unnest(${activeBots}::TEXT[]) AS bot_id
+        ON CONFLICT(wallet, bot_id) DO NOTHING
+      `;
+      const openPositions = await sql`
+        SELECT * FROM bot_paper_positions WHERE wallet = ${wallet} AND status = 'open' ORDER BY opened_at
+      `;
+      for (const position of openPositions) {
+        const bot: any = bots.get(position.bot_id);
+        const current = bot?.candidates?.find((item: any) => item.address === position.token_address);
+        if (!current || !Number(current.price)) continue;
+        const changePct = Number(current.price) / Number(position.entry_price) - 1;
+        if (changePct <= -risk.stopLossPct) await closePaperPosition(position, Number(current.price), 'central_stop_loss', risk);
+        else if (changePct >= risk.takeProfitPct) await closePaperPosition(position, Number(current.price), 'central_take_profit', risk);
+      }
+
+      const dailyRows = await sql`
+        SELECT COALESCE(SUM(realized_pnl_usdc), 0)::FLOAT8 AS pnl
+        FROM bot_paper_positions WHERE wallet = ${wallet}
+          AND status = 'closed' AND closed_at >= date_trunc('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+      `;
+      const startingRows = await sql`
+        SELECT COALESCE(SUM(starting_balance_usdc), 0)::FLOAT8 AS total
+        FROM bot_paper_accounts WHERE wallet = ${wallet}
+      `;
+      const dailyLimit = Number(startingRows[0]?.total ?? 0) * risk.maxDailyLossPct;
+      if (Number(dailyRows[0]?.pnl ?? 0) <= -dailyLimit) {
+        await sql`
+          INSERT INTO bot_risk_events(wallet, event_type, details)
+          VALUES (${wallet}, 'daily_loss_limit_block', ${sql.json({ dailyPnl: Number(dailyRows[0]?.pnl ?? 0), limitUsdc: dailyLimit })})
+        `;
+        continue;
+      }
+
+      for (const botId of activeBots) {
+        const bot: any = bots.get(botId);
+        if (!bot?.enabled) continue;
+        const candidates = (bot.candidates || [])
+          .filter((candidate: any) => Number(candidate.score) >= 60 && Number(candidate.change1h) >= 1.5 && Number(candidate.liquidity) >= 25000)
+          .sort((a: any, b: any) => Number(b.score) - Number(a.score));
+        for (const candidate of candidates.slice(0, 3)) {
+          const opened = await openPaperPosition(wallet, botId, candidate, risk);
+          if (opened) break;
+        }
+      }
+    }
+    lastPaperCycleAt = new Date().toISOString();
+    lastPaperCycleError = null;
+  } catch (error) {
+    lastPaperCycleError = error instanceof Error ? error.message : "Paper trading cycle failed.";
+    console.error("Noxbot paper trading cycle failed:", lastPaperCycleError);
+  } finally {
+    paperCycleRunning = false;
+  }
+}
+
+async function getPaperEngineStatus() {
+  const global = await readGlobalBotSettings();
+  const [openRows, walletRows, latestEvents] = await Promise.all([
+    sql`SELECT COUNT(*)::INT AS count FROM bot_paper_positions WHERE status = 'open'`,
+    sql`SELECT COUNT(*)::INT AS count FROM bot_user_preferences`,
+    sql`SELECT event_type, bot_id, details, created_at FROM bot_risk_events ORDER BY created_at DESC LIMIT 20`
+  ]);
+  return {
+    mode: "paper-only",
+    liveTradingEnabled: false,
+    realOrdersSubmitted: false,
+    schedulerRunning: true,
+    lastCycleAt: lastPaperCycleAt,
+    lastCycleError: lastPaperCycleError,
+    enabledBots: global.enabledBots,
+    riskConfig: global.riskConfig,
+    users: Number(walletRows[0]?.count ?? 0),
+    openPaperPositions: Number(openRows[0]?.count ?? 0),
+    latestEvents
+  };
 }
 
 function json(response: unknown, status = 200) {
