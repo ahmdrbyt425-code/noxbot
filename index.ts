@@ -979,6 +979,46 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     }
   }
 
+  if (url.pathname === "/api/support/health" && req.method === "GET") {
+    const noStore = { "Cache-Control": "no-store" };
+    if (!AI_GATEWAY_BASE_URL || !AI_GATEWAY_TOKEN) {
+      return Response.json({ configured: false, available: false, reason: "AI Gateway credentials are missing on the server." }, { status: 503, headers: noStore });
+    }
+    try {
+      const response = await fetch(`${AI_GATEWAY_BASE_URL}/v1/models`, {
+        headers: { "Authorization": `Bearer ${AI_GATEWAY_TOKEN}`, "Accept": "application/json" },
+        signal: AbortSignal.timeout(12000)
+      });
+      const raw = await response.text().catch(() => "");
+      let payload: any = {};
+      try { payload = raw ? JSON.parse(raw) : {}; } catch {}
+      if (!response.ok) {
+        const unavailableReason = payload?.error?.unavailable_reason || payload?.unavailable_reason || "";
+        const reason = response.status === 403 && (unavailableReason === "paid_plan_required" || /credit|payment|billing/i.test(raw))
+          ? "Neon AI Gateway needs prepaid credits. Add a payment card and purchase AI credits in Neon Billing."
+          : response.status === 403
+            ? "Neon AI Gateway denied access. Check whether the selected model is enabled for this branch."
+            : `Neon AI Gateway returned HTTP ${response.status}.`;
+        return Response.json({ configured: true, available: false, model: AI_SUPPORT_MODEL, status: response.status, reason }, { status: 503, headers: noStore });
+      }
+      const models = Array.isArray(payload?.data) ? payload.data : [];
+      const selected = models.find((item: any) => item?.id === AI_SUPPORT_MODEL);
+      const enabled = selected?.enabled === true;
+      return Response.json({
+        configured: true,
+        available: enabled,
+        model: AI_SUPPORT_MODEL,
+        modelEnabled: enabled,
+        reason: enabled ? "AI Gateway and selected model are available." :
+          selected ? "The selected model is listed but not enabled for this branch." :
+          "The selected model was not found in this branch's AI Gateway catalog."
+      }, { headers: noStore });
+    } catch (error) {
+      console.error("Noxbot AI support health check failed:", error);
+      return Response.json({ configured: true, available: false, model: AI_SUPPORT_MODEL, reason: "Unable to reach Neon AI Gateway. Check the server network and gateway URL." }, { status: 503, headers: noStore });
+    }
+  }
+
   if (url.pathname === "/api/support/chat" && req.method === "POST") {
     const ip = (req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim();
     const now = Date.now();
@@ -1049,10 +1089,16 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       });
       if (!upstream.ok) {
         const detail = await upstream.text().catch(() => "");
-        console.error("Noxbot AI support provider error:", upstream.status, detail.slice(0, 500));
-        return Response.json({ error: upstream.status === 403
-          ? "AI support is temporarily unavailable. The AI service may need credits or model access."
-          : "The AI support service could not answer right now. Please try again shortly." }, {
+        let providerError: any = {};
+        try { providerError = detail ? JSON.parse(detail) : {}; } catch {}
+        const unavailableReason = providerError?.error?.unavailable_reason || providerError?.unavailable_reason || "";
+        const message = upstream.status === 403 && (unavailableReason === "paid_plan_required" || /credit|payment|billing/i.test(detail))
+          ? "Neon AI Gateway needs prepaid credits. Add a payment card and purchase AI credits in Neon Billing."
+          : upstream.status === 403
+            ? "Neon AI Gateway denied this model. Check model availability and access for the Noxbot branch."
+            : "The AI support service could not answer right now. Please try again shortly.";
+        console.error("Noxbot AI support provider error:", upstream.status, unavailableReason || "provider_rejected_request");
+        return Response.json({ error: message }, {
           status: 503, headers: { "Cache-Control": "no-store" }
         });
       }
