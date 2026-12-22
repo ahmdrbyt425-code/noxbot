@@ -757,20 +757,43 @@ async function getBalance(wallet: string) {
 
 async function getHistory(wallet: string) {
   const rows = await sql`
-    SELECT entry_type, amount_lamports::text AS amount_lamports, reference, details, created_at
-    FROM pool_ledger WHERE wallet = ${wallet}
-    ORDER BY created_at DESC LIMIT 100
+    SELECT l.entry_type, l.amount_lamports::text AS amount_lamports,
+      l.reference, l.details, l.created_at,
+      t.status AS trade_status, t.token_mint AS trade_token_mint,
+      t.opened_at AS trade_opened_at, t.closed_at AS trade_closed_at
+    FROM pool_ledger l
+    LEFT JOIN pool_trades t ON t.trade_id = l.details->>'tradeId'
+    WHERE l.wallet = ${wallet}
+    ORDER BY l.created_at DESC LIMIT 100
   `;
   return rows.map(row => {
-    const signature = typeof row.details?.signature === "string" ? row.details.signature : null;
+    const details = row.details || {};
+    const signature = typeof details.signature === "string" ? details.signature : null;
+    const tradeId = typeof details.tradeId === "string" ? details.tradeId : null;
+    const amount = (key: string) => details[key] !== undefined && details[key] !== null
+      ? formatLamports(BigInt(details[key])) : null;
     return {
       type: row.entry_type,
       amountSol: formatLamports(BigInt(row.amount_lamports)),
-      profitSol: row.details?.pnlLamports ? formatLamports(BigInt(row.details.pnlLamports)) : null,
+      profitSol: amount("pnlLamports"),
+      investedSol: amount("investedLamports"),
+      returnedSol: amount("returnedLamports"),
+      grossPnlSol: amount("grossPnlLamports"),
+      networkFeeSol: amount("actualNetworkFeeLamports"),
+      platformFeeSol: amount("platformFeeLamports"),
+      netSol: amount("netLamports"),
+      reason: typeof details.reason === "string" ? details.reason : null,
+      trade: tradeId ? {
+        id: tradeId,
+        status: row.trade_status || (row.entry_type === "trade_cancel" ? "cancelled" : "unknown"),
+        tokenMint: row.trade_token_mint || details.tokenMint || null,
+        openedAt: row.trade_opened_at || null,
+        closedAt: row.trade_closed_at || null,
+      } : null,
       reference: row.reference,
       signature,
       explorerUrl: signature ? "https://solscan.io/tx/" + signature : null,
-      details: row.details,
+      details,
       createdAt: row.created_at,
     };
   });
