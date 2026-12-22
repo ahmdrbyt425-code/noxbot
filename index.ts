@@ -1164,11 +1164,11 @@ Deno.serve({ port: PORT }, async (req: Request) => {
   }
 
   const html = `<!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SOLANA PRO TERMINAL</title>
+  <title>Noxbot | Solana Trading Terminal</title>
 </head>
 <body>
   <script src="/i18n.js?v=20261221-2"></script>
