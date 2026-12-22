@@ -12,7 +12,7 @@ const LIVE_TRADING_ENABLED = Deno.env.get("LIVE_TRADING_ENABLED") === "true";
 const TG_TOKEN = Deno.env.get("TG_BOT_TOKEN");
 const TG_CHAT = Deno.env.get("TG_CHAT_ID");
 const GEMINI_API_KEY = (Deno.env.get("GEMINI_API_KEY") || "").trim();
-const GEMINI_MODEL = (Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash").trim();
+const GEMINI_MODEL = (Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite").trim();
 const GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 const aiSupportRateLimits = new Map<string, number[]>();
 const aiAdminRateLimits = new Map<string, number[]>();
@@ -1093,9 +1093,9 @@ Deno.serve({ port: PORT }, async (req: Request) => {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemPrompt + "\n" + languageInstruction }] },
           contents: messages,
-          generationConfig: { maxOutputTokens: 1000, temperature: 0.25 }
+          generationConfig: { maxOutputTokens: 700, temperature: 0.25, thinkingConfig: { thinkingLevel: "MINIMAL" } }
         }),
-        signal: AbortSignal.timeout(30_000)
+        signal: AbortSignal.timeout(55_000)
       });
       if (!upstream.ok) {
         const detail = await upstream.text().catch(() => "");
@@ -1183,9 +1183,9 @@ Deno.serve({ port: PORT }, async (req: Request) => {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemPrompt + languageInstruction }] },
           contents: messages,
-          generationConfig: { maxOutputTokens: 650, temperature: 0.6 }
+          generationConfig: { maxOutputTokens: 500, temperature: 0.5, thinkingConfig: { thinkingLevel: "MINIMAL" } }
         }),
-        signal: AbortSignal.timeout(30_000)
+        signal: AbortSignal.timeout(55_000)
       });
       if (!upstream.ok) {
         const detail = await upstream.text().catch(() => "");
