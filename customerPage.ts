@@ -46,8 +46,11 @@ button{border:1px solid #2d6383;border-radius:11px;padding:12px 16px;background:
 </main>
 <script type="module">
 import { createAuthClient } from "https://esm.sh/@neon/auth";
+const GOOGLE_OAUTH_PRODUCTION_READY = false;
 const AUTH_URL = "https://ep-curly-shape-bghamplj.neonauth.c-9.eu-central-1.aws.neon.tech/noxbot/auth";
 const auth = createAuthClient(AUTH_URL);
+$("googleLogin").disabled = !GOOGLE_OAUTH_PRODUCTION_READY;
+if (!GOOGLE_OAUTH_PRODUCTION_READY) $("loginStatus").textContent = "Google OAuth needs Noxbot production credentials before sign-in can be enabled.";
 const $ = id => document.getElementById(id);
 let bearer = "";
 const money = value => "$" + Number(value || 0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -79,13 +82,13 @@ async function loadDashboard(){
   $("cash").textContent=money(accounts.reduce((s,a)=>s+Number(a.cashBalanceUsdc||0),0));
   $("pnl").textContent=money(accounts.reduce((s,a)=>s+Number(a.realizedPnlUsdc||0),0));
   $("openCount").textContent=String(data.openPositions?.length||0);
-  $("closedCount").textContent=String(data.history?.length||0);
+  $("closedCount").textContent=String(data.recentTrades?.length||0);
   $("profile").textContent="Private Google account · "+(data.accountType||"Paper trading");
   const botNames={volatility:"Volatility Hunter",momentum:"Momentum",scalper:"Scalper",breakout:"Breakout",meme:"Meme Scanner"};
   const bots=$("bots");bots.replaceChildren();
   for(const account of accounts){const card=document.createElement("div");card.className="bot";const name=document.createElement("strong");name.textContent=botNames[account.botId]||account.botId;const details=document.createElement("small");details.textContent="Cash "+money(account.cashBalanceUsdc)+" · P/L "+money(account.realizedPnlUsdc);card.append(name,details);bots.append(card);}
   renderList("openPositions",data.openPositions,(p)=>p.token_name+" · "+p.bot_id+" · invested "+money(p.invested_usdc),"No open paper positions.");
-  renderList("history",data.history,(p)=>p.token_name+" · "+p.bot_id+" · P/L "+money(p.realized_pnl_usdc)+" · "+(p.close_reason||"closed"),"No closed paper trades yet.");
+  renderList("history",data.recentTrades,(p)=>p.token_name+" · "+p.bot_id+" · P/L "+money(p.realized_pnl_usdc)+" · "+(p.close_reason||"closed"),"No closed paper trades yet.");
   renderList("events",data.riskEvents,(e)=>e.event_type+" · "+e.bot_id+" · "+new Date(e.created_at).toLocaleString(),"No recent risk events.");
   $("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");
   showStatus("Your private dashboard is up to date.","success");
