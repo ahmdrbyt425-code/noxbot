@@ -262,7 +262,7 @@ noxbotPolishStyle.textContent = `
   body { padding: clamp(8px, 1.8vw, 22px) !important; gap: 16px !important; }
   .nox-terminal-navbar-shell { position: static !important; display: block !important; min-height: 0; padding: 0 !important; margin: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }
   .pro-bottom-row { grid-template-columns: 1fr !important; }
-  .nox-terminal-rail { position: fixed; z-index: 1200; left: 0; top: 6vh; width: 54px; height: 88vh; max-height: 88vh; max-width: min(390px, calc(100vw - 12px)); padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 10px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; border: 1px solid rgba(56,189,248,.36); border-left: 0; border-radius: 0 16px 16px 0; background: rgba(5,12,25,.96); box-shadow: 0 12px 38px rgba(0,0,0,.42); backdrop-filter: blur(16px); transition: width .24s ease, box-shadow .24s ease; }
+  .nox-terminal-rail { position: fixed; z-index: 1200; left: 0; top: 6vh; width: 54px; height: 88vh; max-height: 88vh; max-width: min(390px, calc(100vw - 12px)); padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 10px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; border: 1px solid rgba(56,189,248,.36); border-left: 0; border-radius: 0 16px 16px 0; background: linear-gradient(145deg,rgba(18,34,57,.58),rgba(5,13,27,.48)); border-color: rgba(165,220,255,.32); box-shadow: 0 18px 55px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.16), inset -1px 0 0 rgba(255,255,255,.08); backdrop-filter: blur(28px) saturate(175%); -webkit-backdrop-filter: blur(28px) saturate(175%); transition: width .24s ease, box-shadow .24s ease, background .24s ease; }
   .nox-terminal-rail:hover, .nox-terminal-rail:focus-within, .nox-terminal-rail.is-open { width: min(390px, calc(100vw - 12px)); align-items: stretch; box-shadow: 0 16px 46px rgba(0,0,0,.55); }
   .nox-terminal-rail > .noxbot-language-wrap { flex: 0 0 46px; align-self: center; margin: 0 0 2px; }
   .nox-terminal-rail-handle { flex: 0 0 58px; width: 40px; min-width: 40px; min-height: 58px; margin: 0; padding: 0; border: 0; border-radius: 11px; background: linear-gradient(180deg,#0ecb81,#38bdf8); color: #03111b; font-size: 17px; cursor: pointer; }
@@ -1859,7 +1859,7 @@ const noxRailInteractionStyle = document.createElement("style");
 noxRailInteractionStyle.textContent = `
   .nox-terminal-rail { width: 32px !important; padding: 7px 3px !important; gap: 6px !important; }
   .nox-terminal-rail:hover:not(.is-open), .nox-terminal-rail:focus-within:not(.is-open) { width: 32px !important; align-items: center !important; }
-  .nox-terminal-rail.is-open { width: min(390px,calc(100vw - 12px)) !important; align-items: stretch !important; }
+  .nox-terminal-rail.is-open { width: min(390px,calc(100vw - 12px)) !important; align-items: stretch !important; background: linear-gradient(145deg,rgba(18,37,63,.76),rgba(5,14,29,.70)) !important; border-color: rgba(165,220,255,.38) !important; box-shadow: 0 22px 65px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.18) !important; backdrop-filter: blur(32px) saturate(185%) !important; -webkit-backdrop-filter: blur(32px) saturate(185%) !important; }
   .nox-terminal-rail > .noxbot-language-wrap { display: none !important; }
   .nox-terminal-rail.is-open > .noxbot-language-wrap { display: flex !important; }
   .nox-terminal-rail-handle { flex: 0 0 42px !important; width: 25px !important; min-width: 25px !important; min-height: 42px !important; border-radius: 8px !important; font-size: 14px !important; }
@@ -1918,3 +1918,9 @@ document.head.append(noxRailInteractionStyle);
     catch(err){pending.textContent="⚠️ "+(err instanceof Error?err.message:t().error);pending.classList.add("error");history.pop()}finally{busy=false;send.disabled=false;input.disabled=false;input.focus();messages.scrollTop=messages.scrollHeight}});
   document.addEventListener("keydown",e=>{if(e.key==="Escape"&&panel.classList.contains("open"))toggle(false)});
 })();
+
+/* Glass surface refinement for the complete side rail */
+.nox-terminal-rail{isolation:isolate; -webkit-backdrop-filter:blur(30px) saturate(180%) !important; backdrop-filter:blur(30px) saturate(180%) !important; background:linear-gradient(145deg,rgba(27,48,76,.62),rgba(7,16,32,.54)) !important; border:1px solid rgba(186,230,253,.30) !important; box-shadow:0 20px 58px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.17),inset 0 0 24px rgba(125,211,252,.045) !important;}
+.nox-terminal-rail.is-open{background:linear-gradient(145deg,rgba(25,48,78,.78),rgba(7,17,34,.74)) !important;}
+.nox-terminal-rail .pro-panel{background:linear-gradient(145deg,rgba(20,39,64,.74),rgba(8,19,36,.70)) !important;border-color:rgba(186,230,253,.19) !important;backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%);}
+@supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){.nox-terminal-rail{background:rgba(10,22,40,.96)!important}}
