@@ -132,6 +132,7 @@ input{border-radius:12px;padding:13px;background:#071321;border-color:rgba(125,1
 </section></div>
 </main>
 <script src="/i18n.js"></script>
+<script src="/consent.js?v=20261222-1"></script>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
