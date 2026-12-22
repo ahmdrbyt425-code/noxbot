@@ -434,7 +434,9 @@ const heroTradeLink = el("a","nox-hero-link","استكشف منصة التداو
 heroTradeLink.href="#market-terminal";
 const heroPoolLink = el("a","nox-hero-link secondary","منطقة الاشتراك والصندوق");
 heroPoolLink.href="/collective";
-heroActions.append(heroTradeLink,heroPoolLink);
+const heroAccountLink = el("a", "nox-hero-link secondary", "حساب العميل / Google");
+heroAccountLink.href="/account";
+heroActions.append(heroTradeLink,heroPoolLink,heroAccountLink);
 heroCopy.append(heroTitle,heroText,heroActions);
 const heroVisual = el("div","nox-hero-visual");
 for (const [label,value,tag] of [["تحليلات السوق","SOL / USD","مؤشرات مباشرة"],["إدارة الصندوق","لوحة موحدة","إيداع وسجل"],["اتصال المحافظ","Solana Wallets","محافظ متعددة"]]) {
@@ -476,7 +478,12 @@ themes.forEach(([id, label]) => {
 });
 
 const unlockBtn = el("button", "pro-btn active", "🔑 فتح القفل");
-navActions.append(bdg, unlockBtn);
+const accountLink = el("a", "pro-btn", "👤 حسابي");
+accountLink.href="/account";
+accountLink.style.textDecoration="none";
+accountLink.style.display="inline-flex";
+accountLink.style.alignItems="center";
+navActions.append(bdg, unlockBtn, accountLink);
 const languageWrap = document.createElement("label");
 languageWrap.className = "noxbot-language-wrap noxbot-language-main";
 languageWrap.setAttribute("aria-label", "Language");
