@@ -416,6 +416,7 @@ async function runPaperTradingCycle() {
         else if (changePct >= risk.takeProfitPct) await closePaperPosition(position, currentPrice, 'central_take_profit', risk);
       }
 
+      if (!activeBots.length) continue;
       const dailyRows = await sql`
         SELECT COALESCE(SUM(realized_pnl_usdc), 0)::FLOAT8 AS pnl
         FROM bot_paper_positions WHERE wallet = ${wallet}
