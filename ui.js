@@ -261,6 +261,7 @@ const noxbotPolishStyle = document.createElement("style");
 noxbotPolishStyle.textContent = `
   body { padding: clamp(8px, 1.8vw, 22px) !important; gap: 16px !important; }
   .nox-terminal-navbar-shell { position: static !important; display: block !important; min-height: 0; padding: 0 !important; margin: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }
+  .pro-bottom-row { grid-template-columns: 1fr !important; }
   .nox-terminal-rail { position: fixed; z-index: 1200; left: 0; top: 6vh; width: 54px; height: 88vh; max-height: 88vh; max-width: min(390px, calc(100vw - 12px)); padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 10px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; border: 1px solid rgba(56,189,248,.36); border-left: 0; border-radius: 0 16px 16px 0; background: rgba(5,12,25,.96); box-shadow: 0 12px 38px rgba(0,0,0,.42); backdrop-filter: blur(16px); transition: width .24s ease, box-shadow .24s ease; }
   .nox-terminal-rail:hover, .nox-terminal-rail:focus-within, .nox-terminal-rail.is-open { width: min(390px, calc(100vw - 12px)); align-items: stretch; box-shadow: 0 16px 46px rgba(0,0,0,.55); }
   .nox-terminal-rail > .noxbot-language-wrap { flex: 0 0 46px; align-self: center; margin: 0 0 2px; }
@@ -540,7 +541,7 @@ terminalRail.addEventListener("keydown", event => {
   }
 });
 const railContent = el("div", "nox-terminal-rail-content");
-railContent.append(brand, navActions, ctrlPanel);
+railContent.append(brand, navActions);
 terminalRail.append(languageWrap, railHandle, railContent);
 navbar.classList.add("nox-terminal-navbar-shell");
 navbar.append(terminalRail);
@@ -721,6 +722,7 @@ saveCfgBtn.style.width = "100%";
 settingsPanel.append(spGrid, saveCfgBtn);
 
 ctrlPanel.append(ctrlHead, tradePills, quickTools, walletStatus, settingsPanel);
+railContent.append(ctrlPanel);
 
 const logPanel = el("section", "pro-panel");
 const logHead = el("div", "pro-panel-header");
