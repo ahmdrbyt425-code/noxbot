@@ -1023,7 +1023,10 @@ function renderMultiBotPanel(snapshot) {
       multiBotsPortfolio.append(line);
     }
   } else {
-    multiBotsPortfolio.append(el("div","multi-bot-empty","اربط محفظتك من صفحة الصندوق ووقّع طلب الدخول لمزامنة اختياراتك وحساباتك الافتراضية بين أجهزتك."));
+    const prompt=el("div","multi-bot-empty","اربط محفظتك ووقّع طلب الدخول لمزامنة اختياراتك وحساباتك الافتراضية بين أجهزتك.");
+    const connect=el("a","multi-bot-link","ربط المحفظة");
+    connect.href="/collective"; connect.style.cssText="display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border:1px solid rgba(56,189,248,.35);border-radius:10px;color:#bfeaff;text-decoration:none;width:max-content";
+    multiBotsPortfolio.append(prompt,connect);
   }
   multiBotsGrid.replaceChildren();
   for (const bot of bots) {
