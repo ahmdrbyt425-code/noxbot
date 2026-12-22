@@ -49,12 +49,12 @@ import { createAuthClient } from "https://esm.sh/@neon/auth";
 const GOOGLE_OAUTH_PRODUCTION_READY = false;
 const AUTH_URL = "https://ep-curly-shape-bghamplj.neonauth.c-9.eu-central-1.aws.neon.tech/noxbot/auth";
 const auth = createAuthClient(AUTH_URL);
-$("googleLogin").disabled = !GOOGLE_OAUTH_PRODUCTION_READY;
-if (!GOOGLE_OAUTH_PRODUCTION_READY) $("loginStatus").textContent = "Google OAuth needs Noxbot production credentials before sign-in can be enabled.";
 const $ = id => document.getElementById(id);
 let bearer = "";
 const money = value => "$" + Number(value || 0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 const showStatus = (message, type="") => { $("loginStatus").textContent=message; $("loginStatus").className="status "+type; };
+$("googleLogin").disabled = !GOOGLE_OAUTH_PRODUCTION_READY;
+if (!GOOGLE_OAUTH_PRODUCTION_READY) showStatus("Google OAuth needs Noxbot production credentials before sign-in can be enabled.");
 async function getBearer(){
   const result = await auth.token();
   if(result.error || !result.data?.token) throw new Error(result.error?.message || "Could not obtain a secure account token.");
