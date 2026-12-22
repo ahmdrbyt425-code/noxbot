@@ -625,19 +625,25 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
     maxSupportedTransactionVersion: 0,
     commitment: "finalized",
   });
-  const actualFee = BigInt(confirmedTx?.meta?.fee ?? feeQuote.value);
-  const difference = BigInt(feeQuote.value) - actualFee;
+  if (!confirmedTx?.meta || confirmedTx.meta.err) {
+    await sql`UPDATE pool_withdrawals SET status = 'needs_review', updated_at = NOW() WHERE withdrawal_id = ${withdrawalId}`;
+    throw new Error("وصل تأكيد الشبكة لكن تعذر التحقق من تفاصيل المعاملة النهائية. الرصيد محجوز للمراجعة ولا يجوز إعادة الطلب.");
+  }
+  const confirmedKeys = confirmedTx.transaction.message.accountKeys as any[];
+  const confirmedTransfer = (confirmedTx.transaction.message.instructions as any[]).some((ix: any) =>
+    ix.program === "system" && ix.parsed?.type === "transfer" &&
+    ix.parsed.info?.source === botWallet &&
+    ix.parsed.info?.destination === wallet &&
+    BigInt(String(ix.parsed.info?.lamports ?? "0")) === feePlan.netLamports
+  );
+  if (!confirmedTransfer) {
+    await sql`UPDATE pool_withdrawals SET status = 'needs_review', updated_at = NOW() WHERE withdrawal_id = ${withdrawalId}`;
+    throw new Error("المعاملة المؤكدة لا تطابق مستلم ومبلغ السحب المسجلين. تم إيقاف التسوية للمراجعة.");
+  }
+  const actualFee = BigInt(confirmedTx.meta.fee);
   await sql.begin(async db => {
-    if (difference > 0n) {
-      await db`UPDATE pool_participants SET available_lamports = available_lamports + ${difference.toString()} WHERE wallet = ${wallet}`;
-    } else if (difference < 0n) {
-      const extra = -difference;
-      await db`
-        UPDATE pool_participants
-        SET available_lamports = GREATEST(0, available_lamports - ${extra.toString()})
-        WHERE wallet = ${wallet}
-      `;
-    }
+    // Network-fee variance is absorbed by the pool's retained platform fee.
+    // Never debit a participant a second time after reserving the gross amount.
     await db`
       UPDATE pool_participants
       SET total_withdrawn_lamports = total_withdrawn_lamports + ${grossLamports.toString()},
@@ -647,19 +653,26 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
     await db`
       UPDATE pool_withdrawals
       SET actual_network_fee_lamports = ${actualFee.toString()}, status = 'confirmed', updated_at = NOW()
-      WHERE withdrawal_id = ${withdrawalId}
+      WHERE withdrawal_id = ${withdrawalId} AND status = 'submitted'
     `;
     await db`
       INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
       VALUES (${wallet}, 'withdrawal', ${(-grossLamports).toString()},
         ${"withdrawal:" + withdrawalId},
         ${db.json({ signature, platformFeeLamports: feePlan.platformFeeLamports.toString(),
-          actualNetworkFeeLamports: actualFee.toString(), netLamports: feePlan.netLamports.toString() })})
+          actualNetworkFeeLamports: actualFee.toString(), netLamports: feePlan.netLamports.toString(),
+          networkFeeVarianceAbsorbedByPool: true })})
     `;
     await db`
       INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
       VALUES (${botWallet}, 'withdrawal_fee', ${feePlan.platformFeeLamports.toString()},
         ${"withdrawal-fee:" + withdrawalId}, ${db.json({ signature, fromWallet: wallet, retainedInUnifiedPool: true })})
+    `;
+    await db`
+      INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
+      VALUES (${botWallet}, 'network_fee', ${(-actualFee).toString()},
+        ${"withdrawal-network-fee:" + withdrawalId},
+        ${db.json({ signature, withdrawalId, paidBy: "pool" })})
     `;
   });
   return {
