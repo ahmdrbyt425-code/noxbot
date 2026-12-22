@@ -10,6 +10,7 @@
 import postgres from "npm:postgres@3.4.5";
 import { getMultiBotSnapshot, getTokenPriceMap, updateMultiBotSettings } from "./multiBotEngine.ts";
 import { COLLECTIVE_PAGE } from "./collectivePage.ts";
+import { CUSTOMER_PAGE } from "./customerPage.ts";
 import nacl from "npm:tweetnacl@1.0.3";
 import bs58 from "npm:bs58@5.0.0";
 import {
@@ -58,6 +59,9 @@ const connection = new Connection(RPC_URL, "confirmed");
 const encoder = new TextEncoder();
 const LAMPORTS_PER_SOL = 1_000_000_000n;
 const SESSION_TTL_SECONDS = 60 * 60 * 12;
+const NEON_AUTH_BASE_URL = Deno.env.get("NEON_AUTH_BASE_URL") || "https://ep-curly-shape-bghamplj.neonauth.c-9.eu-central-1.aws.neon.tech/noxbot/auth";
+const NEON_AUTH_JWKS_URL = Deno.env.get("NEON_AUTH_JWKS_URL") || NEON_AUTH_BASE_URL + "/.well-known/jwks.json";
+let neonJwksCache: { keys: JsonWebKey[]; fetchedAt: number } | null = null;
 const MAX_BODY_BYTES = 16_384;
 let depositScanInProgress = false;
 let lastDepositScanAt: string | null = null;
@@ -551,6 +555,84 @@ async function authenticate(req: Request): Promise<string> {
   `;
   if (!rows.length) throw new Error("جلسة الدخول منتهية أو غير صالحة؛ أعد ربط المحفظة.");
   return rows[0].wallet as string;
+}
+
+function decodeBase64Url(value: string): Uint8Array {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - normalized.length % 4) % 4);
+  return Uint8Array.from(atob(padded), char => char.charCodeAt(0));
+}
+
+async function verifyNeonAccessToken(token: string): Promise<{ sub: string }> {
+  const parts = token.split(".");
+  if (parts.length !== 3) throw new Error("جلسة Google غير صالحة.");
+  const header = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[0])));
+  const claims = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[1])));
+  if (header.alg !== "EdDSA" || typeof header.kid !== "string") {
+    throw new Error("نوع رمز تسجيل الدخول غير مدعوم.");
+  }
+  const now = Math.floor(Date.now() / 1000);
+  if (typeof claims.exp !== "number" || claims.exp <= now ||
+      (typeof claims.nbf === "number" && claims.nbf > now)) {
+    throw new Error("انتهت جلسة Google؛ سجّل الدخول مجددًا.");
+  }
+  if (claims.iss !== NEON_AUTH_BASE_URL && claims.iss !== NEON_AUTH_BASE_URL + "/") {
+    throw new Error("مصدر جلسة Google غير موثوق.");
+  }
+  if (typeof claims.sub !== "string" || claims.sub.length < 8 || claims.sub.length > 200) {
+    throw new Error("هوية Google غير مكتملة.");
+  }
+  if (!neonJwksCache || Date.now() - neonJwksCache.fetchedAt > 10 * 60_000) {
+    const response = await fetch(NEON_AUTH_JWKS_URL, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(5000) });
+    if (!response.ok) throw new Error("تعذر التحقق من جلسة Google حاليًا.");
+    const body = await response.json();
+    if (!Array.isArray(body.keys)) throw new Error("مفاتيح التحقق من جلسة Google غير متاحة.");
+    neonJwksCache = { keys: body.keys, fetchedAt: Date.now() };
+  }
+  const jwk = neonJwksCache.keys.find((key: any) => key.kid === header.kid && key.kty === "OKP" && key.crv === "Ed25519");
+  if (!jwk) {
+    neonJwksCache = null;
+    throw new Error("مفتاح توقيع جلسة Google غير معروف.");
+  }
+  const publicKey = await crypto.subtle.importKey("jwk", jwk, { name: "Ed25519" }, false, ["verify"]);
+  const verified = await crypto.subtle.verify(
+    { name: "Ed25519" },
+    publicKey,
+    decodeBase64Url(parts[2]),
+    new TextEncoder().encode(parts[0] + "." + parts[1])
+  );
+  if (!verified) throw new Error("تعذر التحقق من توقيع جلسة Google.");
+  return { sub: claims.sub };
+}
+
+async function authenticateBotUser(req: Request): Promise<string> {
+  const token = (req.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+  if (!token || token.length < 32 || token.length > 8192) {
+    throw new Error("سجّل الدخول باستخدام Google أو اربط محفظتك أولًا.");
+  }
+  const tokenHash = await sha256(token);
+  const walletRows = await sql`
+    SELECT wallet FROM pool_sessions
+    WHERE token_hash = ${tokenHash} AND expires_at > NOW()
+    LIMIT 1
+  `;
+  if (walletRows.length) return walletRows[0].wallet as string;
+  const identity = await verifyNeonAccessToken(token);
+  return "google:" + identity.sub;
+}
+
+async function ensureGooglePaperUser(identityKey: string) {
+  await sql`
+    INSERT INTO bot_user_preferences(wallet, enabled_bots)
+    VALUES (${identityKey}, ${[...BOT_IDS]})
+    ON CONFLICT(wallet) DO NOTHING
+  `;
+  await sql`
+    INSERT INTO bot_paper_accounts(wallet, bot_id, starting_balance_usdc, cash_balance_usdc)
+    SELECT ${identityKey}, bot_id, 2000, 2000
+    FROM unnest(ARRAY['volatility','momentum','scalper','breakout','meme']::TEXT[]) AS bot_id
+    ON CONFLICT(wallet, bot_id) DO NOTHING
+  `;
 }
 
 async function createChallenge(walletInput: unknown) {
@@ -1194,6 +1276,9 @@ export async function startCollectiveServer(port = PORT) {
       if (req.method === "GET" && url.pathname === "/") {
         return new Response(COLLECTIVE_PAGE, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
       }
+      if (req.method === "GET" && url.pathname === "/account") {
+        return new Response(CUSTOMER_PAGE, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
+      }
       if (req.method === "GET" && url.pathname === "/api/pool-info") return json(await poolInfo());
       if (req.method === "GET" && url.pathname === "/api/bots/public-settings") {
         return json(await readGlobalBotSettings());
@@ -1207,11 +1292,14 @@ export async function startCollectiveServer(port = PORT) {
         return json(await getPaperEngineStatus());
       }
       if (req.method === "GET" && url.pathname === "/api/bots/me") {
-        const wallet = await authenticate(req);
-        return json(await getBotUserOverview(wallet));
+        const wallet = await authenticateBotUser(req);
+        if (wallet.startsWith("google:")) await ensureGooglePaperUser(wallet);
+        const overview = await getBotUserOverview(wallet);
+        return json({ ...overview, accountType: wallet.startsWith("google:") ? "google-paper" : "wallet-paper" });
       }
       if (req.method === "POST" && url.pathname === "/api/bots/preferences") {
-        const wallet = await authenticate(req);
+        const wallet = await authenticateBotUser(req);
+        if (wallet.startsWith("google:")) await ensureGooglePaperUser(wallet);
         const body = await readJson(req);
         return json({ ok: true, account: await saveBotUserPreferences(wallet, body) });
       }
