@@ -1279,7 +1279,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
 <body>
   <script src="/i18n.js?v=20261221-2"></script>
   <script src="/ui.js?v=20261221-2"></script>
-  <script src="/consent.js?v=20261222-1"></script>
+  <script src="/consent.js?v=20261222-3"></script>
 </body>
 </html>`;
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store, max-age=0" } });
