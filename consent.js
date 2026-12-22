@@ -1,8 +1,8 @@
 (() => {
   "use strict";
   if (window.__noxConsentInstalled) return;
-  window.__noxConsentInstalled = true;
-  const VERSION = "2026-12-22-v3";
+
+  const VERSION = "2026-12-22-v4";
   const KEY = "noxbot_consent_v1";
   const lang = () => (window.NoxI18n?.getLanguage?.() || document.documentElement.lang || "en").slice(0,2);
   const ar = {
@@ -154,7 +154,7 @@
   guideButton.addEventListener("click",()=>guide.classList.toggle("open"));
   necessary.addEventListener("click",()=>save("essential"));
   all.addEventListener("click",()=>save("all"));
-  close.addEventListener("click",()=>{if(localStorage.getItem(KEY))hide();else error.textContent=copy().required});
+  close.addEventListener("click",()=>{let hasConsent=false;try{hasConsent=!!localStorage.getItem(KEY)}catch{}if(hasConsent)hide();else error.textContent=copy().required});
   reopen.addEventListener("click",()=>show(true));
   function save(cookieChoice){
     if(!termsInput.checked||!riskInput.checked){error.textContent=copy().required;return}
@@ -166,5 +166,13 @@
   reopen.style.display="inline-flex";
   if(!saved||saved.version!==VERSION||!saved.termsAccepted||!saved.privacyAccepted||!saved.riskAcknowledged)show(false);
   window.NoxConsent={open:()=>show(true),get:()=>{try{return JSON.parse(localStorage.getItem(KEY)||"null")}catch{return null}}};
+  window.__noxConsentInstalled = true;
+  // Re-assert the first-visit prompt after the page UI finishes mounting.
+  const ensurePrompt = () => {
+    let current = null;
+    try { current = JSON.parse(localStorage.getItem(KEY) || "null"); } catch {}
+    if (!current || current.version !== VERSION || !current.termsAccepted || !current.privacyAccepted || !current.riskAcknowledged) show(false);
+  };
+  window.addEventListener("load", () => setTimeout(ensurePrompt, 80), { once: true });
   window.addEventListener("storage",e=>{if(e.key===KEY){let value=null;try{value=JSON.parse(e.newValue||"null")}catch{}if(value?.version===VERSION&&value.termsAccepted&&value.riskAcknowledged)hide();else show(false)}});
 })();
