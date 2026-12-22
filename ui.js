@@ -688,6 +688,23 @@ adminOverviewHead.append(adminRefreshBtn);
 const adminOverviewText = el("div", "pro-mini-label", "اضغط تحديث الحالة لقراءة حالة الخادم والصندوق من واجهات الحالة الفعلية.");
 adminOverviewText.style.cssText = "line-height:1.9;white-space:pre-line;overflow-wrap:anywhere";
 adminOverview.append(adminOverviewHead, adminOverviewText);
+const adminAiPanel = el("section", "nox-admin-ai-panel");
+adminAiPanel.style.cssText = "display:grid;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(56,189,248,.2)";
+const adminAiTitle = el("div", "pro-panel-title", "🤖 Noxbot AI Control Center");
+const adminAiMessages = el("div", "");
+adminAiMessages.style.cssText = "display:flex;flex-direction:column;gap:7px;max-height:260px;overflow:auto;padding:8px;border:1px solid rgba(148,163,184,.16);border-radius:10px;background:rgba(2,8,18,.55);white-space:pre-wrap;overflow-wrap:anywhere";
+const adminAiInput = document.createElement("textarea");
+adminAiInput.rows = 2;
+adminAiInput.maxLength = 1200;
+adminAiInput.placeholder = "اسأل Gemini عن حالة الموقع أو اطلب تحليل مشكلة تقنية...";
+adminAiInput.style.cssText = "width:100%;box-sizing:border-box;resize:vertical;border:1px solid #29435e;border-radius:10px;background:#0b1b2e;color:#f2f8ff;padding:10px;font:13px system-ui";
+const adminAiSend = el("button", "pro-btn", "إرسال إلى Gemini");
+adminAiSend.type = "button";
+adminAiSend.style.cssText = "width:100%;min-height:40px";
+adminAiMessages.append(el("div", "pro-mini-label", "وضع المدير: قراءة وتحليل الحالة الحية فقط. لا ينفذ تحويلات أو يغيّر الأرصدة أو الإعدادات."));
+adminAiPanel.append(adminAiTitle, adminAiMessages, adminAiInput, adminAiSend);
+adminOverview.append(adminAiPanel);
+
 
 const adminEls = [tradePills, quickTools, adminOverview];
 adminEls.forEach(e => e.style.display = "none");
@@ -936,6 +953,52 @@ async function refreshAdminOverview() {
   }
 }
 adminRefreshBtn.onclick = refreshAdminOverview;
+
+const adminAiHistory = [];
+function addAdminAiMessage(role, content) {
+  const item = el("div", "", (role === "user" ? "أنت: " : "Gemini: ") + content);
+  item.style.cssText = "padding:8px 10px;border-radius:9px;background:" + (role === "user" ? "rgba(14,165,233,.12)" : "rgba(16,185,129,.09)") + ";color:#dbeafe;line-height:1.7";
+  adminAiMessages.append(item);
+  adminAiMessages.scrollTop = adminAiMessages.scrollHeight;
+}
+adminAiSend.onclick = async () => {
+  const prompt = adminAiInput.value.trim();
+  if (!adminPass) return alert("يرجى فتح قفل المسؤول أولاً.");
+  if (!prompt || adminAiSend.disabled) return;
+  adminAiInput.value = "";
+  adminAiSend.disabled = true;
+  adminAiSend.innerText = "⏳ Gemini يحلل الحالة...";
+  addAdminAiMessage("user", prompt);
+  adminAiHistory.push({ role: "user", content: prompt });
+  try {
+    const response = await fetch("/api/admin/ai/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-admin-pass": adminPass },
+      body: JSON.stringify({ messages: adminAiHistory.slice(-8), language: document.documentElement.lang || "auto" }),
+      cache: "no-store"
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.status === 401) {
+      adminPass = "";
+      sessionStorage.removeItem("sol_admin_pass");
+      updateLockUI();
+      throw new Error("انتهت جلسة المسؤول. افتح القفل مجدداً.");
+    }
+    if (!response.ok || !data.reply) throw new Error(data.error || "تعذر الحصول على رد من Gemini.");
+    adminAiHistory.push({ role: "assistant", content: data.reply });
+    if (adminAiHistory.length > 8) adminAiHistory.splice(0, adminAiHistory.length - 8);
+    addAdminAiMessage("assistant", data.reply);
+  } catch (error) {
+    addAdminAiMessage("assistant", "⚠️ " + (error?.message || "حدث خطأ غير متوقع."));
+  } finally {
+    adminAiSend.disabled = false;
+    adminAiSend.innerText = "إرسال إلى Gemini";
+  }
+};
+adminAiInput.addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); adminAiSend.click(); }
+});
+
 
 walletCheckBtn.onclick = async () => {
   if (!adminPass) return alert("يرجى فتح القفل أولاً");
