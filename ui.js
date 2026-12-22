@@ -527,7 +527,7 @@ const terminalRail = el("aside", "nox-terminal-rail");
 terminalRail.setAttribute("aria-label", "Solana Pro Terminal controls");
 const railHandle = el("button", "nox-terminal-rail-handle", "⚡");
 railHandle.type = "button";
-railHandle.setAttribute("aria-label", "إظهار أو إخفاء شريط منصة التداول");
+railHandle.setAttribute("aria-label", "فتح أو إغلاق أدوات منصة التداول");
 railHandle.setAttribute("aria-expanded", "false");
 railHandle.addEventListener("click", () => {
   const expanded = terminalRail.classList.toggle("is-open");
@@ -1856,21 +1856,79 @@ document.head.append(noxbotFinalPolish);
 
 
 
-/* Slim click-to-toggle rail: never expands on hover or focus alone. */
+/* Compact floating action button with an expandable tools panel. */
 const noxRailInteractionStyle = document.createElement("style");
 noxRailInteractionStyle.textContent = `
-  .nox-terminal-rail { position: static !important; top: auto !important; transform: none !important; align-self: flex-start !important; height: auto !important; min-height: 58px !important; max-height: none !important; overflow-y: visible !important; width: 32px !important; padding: 7px 3px !important; gap: 6px !important; }
-  .nox-terminal-rail:hover:not(.is-open), .nox-terminal-rail:focus-within:not(.is-open) { width: 32px !important; align-items: center !important; }
-  .nox-terminal-rail.is-open { width: min(390px,calc(100vw - 12px)) !important; align-items: stretch !important; background: linear-gradient(145deg,rgba(18,37,63,.76),rgba(5,14,29,.70)) !important; border-color: rgba(165,220,255,.38) !important; box-shadow: 0 22px 65px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.18) !important; backdrop-filter: blur(32px) saturate(185%) !important; -webkit-backdrop-filter: blur(32px) saturate(185%) !important; }
-  .nox-terminal-rail > .noxbot-language-wrap { display: none !important; }
-  .nox-terminal-rail.is-open > .noxbot-language-wrap { display: flex !important; }
-  .nox-terminal-rail-handle { flex: 0 0 42px !important; width: 25px !important; min-width: 25px !important; min-height: 42px !important; border-radius: 8px !important; font-size: 14px !important; }
-  .nox-terminal-rail-content { opacity: 0 !important; pointer-events: none !important; transform: translateX(-8px) !important; }
-  .nox-terminal-rail.is-open .nox-terminal-rail-content { opacity: 1 !important; pointer-events: auto !important; transform: translateX(0) !important; }
-  .nox-terminal-rail:focus-within:not(.is-open) .nox-terminal-rail-content { opacity: 0 !important; pointer-events: none !important; }
+  .nox-terminal-rail {
+    position: fixed !important; left: 14px !important; top: 50% !important;
+    right: auto !important; bottom: auto !important; transform: translateY(-50%) !important;
+    z-index: 4500 !important; display: flex !important; flex-direction: column !important;
+    align-items: center !important; justify-content: flex-start !important;
+    width: 54px !important; height: 54px !important; min-height: 54px !important;
+    max-height: 54px !important; max-width: min(390px,calc(100vw - 24px)) !important;
+    overflow: visible !important; gap: 0 !important; padding: 6px !important;
+    border: 1px solid rgba(125,211,252,.36) !important; border-radius: 18px !important;
+    background: linear-gradient(145deg,rgba(18,37,63,.88),rgba(5,14,29,.86)) !important;
+    box-shadow: 0 12px 34px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.16) !important;
+    backdrop-filter: blur(24px) saturate(175%) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(175%) !important;
+    transition: width .22s ease,height .22s ease,background .22s ease !important;
+  }
+  .nox-terminal-rail > .noxbot-language-wrap { display:none !important; }
+  .nox-terminal-rail-handle {
+    display:flex !important; flex:0 0 40px !important; align-items:center !important;
+    justify-content:center !important; width:40px !important; min-width:40px !important;
+    min-height:40px !important; height:40px !important; margin:0 !important; padding:0 !important;
+    border:0 !important; border-radius:12px !important;
+    background:linear-gradient(135deg,#0ecb81,#38bdf8) !important;
+    color:#03111b !important; font-size:19px !important; cursor:pointer !important;
+    box-shadow:0 5px 16px rgba(14,203,129,.2) !important;
+  }
+  .nox-terminal-rail-content { display:none !important; }
+  .nox-terminal-rail.is-open {
+    width:min(390px,calc(100vw - 24px)) !important;
+    height:min(78vh,720px) !important; max-height:min(78vh,720px) !important;
+    align-items:stretch !important; gap:10px !important; padding:10px !important;
+    overflow-x:hidden !important; overflow-y:auto !important;
+    border-radius:18px !important;
+    background:linear-gradient(145deg,rgba(18,37,63,.94),rgba(5,14,29,.94)) !important;
+    box-shadow:0 22px 65px rgba(0,0,0,.48),inset 0 1px 0 rgba(255,255,255,.18) !important;
+  }
+  .nox-terminal-rail.is-open > .noxbot-language-wrap {
+    display:flex !important; flex:0 0 auto !important; align-self:stretch !important;
+    margin:0 0 4px !important;
+  }
+  .nox-terminal-rail.is-open .nox-terminal-rail-content {
+    display:flex !important; min-width:0 !important; flex-direction:column !important;
+    align-items:stretch !important; gap:12px !important; padding:2px 4px 12px !important;
+    opacity:1 !important; pointer-events:auto !important; transform:none !important;
+  }
+  .nox-terminal-rail .pro-brand { flex-wrap:wrap !important; gap:8px !important; }
+  .nox-terminal-rail .pro-nav-actions { display:flex !important; flex-direction:column !important; align-items:stretch !important; gap:7px !important; }
+  .nox-terminal-rail .pro-nav-actions > * { width:100% !important; justify-content:center !important; }
+  .nox-terminal-rail .pro-nav-actions .pro-btn { min-height:36px !important; }
+  .nox-terminal-rail #quick-execution-panel { width:100% !important; min-width:0 !important; padding:14px !important; border-radius:18px !important; }
+  .nox-terminal-rail #quick-execution-panel .pro-panel-header { flex-wrap:wrap !important; }
+  .nox-terminal-rail #quick-execution-panel .pro-trade-pills { display:grid !important; }
+  .nox-terminal-rail #quick-execution-panel .pro-nav-actions { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+  .nox-terminal-rail #quick-execution-panel .pro-nav-actions > * { width:auto !important; }
+  .nox-terminal-rail #quick-execution-panel input,
+  .nox-terminal-rail #quick-execution-panel select { width:100% !important; min-width:0 !important; }
+  @media(max-width:600px) {
+    .nox-terminal-rail { left:8px !important; }
+    .nox-terminal-rail.is-open { width:min(390px,calc(100vw - 16px)) !important; }
+  }
+  @media(prefers-reduced-motion:reduce) { .nox-terminal-rail { transition:none !important; } }
 `;
 document.head.append(noxRailInteractionStyle);
-
+document.addEventListener("pointerdown", event => {
+  const rail = document.querySelector(".nox-terminal-rail");
+  if (rail && rail.classList.contains("is-open") && !rail.contains(event.target)) {
+    rail.classList.remove("is-open");
+    const handle = rail.querySelector(".nox-terminal-rail-handle");
+    if (handle) handle.setAttribute("aria-expanded","false");
+  }
+});
 /* Noxbot AI Support widget — multilingual interactive edition */
 (() => {
   if (document.getElementById("nox-ai-support-launcher")) return;
