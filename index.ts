@@ -946,7 +946,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     "/api/bots/admin/settings", "/api/bots/engine-status"
   ]);
   if (COLLECTIVE_SERVICE_HOSTPORT &&
-      (url.pathname === "/collective" || url.pathname === "/collective/" || collectiveApiPaths.has(url.pathname))) {
+      (url.pathname === "/collective" || url.pathname === "/collective/" || url.pathname === "/account" || collectiveApiPaths.has(url.pathname))) {
     const targetPath = url.pathname === "/collective" || url.pathname === "/collective/" ? "/" : url.pathname;
     const targetUrl = `http://${COLLECTIVE_SERVICE_HOSTPORT}${targetPath}${url.search}`;
     try {
