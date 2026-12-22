@@ -103,6 +103,43 @@ async function fetchTrendingPools(): Promise<MarketPool[]> {
   }
 }
 
+async function fetchManualPools(addresses: string[]): Promise<MarketPool[]> {
+  const valid = [...new Set(addresses)]
+    .filter(address => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address))
+    .slice(0, 10);
+  if (!valid.length) return [];
+  const response = await fetch("https://api.dexscreener.com/latest/dex/tokens/" + valid.join(","), {
+    headers: { "Accept": "application/json" },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!response.ok) throw new Error(`Manual token scanner HTTP ${response.status}`);
+  const payload = await response.json();
+  const pairs = Array.isArray(payload?.pairs) ? payload.pairs : [];
+  return pairs.filter((pair: any) => pair?.chainId === "solana")
+    .map((pair: any): MarketPool | null => {
+      const address = String(pair?.baseToken?.address ?? "");
+      const liquidity = numeric(pair?.liquidity?.usd);
+      const price = numeric(pair?.priceUsd);
+      if (!address || !price || liquidity <= 0) return null;
+      const createdAt = numeric(pair?.pairCreatedAt) > 0 ? new Date(numeric(pair.pairCreatedAt)).toISOString() : null;
+      return {
+        name: String(pair?.baseToken?.name ?? address).slice(0, 100),
+        address,
+        price,
+        change1h: numeric(pair?.priceChange?.h1),
+        change6h: numeric(pair?.priceChange?.h6),
+        change24h: numeric(pair?.priceChange?.h24),
+        volume1h: numeric(pair?.volume?.h1),
+        volume24h: numeric(pair?.volume?.h24),
+        liquidity,
+        createdAt,
+        ageHours: poolAgeHours(createdAt)
+      };
+    }).filter((pool: MarketPool | null): pool is MarketPool => Boolean(pool))
+    .filter((pool: MarketPool) => pool.liquidity >= 1000)
+    .sort((a: MarketPool, b: MarketPool) => b.liquidity - a.liquidity);
+}
+
 function rankForBot(id: BotId, pool: MarketPool): number {
   const activity = Math.min(40, (pool.volume1h / Math.max(pool.liquidity, 1)) * 100);
   if (id === "volatility") return Math.abs(pool.change1h) >= 4 ? Math.min(100, 45 + Math.abs(pool.change1h) * 3 + activity / 3) : 0;
