@@ -1064,7 +1064,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       }
       const safeLogs = logs.slice(-25).map((entry: any) => String(entry?.message ?? entry).slice(0, 300)
         .replace(/\b[1-9A-HJ-NP-Za-km-z]{32,90}\b/g, "[REDACTED_ADDRESS_OR_SIGNATURE]")
-        .replace(/(?:api[_-]?key|secret|private[_-]?key|password|token)\s*[:=]\s*[^\s,;]+/gi, "$1=[REDACTED]"));
+        .replace(/(api[_-]?key|secret|private[_-]?key|password|token)\s*[:=]\s*[^\s,;]+/gi, "$1=[REDACTED]"));
       const snapshot = {
         capturedAt: new Date().toISOString(),
         app: { paused: isPaused, position: pos, lastPrice, entryPrice, rsi: currentRSI, totalPnL, dailyPnL, winCount, lossCount, consecutiveLosses, activeSource },
