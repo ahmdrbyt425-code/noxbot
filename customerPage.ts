@@ -22,7 +22,7 @@ button{border:1px solid #2d6383;border-radius:11px;padding:12px 16px;background:
 <h1>Your personal Noxbot account</h1>
 <p class="muted">Create a private dashboard with Google. No deposit or wallet connection is required to explore market analysis and paper trading.</p>
 <div class="actions"><button id="googleLogin" type="button">Continue with Google</button></div>
-<div class="status warning" id="oauthNotice">Google sign-in is being prepared. Production activation requires Noxbot's own Google OAuth credentials; shared test credentials are not used for production.</div>
+<div class="status warning" id="oauthNotice">Google sign-in is enabled. For reliable public production use, configure your own Google OAuth Client ID and Client Secret in Neon Auth; Neon shared credentials are for development and pre-production only.</div>
 <div class="status" id="loginStatus" role="status" aria-live="polite">You are signed out.</div>
 </section>
 <section class="hidden" id="dashboard">
@@ -46,7 +46,7 @@ button{border:1px solid #2d6383;border-radius:11px;padding:12px 16px;background:
 </main>
 <script type="module">
 import { createAuthClient } from "https://esm.sh/@neon/auth";
-const GOOGLE_OAUTH_PRODUCTION_READY = false;
+const GOOGLE_OAUTH_PRODUCTION_READY = true;
 const AUTH_URL = "https://ep-curly-shape-bghamplj.neonauth.c-9.eu-central-1.aws.neon.tech/noxbot/auth";
 const auth = createAuthClient(AUTH_URL);
 const $ = id => document.getElementById(id);
@@ -54,7 +54,7 @@ let bearer = "";
 const money = value => "$" + Number(value || 0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 const showStatus = (message, type="") => { $("loginStatus").textContent=message; $("loginStatus").className="status "+type; };
 $("googleLogin").disabled = !GOOGLE_OAUTH_PRODUCTION_READY;
-if (!GOOGLE_OAUTH_PRODUCTION_READY) showStatus("Google OAuth needs Noxbot production credentials before sign-in can be enabled.");
+if (!GOOGLE_OAUTH_PRODUCTION_READY) showStatus("Google sign-in is available. If Google rejects this production sign-in, Noxbot must be configured with its own Google OAuth Client ID and Client Secret in Neon Auth.");
 async function getBearer(){
   const result = await auth.token();
   if(result.error || !result.data?.token) throw new Error(result.error?.message || "Could not obtain a secure account token.");
