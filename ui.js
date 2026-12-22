@@ -858,12 +858,16 @@ multiBotStyle.textContent = `
 .multi-bot-admin{display:none;gap:9px;padding:13px;border:1px solid rgba(245,158,11,.22);border-radius:14px;background:rgba(120,70,8,.08)}
 .multi-bot-empty{color:#9fb4cc;font-size:11px;padding:8px}
 @media(max-width:760px){.multi-bots-modes,.multi-bots-grid{grid-template-columns:1fr}.multi-bot-candidate{grid-template-columns:minmax(0,1fr) auto}}
+.multi-bots-panel .multi-bot-portfolio{display:grid;gap:10px}
+.multi-bots-panel .multi-bot-portfolio .multi-bots-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:760px){.multi-bots-panel .multi-bot-portfolio .multi-bots-grid{grid-template-columns:1fr}}
+
 `;
 document.head.append(multiBotStyle);
 const multiBotsPanel = el("section","multi-bots-panel");
 const multiBotsHead = el("div","multi-bots-head");
 const multiBotsTitleWrap = el("div","");
-multiBotsTitleWrap.append(el("h2","","🧠 Noxbot Multi-Bot Ecosystem"),el("div","multi-bots-sub","خمسة محركات متخصصة لاكتشاف الفرص الساخنة — مراقبة وتحليل تجريبي فقط."));
+multiBotsTitleWrap.append(el("h2","","🧠 Noxbot Multi-Bot Ecosystem"),el("div","multi-bots-sub","خمسة محركات مستقلة للتداول الافتراضي، يشرف عليها منسّق مخاطر مركزي."));
 const multiBotsStatus = el("span","collective-status","● جارٍ الاتصال بماسح السوق");
 multiBotsHead.append(multiBotsTitleWrap,multiBotsStatus);
 const multiBotsModes = el("div","multi-bots-modes");
@@ -878,6 +882,7 @@ for(const [title,desc] of [
 }
 const multiBotsClientLabel=el("div","multi-bots-sub","اختيار البوتات على هذا الجهاز:");
 const multiBotsClientControls=el("div","multi-bot-controls");
+const multiBotsPortfolio=el("div","multi-bot-portfolio");
 const multiBotsManualRow=el("div","multi-bot-controls");
 const multiBotsManualInput=el("input","");
 multiBotsManualInput.type="text";
@@ -895,8 +900,8 @@ const multiBotsAdminSave=el("button","pro-btn","حفظ إعدادات البوت
 multiBotsAdminSave.type="button";
 multiBotsAdminControls.append(multiBotsAdminTitle,multiBotsAdminButtons,multiBotsAdminSave);
 const multiBotsGrid=el("div","multi-bots-grid");
-const multiBotsDisclaimer=el("div","multi-bots-sub","تنبيه: هذه النتائج قوائم مراقبة مبنية على بيانات السوق وليست توصيات شراء أو بيع. لا تُرسل المنصة أي أوامر تداول عبر هذه البوتات. اختيار العميل الحالي محفوظ محليًا على هذا الجهاز؛ مزامنته بين الأجهزة تتطلب حسابات مستخدمين.");
-multiBotsPanel.append(multiBotsHead,multiBotsModes,multiBotsClientLabel,multiBotsClientControls,multiBotsManualRow,multiBotsManualChips,multiBotsAdminControls,multiBotsGrid,multiBotsDisclaimer);
+const multiBotsDisclaimer=el("div","multi-bots-sub","كل الأرصدة والصفقات المعروضة افتراضية بالكامل (10,000 USDC تجريبي لكل بوت عند إنشاء الحساب). لا توجد أوامر حقيقية ولا يتم استخدام أموال العملاء أو محفظة الصندوق.");
+multiBotsPanel.append(multiBotsHead,multiBotsModes,multiBotsClientLabel,multiBotsClientControls,multiBotsPortfolio,multiBotsManualRow,multiBotsManualChips,multiBotsAdminControls,multiBotsGrid,multiBotsDisclaimer);
 
 document.body.append(landingHero, navbar, topRow, bottomRow, collectivePanel, multiBotsPanel);
 const startupFallback = document.getElementById("nox-startup-fallback");
@@ -906,6 +911,7 @@ if (startupFallback) startupFallback.remove();
 let adminPass = sessionStorage.getItem("sol_admin_pass") || "";
 
 let multiBotSnapshot = null;
+let userBotAccount = null;
 let manualTokenAddresses = [];
 try {
   const savedTokens = JSON.parse(localStorage.getItem("noxbot_manual_tokens") || "[]");
@@ -919,22 +925,42 @@ try {
 const knownBotIds = ["volatility","momentum","scalper","breakout","meme"];
 if (!selectedClientBots.size) selectedClientBots = new Set(knownBotIds);
 
+function walletSessionToken() { return sessionStorage.getItem("noxbot_wallet_session") || ""; }
+
+async function saveClientBotPreferences() {
+  const token = walletSessionToken();
+  localStorage.setItem("noxbot_selected_bots", JSON.stringify([...selectedClientBots]));
+  localStorage.setItem("noxbot_manual_tokens", JSON.stringify(manualTokenAddresses));
+  if (!token) return false;
+  const response = await fetch("/api/bots/preferences", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+    body: JSON.stringify({ enabledBots: [...selectedClientBots], manualTokenAddresses }),
+    cache: "no-store"
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "تعذر حفظ إعدادات حسابك.");
+  userBotAccount = result.account;
+  return true;
+}
+
 function renderManualTokenChips() {
   multiBotsManualChips.replaceChildren();
   for(const address of manualTokenAddresses) {
     const chip=el("button","",address.slice(0,6)+"…"+address.slice(-5)+" ×");
     chip.type="button"; chip.title="إزالة العملة من قائمة المراقبة";
-    chip.onclick=()=>{manualTokenAddresses=manualTokenAddresses.filter(item=>item!==address);localStorage.setItem("noxbot_manual_tokens",JSON.stringify(manualTokenAddresses));renderManualTokenChips();refreshMultiBots();};
+    chip.onclick=async()=>{manualTokenAddresses=manualTokenAddresses.filter(item=>item!==address);try{await saveClientBotPreferences();renderManualTokenChips();refreshMultiBots();}catch(error){alert(error.message||"تعذر حفظ القائمة");}};
     multiBotsManualChips.append(chip);
   }
 }
-multiBotsManualAdd.onclick=()=>{
+multiBotsManualAdd.onclick=async()=>{
   const address=multiBotsManualInput.value.trim();
   if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) return alert("أدخل عنوان Solana صحيحًا.");
   if(manualTokenAddresses.includes(address)) return alert("هذه العملة موجودة بالفعل.");
   if(manualTokenAddresses.length>=10) return alert("يمكن مراقبة 10 عناوين يدويًا كحد أقصى.");
-  manualTokenAddresses.push(address); localStorage.setItem("noxbot_manual_tokens",JSON.stringify(manualTokenAddresses));
-  multiBotsManualInput.value=""; renderManualTokenChips(); refreshMultiBots();
+  manualTokenAddresses.push(address);
+  try { await saveClientBotPreferences(); multiBotsManualInput.value=""; renderManualTokenChips(); refreshMultiBots(); }
+  catch(error) { manualTokenAddresses.pop(); alert(error.message||"تعذر حفظ القائمة"); }
 };
 multiBotsManualInput.addEventListener("keydown",event=>{if(event.key==="Enter"){event.preventDefault();multiBotsManualAdd.click();}});
 renderManualTokenChips();
@@ -951,25 +977,52 @@ function renderMultiBotPanel(snapshot) {
     const button = el("button", selectedClientBots.has(bot.id) ? "active" : "", bot.name.replace("Noxbot ",""));
     button.type = "button";
     button.disabled = !enabled.has(bot.id);
-    button.title = enabled.has(bot.id) ? "إظهار أو إخفاء هذا البوت على هذا الجهاز" : "هذا البوت غير متاح حاليًا";
-    button.onclick = () => {
+    button.title = enabled.has(bot.id) ? "اختيار هذا البوت لحسابك" : "هذا البوت غير متاح حاليًا";
+    button.onclick = async () => {
       if (selectedClientBots.has(bot.id)) selectedClientBots.delete(bot.id);
       else selectedClientBots.add(bot.id);
-      localStorage.setItem("noxbot_selected_bots", JSON.stringify([...selectedClientBots]));
-      renderMultiBotPanel(snapshot);
+      try { await saveClientBotPreferences(); renderMultiBotPanel(snapshot); }
+      catch(error) { alert(error.message || "تعذر حفظ اختيار البوت"); }
     };
     multiBotsClientControls.append(button);
   }
   multiBotsAdminButtons.replaceChildren();
   for (const bot of bots) {
     const button=el("button",enabled.has(bot.id)?"active":"", (enabled.has(bot.id)?"✓ ":"＋ ")+bot.name.replace("Noxbot ",""));
-    button.type="button";
+    button.type="button"; button.dataset.botId=bot.id;
     button.onclick=()=> {
       if(enabled.has(bot.id)) enabled.delete(bot.id); else enabled.add(bot.id);
       snapshot.settings.enabledBots=[...enabled];
       renderMultiBotPanel(snapshot);
     };
     multiBotsAdminButtons.append(button);
+  }
+  multiBotsPortfolio.replaceChildren();
+  if (userBotAccount) {
+    multiBotsPortfolio.append(el("div","multi-bots-sub","محافظ التداول الافتراضي المنفصلة — رصيد ابتدائي 10,000 USDC لكل بوت"));
+    const accountGrid=el("div","multi-bots-grid");
+    for (const account of userBotAccount.accounts || []) {
+      const card=el("article","multi-bot-card");
+      const botName=bots.find(bot=>bot.id===account.botId)?.name || account.botId;
+      const header=el("div","multi-bot-title");
+      header.append(el("strong","",botName),el("span","multi-bot-pill","PAPER"));
+      const pnl=Number(account.realizedPnlUsdc||0);
+      card.append(header,
+        el("div","multi-bot-meta","النقد المتاح: $"+Number(account.cashBalanceUsdc||0).toFixed(2)),
+        el("div",pnl>=0?"multi-bot-score":"multi-bot-meta","الربح/الخسارة المحققة: "+(pnl>=0?"+":"")+"$"+pnl.toFixed(2)));
+      accountGrid.append(card);
+    }
+    multiBotsPortfolio.append(accountGrid);
+    const openPositions=userBotAccount.openPositions||[];
+    multiBotsPortfolio.append(el("div","multi-bots-sub","الصفقات الافتراضية المفتوحة: "+openPositions.length));
+    for(const position of openPositions.slice(0,8)) {
+      const line=el("div","multi-bot-candidate");
+      line.append(el("span","multi-bot-meta",position.token_name+" • "+position.bot_id+" • دخول $"+Number(position.entry_price).toPrecision(7)),
+        el("span","multi-bot-score","$"+Number(position.invested_usdc).toFixed(2)));
+      multiBotsPortfolio.append(line);
+    }
+  } else {
+    multiBotsPortfolio.append(el("div","multi-bot-empty","اربط محفظتك من صفحة الصندوق ووقّع طلب الدخول لمزامنة اختياراتك وحساباتك الافتراضية بين أجهزتك."));
   }
   multiBotsGrid.replaceChildren();
   for (const bot of bots) {
@@ -1001,7 +1054,26 @@ function renderMultiBotPanel(snapshot) {
 
 async function refreshMultiBots() {
   try {
-    const query=manualTokenAddresses.length?"?tokens="+encodeURIComponent(manualTokenAddresses.join(",")):"";\n    const response=await fetch("/api/multi-bots"+query,{cache:"no-store"});
+    const token=walletSessionToken();
+    if(token) {
+      const accountResponse=await fetch("/api/bots/me",{headers:{"Authorization":"Bearer "+token},cache:"no-store"});
+      if(accountResponse.ok) {
+        userBotAccount=await accountResponse.json();
+        selectedClientBots=new Set(userBotAccount.preferences?.enabledBots||knownBotIds);
+        manualTokenAddresses=Array.isArray(userBotAccount.preferences?.manualTokenAddresses)?userBotAccount.preferences.manualTokenAddresses:[];
+        localStorage.setItem("noxbot_selected_bots",JSON.stringify([...selectedClientBots]));
+        localStorage.setItem("noxbot_manual_tokens",JSON.stringify(manualTokenAddresses));
+        renderManualTokenChips();
+      } else {
+        userBotAccount=null;
+        if(accountResponse.status===401) {
+          sessionStorage.removeItem("noxbot_wallet_session");
+          sessionStorage.removeItem("noxbot_wallet_address");
+        }
+      }
+    } else userBotAccount=null;
+    const query=manualTokenAddresses.length?"?tokens="+encodeURIComponent(manualTokenAddresses.join(",")):"";
+    const response=await fetch("/api/multi-bots"+query,{cache:"no-store"});
     const data=await response.json();
     if(!response.ok) throw new Error(data.error||"Scanner unavailable");
     renderMultiBotPanel(data);
@@ -1012,14 +1084,10 @@ async function refreshMultiBots() {
 }
 multiBotsAdminSave.onclick=async()=>{
   if(!adminPass) return alert("افتح قفل المسؤول أولاً.");
-  const enabled=[...multiBotsAdminButtons.querySelectorAll("button.active")].map(button=>{
-    const label=button.innerText.replace(/^✓ /,"");
-    const found=multiBotSnapshot?.bots?.find(bot=>bot.name.replace("Noxbot ","")===label);
-    return found?.id;
-  }).filter(Boolean);
+  const enabled=[...multiBotsAdminButtons.querySelectorAll("button.active")].map(button=>button.dataset.botId).filter(Boolean);
   multiBotsAdminSave.disabled=true;
   try{
-    const response=await fetch("/api/multi-bots/config",{
+    const response=await fetch("/api/bots/admin/settings",{
       method:"POST",
       headers:{"Content-Type":"application/json","x-admin-pass":adminPass},
       body:JSON.stringify({operationMode:"hybrid",coinMode:"both",customerChoice:true,enabledBots:enabled}),
@@ -1028,7 +1096,7 @@ multiBotsAdminSave.onclick=async()=>{
     const result=await response.json();
     if(!response.ok) throw new Error(result.error||"تعذر حفظ الإعدادات");
     await refreshMultiBots();
-    alert("تم حفظ صلاحيات البوتات على الخادم. التنفيذ الحقيقي ما زال مقفولًا.");
+    alert("تم حفظ إعدادات البوتات في قاعدة البيانات. التداول الحقيقي ما زال مقفولًا.");
   }catch(error){alert("⚠️ "+(error?.message||"تعذر حفظ الإعدادات"))}
   finally{multiBotsAdminSave.disabled=false}
 };
