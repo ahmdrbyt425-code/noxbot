@@ -1859,7 +1859,7 @@ document.head.append(noxbotFinalPolish);
 /* Slim click-to-toggle rail: never expands on hover or focus alone. */
 const noxRailInteractionStyle = document.createElement("style");
 noxRailInteractionStyle.textContent = `
-  .nox-terminal-rail { position: absolute !important; top: 140px !important; transform: none !important; height: min(82vh, 700px) !important; max-height: 700px !important; width: 32px !important; padding: 7px 3px !important; gap: 6px !important; }
+  .nox-terminal-rail { position: static !important; top: auto !important; transform: none !important; align-self: flex-start !important; height: auto !important; min-height: 58px !important; max-height: none !important; overflow-y: visible !important; width: 32px !important; padding: 7px 3px !important; gap: 6px !important; }
   .nox-terminal-rail:hover:not(.is-open), .nox-terminal-rail:focus-within:not(.is-open) { width: 32px !important; align-items: center !important; }
   .nox-terminal-rail.is-open { width: min(390px,calc(100vw - 12px)) !important; align-items: stretch !important; background: linear-gradient(145deg,rgba(18,37,63,.76),rgba(5,14,29,.70)) !important; border-color: rgba(165,220,255,.38) !important; box-shadow: 0 22px 65px rgba(0,0,0,.42),inset 0 1px 0 rgba(255,255,255,.18) !important; backdrop-filter: blur(32px) saturate(185%) !important; -webkit-backdrop-filter: blur(32px) saturate(185%) !important; }
   .nox-terminal-rail > .noxbot-language-wrap { display: none !important; }
