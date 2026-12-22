@@ -1222,7 +1222,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
 
   if (url.pathname === "/api/multi-bots" && req.method === "GET") {
     try {
-      const snapshot = await getMultiBotSnapshot();
+      const manualTokens = (url.searchParams.get("tokens") || "").split(",").filter(Boolean).slice(0, 10);\n      const snapshot = await getMultiBotSnapshot(manualTokens);
       return Response.json(snapshot, { headers: { "Cache-Control": "no-store" } });
     } catch (error) {
       return Response.json({ error: error instanceof Error ? error.message : "Multi-bot scanner unavailable" }, {
