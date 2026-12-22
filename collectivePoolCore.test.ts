@@ -17,6 +17,30 @@ function equal(actual: unknown, expected: unknown, message: string) {
   assert(actual === expected, `${message}: expected ${String(expected)}, got ${String(actual)}`);
 }
 
+Deno.test("pro-rata allocation rejects negative, duplicate, and blank wallet weights", () => {
+  for (const weights of [
+    [{ wallet: "A", investedLamports: 10n }, { wallet: "B", investedLamports: -1n }],
+    [{ wallet: "A", investedLamports: 10n }, { wallet: "A", investedLamports: 5n }],
+    [{ wallet: " ", investedLamports: 10n }],
+  ]) {
+    let threw = false;
+    try { allocateProRata(10n, weights); } catch { threw = true; }
+    assert(threw, "invalid allocation weights must be rejected");
+  }
+});
+
+Deno.test("pro-rata allocation denominator includes only eligible positive weights", () => {
+  const result = allocateProRata(100n, [
+    { wallet: "A", investedLamports: 3n },
+    { wallet: "B", investedLamports: 1n },
+    { wallet: "C", investedLamports: 0n },
+  ]);
+  equal(result.get("A"), 75n, "A share");
+  equal(result.get("B"), 25n, "B share");
+  equal(result.has("C"), false, "zero weight excluded");
+  equal([...result.values()].reduce((a, b) => a + b, 0n), 100n, "all value conserved");
+});
+
 Deno.test("SOL conversion uses exact integer lamports", () => {
   equal(parseSolToLamports("1.000000001"), 1_000_000_001n, "parse");
   equal(formatLamports(1_230_000_000n), "1.23", "format");
