@@ -320,6 +320,7 @@ async function openPaperPosition(wallet: string, botId: BotId, candidate: any, r
   const entryPrice = Number(candidate.price) * (1 + risk.simulatedSlippagePct);
   if (!Number.isFinite(entryPrice) || entryPrice <= 0) return false;
   return await sql.begin(async tx => {
+    await tx`SELECT pg_advisory_xact_lock(hashtext(${wallet}), hashtext(${String(candidate.address).toLowerCase()}))`;
     const alreadyOpen = await tx`
       SELECT position_id FROM bot_paper_positions
       WHERE wallet = ${wallet} AND token_address = ${candidate.address} AND status = 'open'
@@ -366,6 +367,28 @@ async function openPaperPosition(wallet: string, botId: BotId, candidate: any, r
     `;
     return true;
   });
+}
+
+function coordinateBotSignals(bots: Map<string, any>, activeBots: BotId[]) {
+  const grouped = new Map<string, { candidate: any; botId: BotId; supportingBots: BotId[]; combinedScore: number; maxScore: number }>();
+  for (const botId of activeBots) {
+    const bot = bots.get(botId);
+    if (!bot?.enabled) continue;
+    for (const candidate of bot.candidates || []) {
+      if (Number(candidate.score) < 60 || Number(candidate.change1h) < 1.5 || Number(candidate.liquidity) < 25000) continue;
+      const key = String(candidate.address).toLowerCase();
+      const current = grouped.get(key);
+      if (!current) grouped.set(key, { candidate, botId, supportingBots: [botId], combinedScore: Number(candidate.score), maxScore: Number(candidate.score) });
+      else {
+        current.supportingBots.push(botId);
+        current.combinedScore += Number(candidate.score);
+        if (Number(candidate.score) > current.maxScore) { current.maxScore = Number(candidate.score); current.botId = botId; current.candidate = candidate; }
+      }
+    }
+  }
+  return [...grouped.values()]
+    .map(signal => ({ ...signal, consensusScore: Math.min(100, Math.round(signal.maxScore + (signal.supportingBots.length - 1) * 5)) }))
+    .sort((a, b) => b.supportingBots.length - a.supportingBots.length || b.consensusScore - a.consensusScore || b.combinedScore - a.combinedScore);
 }
 
 async function runPaperTradingCycle() {
@@ -442,16 +465,13 @@ async function runPaperTradingCycle() {
         continue;
       }
 
-      for (const botId of activeBots) {
-        const bot: any = bots.get(botId);
-        if (!bot?.enabled) continue;
-        const candidates = (bot.candidates || [])
-          .filter((candidate: any) => Number(candidate.score) >= 60 && Number(candidate.change1h) >= 1.5 && Number(candidate.liquidity) >= 25000)
-          .sort((a: any, b: any) => Number(b.score) - Number(a.score));
-        for (const candidate of candidates.slice(0, 3)) {
-          const opened = await openPaperPosition(wallet, botId, candidate, risk);
-          if (opened) break;
-        }
+      // One coordinator merges all enabled bot signals; one serial executor submits
+      // at most one paper entry per token for this customer wallet.
+      let openedByCoordinator = 0;
+      for (const signal of coordinateBotSignals(bots, activeBots).slice(0, 15)) {
+        const opened = await openPaperPosition(wallet, signal.botId, signal.candidate, risk);
+        if (opened) openedByCoordinator++;
+        if (openedByCoordinator >= risk.maxOpenPositionsPerWallet) break;
       }
     }
     lastPaperCycleAt = new Date().toISOString();
