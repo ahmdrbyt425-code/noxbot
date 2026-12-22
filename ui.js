@@ -1853,125 +1853,68 @@ noxbotFinalPolish.textContent = `
 document.head.append(noxbotFinalPolish);
 
 
-/* Noxbot AI Support widget */
+
+/* Slim click-to-toggle rail: never expands on hover or focus alone. */
+const noxRailInteractionStyle = document.createElement("style");
+noxRailInteractionStyle.textContent = `
+  .nox-terminal-rail { width: 32px !important; padding: 7px 3px !important; gap: 6px !important; }
+  .nox-terminal-rail:hover:not(.is-open), .nox-terminal-rail:focus-within:not(.is-open) { width: 32px !important; align-items: center !important; }
+  .nox-terminal-rail.is-open { width: min(390px,calc(100vw - 12px)) !important; align-items: stretch !important; }
+  .nox-terminal-rail > .noxbot-language-wrap { display: none !important; }
+  .nox-terminal-rail.is-open > .noxbot-language-wrap { display: flex !important; }
+  .nox-terminal-rail-handle { flex: 0 0 42px !important; width: 25px !important; min-width: 25px !important; min-height: 42px !important; border-radius: 8px !important; font-size: 14px !important; }
+  .nox-terminal-rail-content { opacity: 0 !important; pointer-events: none !important; transform: translateX(-8px) !important; }
+  .nox-terminal-rail.is-open .nox-terminal-rail-content { opacity: 1 !important; pointer-events: auto !important; transform: translateX(0) !important; }
+  .nox-terminal-rail:focus-within:not(.is-open) .nox-terminal-rail-content { opacity: 0 !important; pointer-events: none !important; }
+`;
+document.head.append(noxRailInteractionStyle);
+
+/* Noxbot AI Support widget — multilingual interactive edition */
 (() => {
   if (document.getElementById("nox-ai-support-launcher")) return;
-  const language = (() => { try { return localStorage.getItem("noxbot-language") || document.documentElement.lang || "en"; } catch { return "en"; } })();
-  const ar = language.toLowerCase().startsWith("ar");
-  const labels = ar
-    ? {open:"الدعم الفني الذكي",title:"Noxbot AI Support",sub:"مساعدك الفني متاح للمساعدة",welcome:"مرحبًا! أنا مساعد الدعم الفني لـ Noxbot. كيف يمكنني مساعدتك؟",placeholder:"اكتب سؤالك هنا...",send:"إرسال",disclaimer:"لا ترسل أبدًا العبارة السرية أو المفتاح الخاص أو كلمة مرور المحفظة.",thinking:"أفكر...",error:"تعذر الوصول إلى المساعد الآن. حاول مرة أخرى بعد قليل.",close:"إغلاق"}
-    : {open:"AI Support",title:"Noxbot AI Support",sub:"Your technical assistant",welcome:"Hello! I’m Noxbot’s AI support assistant. How can I help you today?",placeholder:"Type your question...",send:"Send",disclaimer:"Never share your recovery phrase, private key, or wallet password.",thinking:"Thinking...",error:"The assistant is unavailable right now. Please try again shortly.",close:"Close"};
-  const style = document.createElement("style");
-  style.textContent = [
-    "#nox-ai-support-launcher{position:fixed;right:20px;bottom:20px;z-index:2100;border:1px solid rgba(110,231,183,.45);border-radius:999px;padding:13px 17px;background:linear-gradient(120deg,#10b981,#0891b2);color:#031b20;font:800 14px system-ui;box-shadow:0 12px 32px rgba(0,0,0,.38);cursor:pointer}",
-    "#nox-ai-support-panel{position:fixed;right:20px;bottom:82px;z-index:2100;width:min(390px,calc(100vw - 24px));height:min(590px,76vh);display:none;flex-direction:column;overflow:hidden;border:1px solid rgba(56,189,248,.35);border-radius:19px;background:#081426;color:#eef7ff;box-shadow:0 24px 70px rgba(0,0,0,.55);font:14px/1.55 system-ui}",
-    "#nox-ai-support-panel.open{display:flex}",
-    "#nox-ai-support-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 15px;background:linear-gradient(120deg,rgba(16,185,129,.18),rgba(8,145,178,.16));border-bottom:1px solid rgba(148,163,184,.16)}",
-    "#nox-ai-support-head strong{display:block;font-size:14px}#nox-ai-support-head small{color:#9fb5cc;font-size:11px}",
-    "#nox-ai-support-close{border:0;border-radius:9px;background:rgba(255,255,255,.09);color:#eaf6ff;padding:6px 10px;font-size:18px;cursor:pointer}",
-    "#nox-ai-support-messages{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}",
-    ".nox-ai-support-bubble{max-width:88%;padding:10px 12px;border-radius:13px;white-space:pre-wrap;overflow-wrap:anywhere}",
-    ".nox-ai-support-bubble.user{align-self:flex-end;background:#0d6659;color:#effff9;border-bottom-right-radius:4px}",
-    ".nox-ai-support-bubble.assistant{align-self:flex-start;background:#14263d;color:#e8f3ff;border:1px solid rgba(148,163,184,.12);border-bottom-left-radius:4px}",
-    ".nox-ai-support-bubble.error{border-color:rgba(248,113,113,.35);color:#fecaca}",
-    "#nox-ai-support-disclaimer{padding:7px 13px;color:#91a7bf;font-size:10px;border-top:1px solid rgba(148,163,184,.12)}",
-    "#nox-ai-support-form{display:flex;gap:8px;padding:10px 12px 13px;border-top:1px solid rgba(148,163,184,.14)}",
-    "#nox-ai-support-input{flex:1;min-width:0;min-height:42px;max-height:100px;resize:vertical;border:1px solid #29435e;border-radius:11px;background:#0b1b2e;color:#f2f8ff;padding:9px 11px;font:13px system-ui;outline:none}",
-    "#nox-ai-support-input:focus{border-color:#38bdf8}",
-    "#nox-ai-support-send{border:0;border-radius:11px;padding:0 14px;background:linear-gradient(120deg,#34d399,#0e9f8a);color:#04251d;font-weight:900;cursor:pointer}",
-    "#nox-ai-support-send:disabled{opacity:.45;cursor:wait}",
-    "@media(max-width:600px){#nox-ai-support-launcher{right:12px;bottom:12px;padding:11px 14px}#nox-ai-support-panel{right:8px;bottom:68px;width:calc(100vw - 16px);height:min(72vh,590px)}}"
-  ].join("\n");
-  document.head.append(style);
-  const launcher = document.createElement("button");
-  launcher.id = "nox-ai-support-launcher";
-  launcher.type = "button";
-  launcher.textContent = "🤖 " + labels.open;
-  launcher.setAttribute("aria-label", labels.open);
-  const panel = document.createElement("section");
-  panel.id = "nox-ai-support-panel";
-  panel.dir = ar ? "rtl" : "ltr";
-  const head = document.createElement("div");
-  head.id = "nox-ai-support-head";
-  const heading = document.createElement("div");
-  const title = document.createElement("strong");
-  title.textContent = "🤖 " + labels.title;
-  const subtitle = document.createElement("small");
-  subtitle.textContent = labels.sub;
-  heading.append(title, subtitle);
-  const close = document.createElement("button");
-  close.id = "nox-ai-support-close";
-  close.type = "button";
-  close.textContent = "×";
-  close.setAttribute("aria-label", labels.close);
-  head.append(heading, close);
-  const messages = document.createElement("div");
-  messages.id = "nox-ai-support-messages";
-  const disclaimer = document.createElement("div");
-  disclaimer.id = "nox-ai-support-disclaimer";
-  disclaimer.textContent = "🔒 " + labels.disclaimer;
-  const form = document.createElement("form");
-  form.id = "nox-ai-support-form";
-  const input = document.createElement("textarea");
-  input.id = "nox-ai-support-input";
-  input.rows = 1;
-  input.maxLength = 1600;
-  input.placeholder = labels.placeholder;
-  input.setAttribute("aria-label", labels.placeholder);
-  const send = document.createElement("button");
-  send.id = "nox-ai-support-send";
-  send.type = "submit";
-  send.textContent = labels.send;
-  form.append(input, send);
-  panel.append(head, messages, disclaimer, form);
-  document.body.append(launcher, panel);
-  const history = [];
-  const addMessage = (role, content, extraClass = "") => {
-    const bubble = document.createElement("div");
-    bubble.className = "nox-ai-support-bubble " + role + (extraClass ? " " + extraClass : "");
-    bubble.textContent = content;
-    messages.append(bubble);
-    messages.scrollTop = messages.scrollHeight;
-    return bubble;
-  };
-  addMessage("assistant", labels.welcome);
-  const toggle = (open) => {
-    panel.classList.toggle("open", open);
-    launcher.style.display = open ? "none" : "block";
-    if (open) input.focus();
-  };
-  launcher.addEventListener("click", () => toggle(true));
-  close.addEventListener("click", () => toggle(false));
-  form.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const content = input.value.trim();
-    if (!content || send.disabled) return;
-    input.value = "";
-    addMessage("user", content);
-    history.push({ role: "user", content });
-    const pending = addMessage("assistant", labels.thinking);
-    send.disabled = true;
-    input.disabled = true;
-    try {
-      const response = await fetch("/api/support/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history.slice(-10) })
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.reply) throw new Error(data.error || labels.error);
-      pending.textContent = data.reply;
-      history.push({ role: "assistant", content: data.reply });
-      if (history.length > 10) history.splice(0, history.length - 10);
-    } catch (error) {
-      pending.textContent = error instanceof Error ? error.message : labels.error;
-      pending.classList.add("error");
-      history.pop();
-    } finally {
-      send.disabled = false;
-      input.disabled = false;
-      input.focus();
-      messages.scrollTop = messages.scrollHeight;
-    }
-  });
+  const options=[["auto","🌐 Auto detect"],["ar","🇸🇦 العربية"],["en","🇺🇸 English"],["fr","🇫🇷 Français"],["es","🇪🇸 Español"],["de","🇩🇪 Deutsch"],["tr","🇹🇷 Türkçe"],["pt","🇧🇷 Português"],["ru","🇷🇺 Русский"],["zh","🇨🇳 中文"],["ja","🇯🇵 日本語"],["hi","🇮🇳 हिन्दी"]];
+  let lang=(()=>{try{return localStorage.getItem("noxbot-language")||document.documentElement.lang||"auto"}catch{return "auto"}})();
+  if(!options.some(x=>x[0]===lang)) lang="auto";
+  const locale=()=>lang==="auto"?(document.documentElement.lang||"en").slice(0,2):lang;
+  const dict={ar:{open:"الدعم الذكي",sub:"مساعدك متاح دائمًا",welcome:"أهلًا بك! 👋 أنا مساعد Noxbot الذكي. أخبرني بما تحتاج وسأرشدك خطوة بخطوة.",placeholder:"اكتب رسالتك أو سؤالك...",send:"إرسال",safe:"🔒 لا تشارك العبارة السرية أو المفتاح الخاص أو كلمة مرور محفظتك.",thinking:"⏳ أراجع سؤالك...",error:"تعذر الاتصال بالمساعد. حاول مجددًا.",close:"إغلاق",clear:"محادثة جديدة",voice:"استمع إلى الرد"},en:{open:"AI Support",sub:"Here to help, anytime",welcome:"Hello! 👋 I’m Noxbot’s AI assistant. Tell me what you need and I’ll guide you step by step.",placeholder:"Type your message or question...",send:"Send",safe:"🔒 Never share your recovery phrase, private key, or wallet password.",thinking:"⏳ Thinking through your question...",error:"The assistant is unavailable. Please try again.",close:"Close",clear:"New chat",voice:"Read reply aloud"}};
+  const t=()=>dict[locale()]||dict.en;
+  const style=document.createElement("style");
+  style.textContent=[
+    "#nox-ai-support-launcher{position:fixed;right:20px;bottom:20px;z-index:2100;border:1px solid rgba(110,231,183,.5);border-radius:999px;padding:13px 18px;background:linear-gradient(120deg,#10b981,#0891b2);color:#031b20;font:800 14px system-ui;box-shadow:0 12px 32px rgba(0,0,0,.38);cursor:pointer}",
+    "#nox-ai-support-panel{position:fixed;right:20px;bottom:82px;z-index:2100;width:min(410px,calc(100vw - 24px));height:min(640px,80vh);display:none;flex-direction:column;overflow:hidden;border:1px solid rgba(56,189,248,.38);border-radius:21px;background:linear-gradient(155deg,#0b1b30,#07111f);color:#eef7ff;box-shadow:0 24px 70px rgba(0,0,0,.55);font:14px/1.6 system-ui}",
+    "#nox-ai-support-panel.open{display:flex}#nox-ai-support-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 14px;background:linear-gradient(120deg,rgba(16,185,129,.2),rgba(8,145,178,.18));border-bottom:1px solid rgba(148,163,184,.16)}",
+    "#nox-ai-support-head strong{display:block;font-size:14px}#nox-ai-support-head small{color:#a9bfd5;font-size:11px}#nox-ai-support-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}",
+    "#nox-ai-support-language,#nox-ai-support-close,#nox-ai-support-reset{border:1px solid rgba(148,163,184,.2);border-radius:9px;background:#10243a;color:#eaf6ff;padding:7px 8px;font-size:11px;max-width:150px}#nox-ai-support-close{font-size:17px;cursor:pointer}",
+    "#nox-ai-support-quick{display:flex;gap:7px;overflow-x:auto;padding:10px 12px 2px;scrollbar-width:thin}.nox-ai-support-chip{flex:0 0 auto;border:1px solid rgba(56,189,248,.25);border-radius:999px;background:rgba(56,189,248,.09);color:#c9edff;padding:7px 10px;font-size:11px;cursor:pointer}",
+    "#nox-ai-support-messages{flex:1;overflow:auto;padding:12px 14px;display:flex;flex-direction:column;gap:10px;scroll-behavior:smooth}.nox-ai-support-bubble{max-width:90%;padding:10px 12px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}",
+    ".nox-ai-support-bubble.user{align-self:flex-end;background:linear-gradient(135deg,#0d7565,#09594f);color:#effff9;border-bottom-right-radius:4px}.nox-ai-support-bubble.assistant{align-self:flex-start;background:#142940;color:#e8f3ff;border:1px solid rgba(148,163,184,.14);border-bottom-left-radius:4px}.nox-ai-support-bubble.error{border-color:rgba(248,113,113,.4);color:#fecaca}",
+    ".nox-ai-support-actions{display:flex;gap:6px;margin-top:7px}.nox-ai-support-action{border:1px solid rgba(148,163,184,.2);border-radius:8px;background:rgba(255,255,255,.05);color:#bfe9ff;padding:4px 8px;font-size:11px;cursor:pointer}",
+    "#nox-ai-support-disclaimer{padding:7px 13px;color:#9bb1c8;font-size:10px;border-top:1px solid rgba(148,163,184,.12)}#nox-ai-support-form{display:flex;gap:7px;padding:10px 11px 13px;border-top:1px solid rgba(148,163,184,.14)}",
+    "#nox-ai-support-input{flex:1;min-width:0;min-height:44px;max-height:110px;resize:vertical;border:1px solid #29435e;border-radius:12px;background:#0b1b2e;color:#f2f8ff;padding:10px 11px;font:13px system-ui;outline:none}#nox-ai-support-input:focus{border-color:#38bdf8}",
+    "#nox-ai-support-send,#nox-ai-support-mic{border:0;border-radius:11px;padding:0 13px;background:linear-gradient(120deg,#34d399,#0e9f8a);color:#04251d;font-weight:900;cursor:pointer}#nox-ai-support-mic{background:#18334c;color:#d9f3ff;border:1px solid #31516c}#nox-ai-support-send:disabled{opacity:.45;cursor:wait}",
+    "@media(max-width:600px){#nox-ai-support-launcher{right:12px;bottom:12px;padding:11px 14px}#nox-ai-support-panel{right:8px;bottom:68px;width:calc(100vw - 16px);height:min(78vh,650px)}}"
+  ].join("\n"); document.head.append(style);
+  const launcher=document.createElement("button");launcher.id="nox-ai-support-launcher";launcher.type="button";
+  const panel=document.createElement("section");panel.id="nox-ai-support-panel";
+  const head=document.createElement("div");head.id="nox-ai-support-head";const heading=document.createElement("div");const title=document.createElement("strong");title.textContent="🤖 Noxbot AI";const sub=document.createElement("small");heading.append(title,sub);
+  const tools=document.createElement("div");tools.id="nox-ai-support-tools";const language=document.createElement("select");language.id="nox-ai-support-language";language.setAttribute("aria-label","Support language");
+  for(const [v,label] of options){const o=document.createElement("option");o.value=v;o.textContent=label;language.append(o)}language.value=lang;
+  const reset=document.createElement("button");reset.id="nox-ai-support-reset";reset.type="button";const close=document.createElement("button");close.id="nox-ai-support-close";close.type="button";close.textContent="×";tools.append(language,reset,close);head.append(heading,tools);
+  const quick=document.createElement("div");quick.id="nox-ai-support-quick";const messages=document.createElement("div");messages.id="nox-ai-support-messages";const disclaimer=document.createElement("div");disclaimer.id="nox-ai-support-disclaimer";
+  const form=document.createElement("form");form.id="nox-ai-support-form";const input=document.createElement("textarea");input.id="nox-ai-support-input";input.rows=1;input.maxLength=1600;
+  const mic=document.createElement("button");mic.id="nox-ai-support-mic";mic.type="button";mic.textContent="🎙️";const send=document.createElement("button");send.id="nox-ai-support-send";send.type="submit";form.append(input,mic,send);
+  panel.append(head,quick,messages,disclaimer,form);document.body.append(launcher,panel);const history=[];let busy=false;let recognition=null;
+  const addMessage=(role,content,error=false)=>{const wrap=document.createElement("div");const bubble=document.createElement("div");bubble.className="nox-ai-support-bubble "+role+(error?" error":"");bubble.textContent=content;wrap.append(bubble);if(role==="assistant"&&!error){const actions=document.createElement("div");actions.className="nox-ai-support-actions";const speak=document.createElement("button");speak.type="button";speak.className="nox-ai-support-action";speak.textContent="🔊 "+t().voice;speak.addEventListener("click",()=>{if(!("speechSynthesis"in window))return;window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(content);utterance.lang=lang==="auto"?(document.documentElement.lang||"en"):lang;window.speechSynthesis.speak(utterance)});actions.append(speak);wrap.append(actions)}messages.append(wrap);messages.scrollTop=messages.scrollHeight;return bubble};
+  const refresh=()=>{const x=t();panel.dir=locale()==="ar"?"rtl":"ltr";launcher.textContent="🤖 "+x.open;sub.textContent=x.sub;input.placeholder=x.placeholder;send.textContent=x.send;disclaimer.textContent=x.safe;reset.textContent="↻ "+x.clear;close.setAttribute("aria-label",x.close);quick.replaceChildren();
+    const chips=locale()==="ar"?[["🚀","كيف أبدأ؟","اشرح لي كيف أبدأ باستخدام Noxbot."],["👛","ربط المحفظة","كيف أربط محفظة Solana؟"],["💸","الإيداع والسحب","اشرح لي الإيداع والسحب."],["⭐","الاشتراك","كيف يعمل الاشتراك؟"]]:[["🚀","Getting started","Give me a quick tour of Noxbot."],["👛","Connect wallet","How do I connect my Solana wallet?"],["💸","Deposits & withdrawals","Explain deposits and withdrawals."],["⭐","Subscription","How does the subscription work?"]];
+    for(const [emoji,label,prompt] of chips){const b=document.createElement("button");b.type="button";b.className="nox-ai-support-chip";b.textContent=emoji+" "+label;b.addEventListener("click",()=>{input.value=prompt;form.requestSubmit()});quick.append(b)}};
+  const toggle=open=>{panel.classList.toggle("open",open);launcher.style.display=open?"none":"block";if(open)input.focus()};
+  refresh();addMessage("assistant",t().welcome);launcher.addEventListener("click",()=>toggle(true));close.addEventListener("click",()=>toggle(false));
+  language.addEventListener("change",()=>{lang=language.value;refresh()});reset.addEventListener("click",()=>{history.length=0;messages.replaceChildren();if("speechSynthesis"in window)window.speechSynthesis.cancel();addMessage("assistant",t().welcome)});
+  mic.addEventListener("click",()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){addMessage("assistant","Voice input is not supported in this browser. Please type your message instead.",true);return}if(recognition){recognition.stop();recognition=null;mic.textContent="🎙️";return}recognition=new SR();recognition.lang=lang==="auto"?(document.documentElement.lang||"en"):lang;recognition.interimResults=false;recognition.onresult=e=>{input.value=e.results[0][0].transcript;input.focus()};recognition.onend=()=>{recognition=null;mic.textContent="🎙️"};recognition.onerror=()=>{recognition=null;mic.textContent="🎙️"};mic.textContent="⏹️";recognition.start()});
+  form.addEventListener("submit",async e=>{e.preventDefault();const content=input.value.trim();if(!content||busy)return;input.value="";addMessage("user",content);history.push({role:"user",content});const pending=addMessage("assistant",t().thinking);busy=true;send.disabled=true;input.disabled=true;
+    try{const response=await fetch("/api/support/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:history.slice(-10),language:lang})});const data=await response.json().catch(()=>({}));if(!response.ok||!data.reply)throw new Error(data.error||t().error);pending.textContent=data.reply;history.push({role:"assistant",content:data.reply});if(history.length>10)history.splice(0,history.length-10);
+      const wrap=pending.parentElement;if(wrap&&!wrap.querySelector(".nox-ai-support-actions")){const actions=document.createElement("div");actions.className="nox-ai-support-actions";const speak=document.createElement("button");speak.type="button";speak.className="nox-ai-support-action";speak.textContent="🔊 "+t().voice;speak.addEventListener("click",()=>{if(!("speechSynthesis"in window))return;window.speechSynthesis.cancel();const utterance=new SpeechSynthesisUtterance(data.reply);utterance.lang=lang==="auto"?(document.documentElement.lang||"en"):lang;window.speechSynthesis.speak(utterance)});actions.append(speak);wrap.append(actions)}}
+    catch(err){pending.textContent="⚠️ "+(err instanceof Error?err.message:t().error);pending.classList.add("error");history.pop()}finally{busy=false;send.disabled=false;input.disabled=false;input.focus();messages.scrollTop=messages.scrollHeight}});
+  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&panel.classList.contains("open"))toggle(false)});
 })();
