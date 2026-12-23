@@ -14,6 +14,15 @@ button{border:1px solid #2d6383;border-radius:11px;padding:12px 16px;background:
 .bot-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.bot{background:#091423;border:1px solid #1e3048;border-radius:12px;padding:13px}.bot strong{display:block}.bot small{color:var(--muted)}.row{display:flex;justify-content:space-between;gap:10px;padding:10px 2px;border-bottom:1px solid #203149;overflow-wrap:anywhere}.row:last-child{border-bottom:0}.empty{padding:16px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);text-align:center}.hidden{display:none!important}.warning{border-color:#77552b;background:#211a12;color:#ffdfbd}.language-control{display:flex;align-items:center;gap:8px}.social-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.social-list{display:grid;gap:8px}.social-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;background:#091423;border:1px solid #1e3048;border-radius:10px}.social-item button{padding:7px 10px;font-size:13px}.social-input{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;background:#091423;color:var(--text);font:inherit;margin:5px 0 10px}.chat-log{height:230px;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:10px;background:#091423;border:1px solid var(--line);border-radius:12px}.chat-bubble{max-width:85%;padding:9px 12px;border-radius:12px;background:#172a42;overflow-wrap:anywhere}.chat-bubble.mine{align-self:flex-end;background:#12425a}.social-actions{display:flex;gap:7px;flex-wrap:wrap}@media(max-width:700px){.social-grid{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}.language-select{background:#10243a;color:#f3f7ff;border:1px solid #2d6383;border-radius:10px;padding:9px 12px;font:inherit;max-width:180px}.badge{font-size:11px;border:1px solid #27664f;border-radius:99px;padding:3px 8px;color:#9df2d5}
 @media(max-width:700px){body{padding:13px 9px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bot-grid{grid-template-columns:1fr}.card{padding:15px}}
 
+/* Noxbot call center */
+.call-center-card{position:relative;overflow:hidden;border-color:#285579;background:linear-gradient(145deg,rgba(17,43,68,.98),rgba(8,20,35,.99))}
+.call-center-card:before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:linear-gradient(180deg,#35b9ee,#20c997)}
+.call-center-card h2{display:flex;align-items:center;gap:9px}
+.call-center-card .call-description{color:var(--muted);margin:6px 0 14px}
+.call-center-card .call-actions{display:flex;gap:10px;flex-wrap:wrap}
+.call-center-card .call-status{margin-top:12px}
+.call-center-card .call-lock{display:inline-flex;align-items:center;gap:6px;color:#f4cf8a;font-size:12px;border:1px solid #6c5835;border-radius:99px;padding:4px 9px}
+
 /* Customer workspace */
 .language-control{gap:0}
 .language-orb{width:46px;height:46px;min-width:46px;padding:0;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#153b59,#0b1c30);border:1px solid #35b9ee;color:#eafaff;font-size:21px;box-shadow:0 0 0 4px rgba(40,181,238,.09),0 8px 22px rgba(0,0,0,.22)}
@@ -54,7 +63,7 @@ html[dir=rtl] .sidebar-link{text-align:right}
 <body>
 <main>
 <header class="top"><div class="brand">⚡ NOXBOT <span class="muted">/ MY DASHBOARD</span></div><div class="language-control"><button id="accountLanguageButton" class="language-orb" type="button" aria-label="Change language" title="Change language">🌐</button><select id="accountLanguage" class="language-select language-select-hidden" aria-label="Language"><option value="ar">🇪🇬 العربية</option><option value="en">🇺🇸 English</option><option value="fr">🇫🇷 Français</option><option value="es">🇪🇸 Español</option><option value="de">🇩🇪 Deutsch</option><option value="pt">🇧🇷 Português</option><option value="tr">🇹🇷 Türkçe</option><option value="ru">🇷🇺 Русский</option><option value="zh">🇨🇳 简体中文</option><option value="ja">🇯🇵 日本語</option><option value="ko">🇰🇷 한국어</option><option value="hi">🇮🇳 हिन्दी</option><option value="id">🇮🇩 Bahasa Indonesia</option></select><a href="/" style="color:#9ddfff;text-decoration:none">Trading terminal ↗</a></div></header>
-<section class="card" id="publicCallsPanel">
+<section class="card call-center-card" id="publicCallsPanel">
   <h2>🌐 Public community calls</h2>
   <p class="muted">Join the shared Noxbot public room by audio or video. Visitors can join without creating an account. Public room conversations are visible to everyone inside; do not share private or sensitive information.</p>
   <label for="publicCallName" class="muted">Your display name</label>
@@ -102,6 +111,17 @@ html[dir=rtl] .sidebar-link{text-align:right}
 <div class="status" id="loginStatus" role="status" aria-live="polite">Create an account or sign in to open your private profile.</div>
 </section>
 <section class="hidden" id="dashboard">
+<div class="card call-center-card" id="privateCallsPanel">
+  <h2>🔒 Private calls</h2>
+  <div class="call-lock">Members only · Sign-in required</div>
+  <p class="call-description">Start a private audio or video call with an accepted Noxbot friend. Invitations are delivered privately, and only the invited account can join. Private call access is checked by the server.</p>
+  <div class="call-actions">
+    <button id="privateVideoCall" type="button">Start private video call</button>
+    <button id="privateAudioCall" class="secondary" type="button">Start private audio call</button>
+    <button id="privateCallsFriends" class="secondary" type="button">Find a friend</button>
+  </div>
+  <div id="privateCallsStatus" class="status call-status" role="status" aria-live="polite">Choose an accepted friend in Messages & friends to start a private call.</div>
+</div>
 <div class="card">
 <div class="top"><div><h1>My trading dashboard</h1><div class="muted" id="profile">Signed in</div></div><div class="actions"><span class="badge">PRIVATE ACCOUNT</span><button class="secondary" id="refresh" type="button">Refresh</button><button class="secondary" id="logout" type="button">Sign out</button></div></div>
 <div class="grid">
@@ -453,6 +473,9 @@ async function joinIncomingCall(callId){
  catch(error){popup.close();socialStatus(error.message||"This call invitation is no longer available.","error");}
 }
 $("sidebarVideoCall").addEventListener("click",()=>startCustomerCall("video"));
+$("privateVideoCall").addEventListener("click",()=>startCustomerCall("video"));
+$("privateAudioCall").addEventListener("click",()=>startCustomerCall("audio"));
+$("privateCallsFriends").addEventListener("click",()=>accountSidebarTarget("socialNetwork"));
 $("socialVideoCall").addEventListener("click",()=>startCustomerCall("video"));
 $("socialAudioCall").addEventListener("click",()=>startCustomerCall("audio"));
 async function copyTextToClipboard(value){
