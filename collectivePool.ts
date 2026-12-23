@@ -729,6 +729,26 @@ async function verifyNeonAccessToken(token: string): Promise<{ sub: string }> {
     signingBuffer
   );
   if (!verified) throw new Error("تعذر التحقق من توقيع جلسة الحساب.");
+
+  // Re-check the live account record after JWT verification so unverified or
+  // actively banned accounts cannot keep using a previously issued token.
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(claims.sub)) {
+    throw new Error("هوية حساب البريد غير صالحة.");
+  }
+  const accountRows = await sql`
+    SELECT "emailVerified" AS email_verified,
+      COALESCE(banned, false) AS banned,
+      "banExpires" AS ban_expires
+    FROM neon_auth."user"
+    WHERE id = ${claims.sub}::uuid
+    LIMIT 1
+  `;
+  if (!accountRows.length) throw new Error("حساب البريد غير موجود؛ سجّل الدخول مجددًا.");
+  if (accountRows[0].email_verified !== true) throw new Error("Email verification required");
+  const banExpiresAt = accountRows[0].ban_expires ? new Date(accountRows[0].ban_expires).getTime() : 0;
+  if (accountRows[0].banned && (!banExpiresAt || banExpiresAt > Date.now())) {
+    throw new Error("تم تعليق هذا الحساب؛ تواصل مع مسؤول Noxbot.");
+  }
   return { sub: claims.sub };
 }
 
