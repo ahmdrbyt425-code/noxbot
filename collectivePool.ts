@@ -22,7 +22,8 @@ import {
 } from "npm:@solana/web3.js@1.95.8";
 import {
   calculateWithdrawal,
-  createTradeSnapshot,
+  allocateProRata,
+  calculateGlobalAllocation,
   settleTrade,
   sumVerifiedIncomingTransfers,
   formatLamports,
@@ -913,12 +914,17 @@ export async function allocatePoolForTrade(tokenMint: string, allocationBps = 8_
   if (!TRADING_ENABLED) throw new Error("تخصيص أموال المشتركين متوقف؛ فعّل COLLECTIVE_TRADING_ENABLED وLIVE_TRADING_ENABLED بعد الاختبارات.");
   new PublicKey(tokenMint);
   const tradeId = crypto.randomUUID();
+  if (!Number.isInteger(allocationBps) || allocationBps < 1 || allocationBps > 10_000) {
+    throw new Error("نسبة تخصيص رأس المال يجب أن تكون بين 1 و10000 نقطة أساس.");
+  }
   return await sql.begin(async db => {
+    // Serialize all pool allocations so concurrent trade openings cannot exceed
+    // the single portfolio-wide 80% deployment ceiling.
+    await db`SELECT pg_advisory_xact_lock(hashtext('noxbot-global-pool-allocation'))`;
     const rows = await db`
       SELECT wallet, available_lamports, allocated_lamports,
              EXTRACT(EPOCH FROM joined_at) * 1000 AS joined_ms
       FROM pool_participants
-      WHERE available_lamports > 0
       ORDER BY wallet
       FOR UPDATE
     `;
@@ -929,28 +935,58 @@ export async function allocatePoolForTrade(tokenMint: string, allocationBps = 8_
       joinedAt: Number(row.joined_ms),
     }));
     const bonusRows = await db`
-      SELECT contribution_id, customer_wallet, available_lamports
+      SELECT contribution_id, customer_wallet, available_lamports, allocated_lamports
       FROM pool_bonus_contributions
-      WHERE available_lamports > 0
       ORDER BY created_at, contribution_id
       FOR UPDATE
     `;
-    const openedAt = Date.now();
-    const { snapshot, allocations } = createTradeSnapshot(
-      tradeId, tokenMint, openedAt, participants, allocationBps,
+    const bonusAvailable = bonusRows.reduce((sum, row) => sum + BigInt(row.available_lamports), 0n);
+    const bonusAllocated = bonusRows.reduce((sum, row) => sum + BigInt(row.allocated_lamports), 0n);
+    const customerAvailable = participants.reduce((sum, row) => sum + row.availableLamports, 0n);
+    const customerAllocated = participants.reduce((sum, row) => sum + row.allocatedLamports, 0n);
+    const totalPoolEquity = customerAvailable + customerAllocated + bonusAvailable + bonusAllocated;
+    const currentlyAllocated = customerAllocated + bonusAllocated;
+    const availableTotal = customerAvailable + bonusAvailable;
+    const allocationTotal = calculateGlobalAllocation(
+      totalPoolEquity, currentlyAllocated, availableTotal, allocationBps,
     );
-    const bonusShares: Array<{ contributionId: string; customerWallet: string; investedLamports: bigint }> = [];
-    let bonusTotal = 0n;
-    for (const row of bonusRows) {
-      const available = BigInt(row.available_lamports);
-      const amount = available * BigInt(allocationBps) / 10_000n;
-      if (amount <= 0n) continue;
-      bonusShares.push({ contributionId: String(row.contribution_id), customerWallet: String(row.customer_wallet), investedLamports: amount });
-      bonusTotal += amount;
+    if (allocationTotal <= 0n) {
+      throw new Error("بلغ الصندوق سقف التخصيص العام؛ يجب إغلاق صفقات أو زيادة رأس المال قبل تخصيص أموال جديدة.");
     }
-    snapshot.bonusShares = bonusShares;
-    snapshot.totalInvestedLamports += bonusTotal;
-    if (snapshot.totalInvestedLamports <= 0n) throw new Error("لا يوجد رصيد متاح لتخصيصه للصفقة.");
+    const weights = [
+      ...participants.filter(row => row.availableLamports > 0n).map(row => ({
+        wallet: "customer:" + row.wallet, investedLamports: row.availableLamports,
+      })),
+      ...bonusRows.filter(row => BigInt(row.available_lamports) > 0n).map(row => ({
+        wallet: "bonus:" + String(row.contribution_id), investedLamports: BigInt(row.available_lamports),
+      })),
+    ];
+    const globalAllocations = allocateProRata(allocationTotal, weights);
+    const allocations = new Map<string, bigint>();
+    for (const participant of participants) {
+      const amount = globalAllocations.get("customer:" + participant.wallet) || 0n;
+      if (amount > 0n) allocations.set(participant.wallet, amount);
+    }
+    const openedAt = Date.now();
+    const shares = [...allocations.entries()].map(([wallet, investedLamports]) => ({
+      wallet, investedLamports,
+    }));
+    const bonusShares: Array<{ contributionId: string; customerWallet: string; investedLamports: bigint }> = [];
+    for (const row of bonusRows) {
+      const amount = globalAllocations.get("bonus:" + String(row.contribution_id)) || 0n;
+      if (amount <= 0n) continue;
+      bonusShares.push({
+        contributionId: String(row.contribution_id),
+        customerWallet: String(row.customer_wallet),
+        investedLamports: amount,
+      });
+    }
+    const snapshot: TradeSnapshot = {
+      tradeId, tokenMint, openedAt,
+      totalInvestedLamports: allocationTotal,
+      shares,
+      bonusShares,
+    };
     for (const [wallet, amount] of allocations) {
       const updated = await db`
         UPDATE pool_participants
