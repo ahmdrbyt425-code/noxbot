@@ -568,7 +568,17 @@ $("modalCallsTab").addEventListener("click",()=>openAccountFeature("privateCalls
 $("closeAccountFeatureModal").addEventListener("click",closeAccountFeature);
 $("accountFeatureModal").addEventListener("click",event=>{if(event.target===$("accountFeatureModal"))closeAccountFeature();});
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!$("accountFeatureModal").classList.contains("hidden"))closeAccountFeature();});
-document.querySelectorAll(".sidebar-link[data-account-target]").forEach(button=>button.addEventListener("click",()=>openAccountFeature(button.dataset.accountTarget)));
+document.querySelectorAll(".sidebar-link[data-account-target]").forEach(button=>button.addEventListener("click",()=>{
+ const target=button.dataset.accountTarget;
+ if(target==="accountSettings"||target==="dashboard"){
+  closeAccountFeature();
+  document.getElementById(target)?.scrollIntoView({behavior:"smooth",block:"start"});
+  document.querySelectorAll(".sidebar-link").forEach(item=>item.classList.toggle("active",item===button));
+  return;
+ }
+ openAccountFeature(target);
+ document.querySelectorAll(".sidebar-link").forEach(item=>item.classList.toggle("active",item===button));
+}));
 let activePrivateCall=null, privatePeerConnection=null, privateLocalStream=null, privateSignalCursor=0, privateSignalTimer=null, privateSignalBusy=false, pendingRemoteCandidates=[];
 function privateCallStatus(message,type=""){const node=$("privateCallsStatus");if(node){node.textContent=message;node.className="status call-status "+type;}}
 async function sendPrivateSignal(signalType,payload){
