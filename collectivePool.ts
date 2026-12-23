@@ -1734,6 +1734,14 @@ async function socialMe(id:string) {
   ]);
   return {profile,friends,incomingRequests:incoming,outgoingRequests:outgoing,unreadNotifications:Number(unread[0]?.n||0)};
 }
+async function socialNotifications(id:string) {
+  const rows=await sql.unsafe("SELECT notification_id,kind,payload,created_at,read_at FROM social_notifications WHERE user_id=$1::uuid ORDER BY created_at DESC LIMIT 30",[id]);
+  return rows;
+}
+async function socialMarkNotificationsRead(id:string) {
+  const rows=await sql.unsafe("UPDATE social_notifications SET read_at=NOW() WHERE user_id=$1::uuid AND read_at IS NULL RETURNING notification_id",[id]);
+  return {markedRead:rows.length};
+}
 async function socialSearch(id:string,q:string) {
   const term=q.trim().replace(/^@/,"").slice(0,40); if(term.length<2)return [];
   return await sql.unsafe("SELECT p.user_id,p.username,p.display_name,p.bio FROM social_profiles p WHERE p.user_id<>$1::uuid AND (p.username ILIKE $2 OR p.display_name ILIKE $2) AND NOT EXISTS(SELECT 1 FROM social_blocks b WHERE (b.blocker_id=$1::uuid AND b.blocked_id=p.user_id) OR (b.blocker_id=p.user_id AND b.blocked_id=$1::uuid)) ORDER BY p.display_name LIMIT 20",[id,"%"+term+"%"]);
@@ -1817,6 +1825,37 @@ export async function startCollectiveServer(port = PORT) {
         `;
         return json({ entries: rows });
       }
+      if (req.method === "GET" && url.pathname === "/api/admin/social-reports") {
+        if (!isAdminRequest(req)) return json({ error: "صلاحية المسؤول مطلوبة." }, 401);
+        const reports = await sql`
+          SELECT r.report_id, r.reason, r.status, r.created_at,
+            COALESCE(a.display_name, 'Deleted member') AS reporter_name,
+            COALESCE(b.display_name, 'Deleted member') AS reported_name
+          FROM social_reports r
+          LEFT JOIN social_profiles a ON a.user_id = r.reporter_id
+          LEFT JOIN social_profiles b ON b.user_id = r.reported_id
+          ORDER BY r.created_at DESC LIMIT 100
+        `;
+        return json({ reports });
+      }
+      if (req.method === "POST" && url.pathname === "/api/admin/social-reports") {
+        if (!isAdminRequest(req)) return json({ error: "صلاحية المسؤول مطلوبة." }, 401);
+        const body = await readJson(req);
+        const reportId = String(body.reportId || "");
+        const status = String(body.status || "");
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(reportId) ||
+            !["reviewing", "resolved", "dismissed"].includes(status)) {
+          return json({ error: "بيانات مراجعة البلاغ غير صالحة." }, 400);
+        }
+        const rows = await sql`
+          UPDATE social_reports SET status = ${status}
+          WHERE report_id = ${reportId}::uuid
+          RETURNING report_id, status
+        `;
+        if (!rows.length) return json({ error: "البلاغ غير موجود." }, 404);
+        await recordAdminAudit(req, "social_report_status_changed", "social_report", reportId, { status });
+        return json({ ok: true, report: rows[0] });
+      }
       if (req.method === "POST" && url.pathname === "/api/bots/admin/settings") {
         const body = await readJson(req);
         return json({ ok: true, settings: await saveGlobalBotSettings(req, body) });
@@ -1842,6 +1881,8 @@ export async function startCollectiveServer(port = PORT) {
       if(url.pathname.startsWith("/api/social/")){
         const userId=await socialAuth(req); await ensureSocialProfile(userId);
         if(req.method==="GET"&&url.pathname==="/api/social/me")return json(await socialMe(userId));
+        if(req.method==="GET"&&url.pathname==="/api/social/notifications")return json({notifications:await socialNotifications(userId)});
+        if(req.method==="POST"&&url.pathname==="/api/social/notifications/read")return json(await socialMarkNotificationsRead(userId));
         if(req.method==="GET"&&url.pathname==="/api/social/search")return json({users:await socialSearch(userId,url.searchParams.get("q")||"")});
         if(req.method==="PATCH"&&url.pathname==="/api/social/profile"){
           const b=await readJson(req),name=typeof b.displayName==="string"?b.displayName.trim():"",bio=typeof b.bio==="string"?b.bio.trim():"";
