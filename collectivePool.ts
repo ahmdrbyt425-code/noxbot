@@ -206,8 +206,8 @@ async function initializeDatabase() {
     )
   `;
 
-  // Customer paper-trading schema is bootstrapped here as well as in the
-  // migration history so a fresh Neon database cannot start with missing tables.
+  // Customer paper-trading schema is also tracked in migrations/002 and
+  // bootstrapped here so fresh databases are ready on first service start.
   await sql`
     CREATE TABLE IF NOT EXISTS bot_user_preferences (
       wallet TEXT PRIMARY KEY,
