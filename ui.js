@@ -432,7 +432,7 @@ const heroText = el("p","","تابع الأسعار والمؤشرات، است�
 const heroActions = el("div","nox-hero-actions");
 const heroTradeLink = el("a","nox-hero-link","استكشف منصة التداول");
 heroTradeLink.href="#market-terminal";
-const heroPoolLink = el("a","nox-hero-link secondary","منطقة الاشتراك والصندوق");
+const heroPoolLink = el("a","nox-hero-link secondary","🔗 ربط المحفظة");
 heroPoolLink.href="/collective";
 const heroAccountLink = el("a", "nox-hero-link secondary", "التسجيل وتسجيل الدخول");
 heroAccountLink.href="/account";
@@ -490,7 +490,7 @@ const unlockBtn = el("button", "pro-btn active", "🔐 دخول المالك");
 unlockBtn.type = "button";
 unlockBtn.style.cssText = "min-height:40px;padding:9px 16px;border-radius:11px;font-weight:850;";
 ownerAccessBar.append(ownerAccessHint, unlockBtn);
-const accountLink = el("a", "pro-btn", "👤 حسابي");
+const accountLink = el("a", "pro-btn", "👤 منطقة العميل");
 accountLink.href="/account";
 accountLink.style.textDecoration="none";
 accountLink.style.display="inline-flex";
@@ -561,9 +561,15 @@ terminalRail.addEventListener("keydown", event => {
 });
 const railContent = el("div", "nox-terminal-rail-content");
 railContent.append(brand, navActions);
+const ownerPortalLink = el("a", "pro-btn", "🛡️ صفحة المالك");
+ownerPortalLink.href = "/owner"; ownerPortalLink.style.textDecoration = "none"; ownerPortalLink.style.display = "inline-flex"; ownerPortalLink.style.alignItems = "center";
+const walletPortalLink = el("a", "pro-btn", "🔗 ربط المحفظة");
+walletPortalLink.href = "/collective"; walletPortalLink.style.textDecoration = "none"; walletPortalLink.style.display = "inline-flex"; walletPortalLink.style.alignItems = "center";
+navActions.append(walletPortalLink, ownerPortalLink);
+railContent.append(ownerAccessBar);
 terminalRail.append(languageWrap, railHandle, railContent);
 navbar.classList.add("nox-terminal-navbar-shell");
-navbar.append(ownerAccessBar, terminalRail);
+navbar.append(terminalRail);
 applyTheme(activeTheme);
 
 /* 2. TOP ROW: DUAL CHARTS (BASELINE AREA + ZOOMABLE TRADINGVIEW CANDLES) + STATS */
@@ -791,7 +797,7 @@ logPanel.append(logHead, lLst);
 bottomRow.append(logPanel);
 const collectivePanel = el("section", "collective-panel");
 const collectiveHead = el("div", "collective-panel-head");
-const collectiveTitle = el("h2", "", "👥 صندوق Noxbot الجماعي");
+const collectiveTitle = el("h2", "", "🔗 ربط المحفظة");
 const collectiveStatus = el("span", "collective-status", "● الاشتراك قيد التجهيز");
 collectiveHead.append(collectiveTitle, collectiveStatus);
 const collectiveStats = el("div", "collective-stats");
@@ -824,7 +830,7 @@ unifiedWalletBox.append(unifiedWalletLabel, unifiedWalletValue, unifiedWalletAct
 const collectiveNote = el("p", "collective-note",
   "اربط محفظتك لمتابعة رصيدك وسجل العمليات. بعد إرسال SOL مباشرة إلى عنوان الصندوق، يكتشف Noxbot الإيداع تلقائيًا دون إدخال رقم المعاملة."
 );
-const collectiveAction = el("button", "collective-action", "فتح صفحة الاشتراك وربط المحفظة");
+const collectiveAction = el("button", "collective-action", "فتح صفحة ربط المحفظة");
 collectiveAction.disabled = true;
 collectiveAction.style.cursor = "not-allowed";
 collectiveAction.addEventListener("click", () => {
@@ -841,7 +847,7 @@ async function checkCollectiveStatus() {
     collectiveAction.disabled = !status.available;
     collectiveAction.style.cursor = status.available ? "pointer" : "not-allowed";
     collectiveAction.innerText = status.available
-      ? "فتح صفحة الاشتراك وربط المحفظة"
+      ? "فتح صفحة ربط المحفظة"
       : "خدمة الصندوق غير متاحة حالياً";
     collectiveDetail.innerText = status.available
       ? (status.depositsEnabled
@@ -1230,7 +1236,7 @@ function updateLockUI() {
   unlockBtn.innerText = unlocked ? "🔒 قفل منطقة المالك" : "🔐 دخول المالك";
   ownerAccessHint.textContent = unlocked ? "صلاحية المالك مؤكدة — لوحة التحكم ظاهرة في الشريط الجانبي" : "منطقة المالك مقفلة — أدوات الإدارة غير ظاهرة للزوار";
   ownerAccessHint.style.color = unlocked ? "#86efac" : "#9bb0c9";
-  terminalRail.style.setProperty("display", unlocked ? "flex" : "none", "important");
+  terminalRail.style.setProperty("display", "flex", "important");
   terminalRail.classList.toggle("nox-admin-unlocked", unlocked);
   adminEls.forEach(e => e.style.display = unlocked ? "grid" : "none");
   multiBotsAdminControls.style.display = unlocked ? "grid" : "none";
