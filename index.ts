@@ -1482,8 +1482,8 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       if (message) message.textContent = "A startup task failed. Please reload the page.";
     });
   </script>
-  <script src="/i18n.js?v=20261222-8"></script>
-  <script src="/ui.js?v=20261222-8"></script>
+  <script src="/i18n.js?v=20261223-sfu-public-1"></script>
+  <script src="/ui.js?v=20261223-sfu-public-1"></script>
   <script src="/consent.js?v=20261222-8"></script>
 </body>
 </html>`;
