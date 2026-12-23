@@ -31,10 +31,6 @@ button{border:1px solid #2d6383;border-radius:11px;padding:12px 16px;background:
 <label>Email verification code<input id="emailOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Enter code from your email" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #2d6383;background:#091423;color:#f3f7ff;font:inherit"></label>
 <button id="verifyEmailOtp" class="secondary" type="button" style="margin-top:10px">Verify email</button>
 </div>
-<div id="emailOtpPanel" class="hidden" style="margin-top:12px">
-<label>Email verification code<input id="emailOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Enter code from your email" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #2d6383;background:#091423;color:#f3f7ff;font:inherit"></label>
-<button id="verifyEmailOtp" class="secondary" type="button" style="margin-top:10px">Verify email</button>
-</div>
 <div class="actions">
 <button id="emailLogin" type="button">Sign in</button>
 <button id="emailRegister" class="secondary" type="button">Create account</button>
@@ -62,7 +58,7 @@ button{border:1px solid #2d6383;border-radius:11px;padding:12px 16px;background:
 </section>
 </main>
 <script type="module">
-import { createAuthClient } from "https://esm.sh/@neon/auth";
+import { createAuthClient } from "https://esm.sh/@neon/auth@0.9.0";
 const AUTH_URL = "https://ep-curly-shape-bghamplj.neonauth.c-9.eu-central-1.aws.neon.tech/noxbot/auth";
 const auth = createAuthClient(AUTH_URL);
 const $ = id => document.getElementById(id);
@@ -74,18 +70,19 @@ function setMode(mode){
   authMode=mode;
   $("nameField").classList.toggle("hidden",mode!=="signup");
   $("emailLogin").classList.remove("hidden");
-  $("emailRegister").classList.toggle("hidden",mode==="signup");
+  $("emailRegister").classList.remove("hidden");
   $("accountPassword").setAttribute("autocomplete",mode==="signup"?"new-password":"current-password");
   $("emailLogin").textContent=mode==="signup"?"Create account":"Sign in";
   $("emailRegister").textContent=mode==="signup"?"Back to sign in":"Create account";
+  if(mode!=="signup") $("emailOtpPanel").classList.add("hidden");
 }
 function validateStrongPassword(value){
   return value.length>=12 && /[a-z]/.test(value) && /[A-Z]/.test(value) && /[0-9]/.test(value) && /[^A-Za-z0-9]/.test(value);
 }
 async function getBearer(){
-  const result = await auth.token();
-  if(result.error || !result.data?.token) throw new Error(result.error?.message || "Could not obtain a secure account token.");
-  bearer = result.data.token;
+  const token = await auth.getJWTToken();
+  if(typeof token !== "string" || !token) throw new Error("Your session is not ready yet. Please sign in again.");
+  bearer = token;
   return bearer;
 }
 async function api(path, options={}){
@@ -144,12 +141,22 @@ $("emailLogin").addEventListener("click",async()=>{
     const result=await auth.signIn.email({email,password});
     if(result.error) throw result.error;
     await getBearer();await loadDashboard();
-  }catch(error){showStatus(error.message||"Email sign-in failed.","error");}
+  }catch(error){
+    const message=error instanceof TypeError && /fetch/i.test(error.message)
+      ? "Could not reach Neon Auth. Check your connection and try again. If this keeps happening, the authentication service or its browser access settings need attention."
+      : (error.message||"Email sign-in failed.");
+    showStatus(message,"error");
+  }
   finally{$("emailLogin").disabled=false;}
 });
 $("emailRegister").addEventListener("click",()=>{
-  setMode("signup");
-  showStatus("Create an account with a strong password. Email verification is required.");
+  if(authMode==="signup"){
+    setMode("signin");
+    showStatus("Enter your email and password to sign in.");
+  }else{
+    setMode("signup");
+    showStatus("Create an account with a strong password. Email verification is required.");
+  }
 });
 $("verifyEmailOtp").addEventListener("click",async()=>{
   const email=$("accountEmail").value.trim(),otp=$("emailOtp").value.trim();
@@ -162,7 +169,12 @@ $("verifyEmailOtp").addEventListener("click",async()=>{
     const login=await auth.signIn.email({email,password:$("accountPassword").value});
     if(login.error) throw login.error;
     await getBearer();await loadDashboard();
-  }catch(error){showStatus(error.message||"Email verification failed.","error");}
+  }catch(error){
+    const message=error instanceof TypeError && /fetch/i.test(error.message)
+      ? "Could not reach the email verification service. Check your connection and try again."
+      : (error.message||"Email verification failed.");
+    showStatus(message,"error");
+  }
   finally{$("verifyEmailOtp").disabled=false;}
 });
 $("refresh").addEventListener("click",async()=>{try{await loadDashboard();}catch(error){showStatus(error.message,"error");}});
@@ -215,14 +227,24 @@ const phrases={
 "This account uses simulated funds only. Email sign-in does not create a wallet, accept deposits, authorize withdrawals, or enable real-money trading.":["يستخدم هذا الحساب أموالًا افتراضية فقط. تسجيل البريد الإلكتروني لا ينشئ محفظة ولا يقبل الإيداعات ولا يصرّح بالسحب أو التداول بأموال حقيقية.","This account uses simulated funds only. Email sign-in does not create a wallet, accept deposits, authorize withdrawals, or enable real-money trading."],
 "The five bots analyze the same Solana market in parallel. Their paper accounts and results remain isolated to your account.":["تحلل البوتات الخمسة سوق Solana نفسه بالتوازي. وتظل حساباتها الافتراضية ونتائجها معزولة داخل حسابك.","The five bots analyze the same Solana market in parallel. Their paper accounts and results remain isolated to your account."],
 "Private email account · " : ["حساب بريد إلكتروني خاص · ","Private email account · "],
-"Cash ":"نقد افتراضي ","Cash ","Liquidités ","Efectivo ","Guthaben ","Saldo ","Nakit ","Средства ","现金 ","現金 ","현금 ","नकद ","Saldo ",
-" · P/L ":" · ربح/خسارة "," · P/L "," · P/L "," · P/G "," · G/V "," · P/L "," · K/Z "," · P/L "," · 盈亏 "," · 損益 "," · 손익 "," · लाभ/हानि "," · P/L "
+"Cash ":["نقد افتراضي ","Cash ","Liquidités ","Efectivo ","Guthaben ","Saldo ","Nakit ","Средства ","现金 ","現金 ","현금 ","नकद ","Saldo "],
+" · P/L ":[" · ربح/خسارة "," · P/L "," · P/L "," · P/G "," · G/V "," · P/L "," · K/Z "," · P/L "," · 盈亏 "," · 損益 "," · 손익 "," · लाभ/हानि "," · P/L "]
 };
+Object.assign(phrases,{"Create a private dashboard using your email address and a strong password. No deposit or wallet connection is required to explore market analysis and paper trading.":["أنشئ لوحة تحكم خاصة ببريدك الإلكتروني وكلمة مرور قوية. لا يلزم إيداع أو ربط محفظة لاستكشاف تحليل السوق والتداول الافتراضي.","Create a private dashboard using your email address and a strong password. No deposit or wallet connection is required to explore market analysis and paper trading.","Créez un tableau de bord privé avec votre adresse e-mail et un mot de passe robuste. Aucun dépôt ni portefeuille n’est requis pour découvrir l’analyse du marché et le trading simulé.","Crea un panel privado con tu correo electrónico y una contraseña segura. No necesitas depositar ni conectar una cartera para explorar el análisis del mercado y el trading simulado.","Erstellen Sie ein privates Dashboard mit Ihrer E-Mail-Adresse und einem sicheren Passwort. Für Marktanalysen und simuliertes Trading sind weder Einzahlung noch Wallet-Verbindung erforderlich.","Crie um painel privado com seu e-mail e uma senha forte. Não é necessário depósito nem conexão de carteira para explorar análises de mercado e negociação simulada.","E-posta adresiniz ve güçlü bir parolayla özel bir panel oluşturun. Piyasa analizini ve sanal işlemleri keşfetmek için para yatırmanız veya cüzdan bağlamanız gerekmez.","Создайте личную панель с помощью электронной почты и надежного пароля. Для анализа рынка и демоторговли не нужны депозит или подключение кошелька.","使用电子邮箱和高强度密码创建私人仪表板。浏览市场分析和模拟交易无需存款或连接钱包。","メールアドレスと強力なパスワードで専用ダッシュボードを作成します。市場分析やペーパートレードの利用に入金やウォレット接続は不要です。","이메일 주소와 강력한 비밀번호로 개인 대시보드를 만드세요. 시장 분석과 모의 거래를 이용하는 데 입금이나 지갑 연결이 필요하지 않습니다.","अपने ईमेल पते और मज़बूत पासवर्ड से निजी डैशबोर्ड बनाएँ। बाज़ार विश्लेषण और पेपर ट्रेडिंग देखने के लिए जमा या वॉलेट कनेक्शन आवश्यक नहीं है।","Buat dasbor pribadi dengan alamat email dan kata sandi yang kuat. Tidak perlu deposit atau menghubungkan dompet untuk menjelajahi analisis pasar dan perdagangan simulasi."],"Sign in":["تسجيل الدخول","Sign in","Se connecter","Iniciar sesión","Anmelden","Entrar","Giriş yap","Войти","登录","ログイン","로그인","साइन इन करें","Masuk"],"Create account":["إنشاء حساب","Create account","Créer un compte","Crear cuenta","Konto erstellen","Criar conta","Hesap oluştur","Создать аккаунт","创建账户","アカウントを作成","계정 만들기","खाता बनाएँ","Buat akun"],"Back to sign in":["العودة إلى تسجيل الدخول","Back to sign in","Retour à la connexion","Volver a iniciar sesión","Zurück zur Anmeldung","Voltar para entrar","Girişe dön","Вернуться ко входу","返回登录","ログインに戻る","로그인으로 돌아가기","साइन इन पर वापस जाएँ","Kembali ke masuk"],"Email address":["البريد الإلكتروني","Email address","Adresse e-mail","Correo electrónico","E-Mail-Adresse","Endereço de e-mail","E-posta adresi","Адрес электронной почты","电子邮件地址","メールアドレス","이메일 주소","ईमेल पता","Alamat email"],"Your name":["اسمك","Your name","Votre nom","Tu nombre","Ihr Name","Seu nome","Adınız","Ваше имя","你的姓名","お名前","이름","आपका नाम","Nama Anda"],"Password":["كلمة المرور","Password","Mot de passe","Contraseña","Passwort","Senha","Parola","Пароль","密码","パスワード","비밀번호","पासवर्ड","Kata sandi"],"Use 12+ characters with uppercase, lowercase, a number, and a symbol.":["استخدم 12 حرفًا على الأقل، مع حرف كبير وصغير ورقم ورمز.","Use 12+ characters with uppercase, lowercase, a number, and a symbol.","Utilisez au moins 12 caractères avec une majuscule, une minuscule, un chiffre et un symbole.","Usa al menos 12 caracteres con mayúscula, minúscula, número y símbolo.","Verwenden Sie mindestens 12 Zeichen mit Groß- und Kleinbuchstaben, einer Zahl und einem Symbol.","Use pelo menos 12 caracteres com letra maiúscula, minúscula, número e símbolo.","Büyük ve küçük harf, rakam ve sembol içeren en az 12 karakter kullanın.","Используйте не менее 12 символов: заглавную и строчную буквы, цифру и символ.","至少使用 12 个字符，并包含大小写字母、数字和符号。","大文字、小文字、数字、記号を含む12文字以上を使用してください。","대문자, 소문자, 숫자, 기호를 포함해 12자 이상 사용하세요.","कम से कम 12 अक्षर रखें, जिनमें बड़े और छोटे अक्षर, अंक और प्रतीक हों।","Gunakan minimal 12 karakter yang mencakup huruf besar, huruf kecil, angka, dan simbol."],"At least 12 characters":["12 حرفًا على الأقل","At least 12 characters","Au moins 12 caractères","Al menos 12 caracteres","Mindestens 12 Zeichen","Pelo menos 12 caracteres","En az 12 karakter","Не менее 12 символов","至少 12 个字符","12文字以上","12자 이상","कम से कम 12 अक्षर","Minimal 12 karakter"],"Email verification code":["رمز التحقق من البريد الإلكتروني","Email verification code","Code de vérification de l’e-mail","Código de verificación del correo","E-Mail-Bestätigungscode","Código de verificação do e-mail","E-posta doğrulama kodu","Код подтверждения электронной почты","电子邮件验证码","メール確認コード","이메일 인증 코드","ईमेल सत्यापन कोड","Kode verifikasi email"],"Enter code from your email":["أدخل الرمز المرسل إلى بريدك","Enter code from your email","Saisissez le code reçu par e-mail","Introduce el código recibido por correo","Geben Sie den Code aus Ihrer E-Mail ein","Digite o código recebido por e-mail","E-postanıza gelen kodu girin","Введите код из письма","输入邮件中的验证码","メールに届いたコードを入力","이메일로 받은 코드를 입력하세요","ईमेल में मिला कोड दर्ज करें","Masukkan kode dari email Anda"],"Verify email":["تحقق من البريد الإلكتروني","Verify email","Vérifier l’e-mail","Verificar correo","E-Mail bestätigen","Verificar e-mail","E-postayı doğrula","Подтвердить почту","验证邮箱","メールを確認","이메일 인증","ईमेल सत्यापित करें","Verifikasi email"],"Enter your email and password to continue.":["أدخل بريدك الإلكتروني وكلمة المرور للمتابعة.","Enter your email and password to continue.","Saisissez votre adresse e-mail et votre mot de passe pour continuer.","Introduce tu correo electrónico y contraseña para continuar.","Geben Sie Ihre E-Mail-Adresse und Ihr Passwort ein, um fortzufahren.","Digite seu e-mail e senha para continuar.","Devam etmek için e-posta adresinizi ve parolanızı girin.","Введите электронную почту и пароль, чтобы продолжить.","请输入电子邮件和密码以继续。","続行するにはメールアドレスとパスワードを入力してください。","계속하려면 이메일과 비밀번호를 입력하세요.","जारी रखने के लिए ईमेल और पासवर्ड दर्ज करें।","Masukkan email dan kata sandi untuk melanjutkan."],"Account created. Enter the verification code sent to your email.":["تم إنشاء الحساب. أدخل رمز التحقق المرسل إلى بريدك الإلكتروني.","Account created. Enter the verification code sent to your email.","Compte créé. Saisissez le code envoyé à votre adresse e-mail.","Cuenta creada. Introduce el código enviado a tu correo.","Konto erstellt. Geben Sie den an Ihre E-Mail gesendeten Code ein.","Conta criada. Digite o código enviado para seu e-mail.","Hesap oluşturuldu. E-postanıza gönderilen doğrulama kodunu girin.","Аккаунт создан. Введите код подтверждения из письма.","账户已创建。请输入发送到您邮箱的验证码。","アカウントを作成しました。メールに届いた確認コードを入力してください。","계정이 생성되었습니다. 이메일로 전송된 인증 코드를 입력하세요.","खाता बन गया। ईमेल पर भेजा गया सत्यापन कोड दर्ज करें।","Akun dibuat. Masukkan kode verifikasi yang dikirim ke email Anda."],"Signing in securely…":["جارٍ تسجيل الدخول بأمان…","Signing in securely…","Connexion sécurisée…","Iniciando sesión de forma segura…","Sichere Anmeldung…","Entrando com segurança…","Güvenli giriş yapılıyor…","Выполняется безопасный вход…","正在安全登录…","安全にログインしています…","안전하게 로그인하는 중…","सुरक्षित रूप से साइन इन हो रहा है…","Sedang masuk dengan aman…"],"Create an account with a strong password. Email verification is required.":["أنشئ حسابًا بكلمة مرور قوية. يلزم تأكيد البريد الإلكتروني.","Create an account with a strong password. Email verification is required.","Créez un compte avec un mot de passe robuste. La vérification de l’e-mail est obligatoire.","Crea una cuenta con una contraseña segura. Es obligatorio verificar el correo.","Erstellen Sie ein Konto mit einem sicheren Passwort. Eine E-Mail-Bestätigung ist erforderlich.","Crie uma conta com uma senha forte. A verificação de e-mail é obrigatória.","Güçlü bir parolayla hesap oluşturun. E-posta doğrulaması gereklidir.","Создайте аккаунт с надежным паролем. Требуется подтверждение электронной почты.","使用强密码创建账户。必须验证电子邮件。","強力なパスワードでアカウントを作成してください。メール認証が必要です。","강력한 비밀번호로 계정을 만드세요. 이메일 인증이 필요합니다.","मज़बूत पासवर्ड से खाता बनाएँ। ईमेल सत्यापन आवश्यक है।","Buat akun dengan kata sandi yang kuat. Verifikasi email diperlukan."],"Could not reach Neon Auth. Check your connection and try again. If this keeps happening, the authentication service or its browser access settings need attention.":["تعذر الاتصال بخدمة تسجيل الدخول. تحقق من اتصالك وحاول مجددًا. إذا استمرت المشكلة، فقد تحتاج خدمة المصادقة أو إعدادات الوصول من المتصفح إلى الإصلاح.","Could not reach Neon Auth. Check your connection and try again. If this keeps happening, the authentication service or its browser access settings need attention.","Impossible de joindre Neon Auth. Vérifiez votre connexion et réessayez. Si le problème persiste, le service d’authentification ou ses paramètres d’accès navigateur doivent être vérifiés.","No se pudo conectar con Neon Auth. Comprueba tu conexión e inténtalo de nuevo. Si continúa, hay que revisar el servicio de autenticación o el acceso del navegador.","Neon Auth ist nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut. Wenn das Problem bleibt, müssen der Authentifizierungsdienst oder seine Browserzugriffseinstellungen geprüft werden.","Não foi possível acessar o Neon Auth. Verifique sua conexão e tente novamente. Se persistir, será necessário revisar o serviço de autenticação ou o acesso do navegador.","Neon Auth bağlantısı kurulamadı. Bağlantınızı kontrol edip tekrar deneyin. Sorun sürerse kimlik doğrulama hizmeti veya tarayıcı erişim ayarları incelenmelidir.","Не удалось подключиться к Neon Auth. Проверьте соединение и повторите попытку. Если проблема сохраняется, проверьте службу аутентификации или настройки доступа браузера.","无法连接 Neon Auth。请检查网络连接并重试。如果问题持续，需要检查身份验证服务或浏览器访问设置。","Neon Authに接続できません。接続を確認して再試行してください。問題が続く場合は認証サービスまたはブラウザーのアクセス設定を確認してください。","Neon Auth에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요. 문제가 계속되면 인증 서비스 또는 브라우저 액세스 설정을 확인해야 합니다.","Neon Auth से कनेक्ट नहीं हो सका। अपना कनेक्शन जाँचें और फिर प्रयास करें। समस्या बनी रहे तो प्रमाणीकरण सेवा या ब्राउज़र एक्सेस सेटिंग जाँचें।","Tidak dapat terhubung ke Neon Auth. Periksa koneksi Anda dan coba lagi. Jika terus terjadi, layanan autentikasi atau pengaturan akses browser perlu diperiksa."],"Could not reach the email verification service. Check your connection and try again.":["تعذر الاتصال بخدمة التحقق من البريد الإلكتروني. تحقق من اتصالك وحاول مجددًا.","Could not reach the email verification service. Check your connection and try again.","Impossible de joindre le service de vérification de l’e-mail. Vérifiez votre connexion et réessayez.","No se pudo conectar con el servicio de verificación del correo. Comprueba tu conexión e inténtalo de nuevo.","Der E-Mail-Bestätigungsdienst ist nicht erreichbar. Prüfen Sie Ihre Verbindung und versuchen Sie es erneut.","Não foi possível acessar o serviço de verificação de e-mail. Verifique sua conexão e tente novamente.","E-posta doğrulama hizmetine ulaşılamadı. Bağlantınızı kontrol edip tekrar deneyin.","Не удалось подключиться к службе подтверждения почты. Проверьте соединение и повторите попытку.","无法连接电子邮件验证服务。请检查网络连接并重试。","メール認証サービスに接続できません。接続を確認して再試行してください。","이메일 인증 서비스에 연결할 수 없습니다. 연결을 확인하고 다시 시도하세요.","ईमेल सत्यापन सेवा से कनेक्ट नहीं हो सका। अपना कनेक्शन जाँचें और फिर प्रयास करें।","Tidak dapat terhubung ke layanan verifikasi email. Periksa koneksi Anda dan coba lagi."]});
 const select=document.getElementById("accountLanguage");
 let current="en";
 function translateText(value,lang){const item=phrases[value];return item?(Array.isArray(item)?(item[langs.indexOf(lang)]||item[1]):(lang==="ar"?item:value)):value;}
 const originals=new WeakMap();
-function walk(node,lang){if(node.nodeType===Node.TEXT_NODE){let original=originals.get(node);if(original===undefined){original=node.nodeValue;originals.set(node,original);}const trimmed=original.trim();if(!trimmed)return;const translated=translateText(trimmed,lang);node.nodeValue=original.replace(trimmed,translated);return;}if(node.nodeType===Node.ELEMENT_NODE){if(node.tagName==="SCRIPT"||node.tagName==="STYLE"||node===select)return;for(const child of node.childNodes)walk(child,lang);}}
+const originalAttributes=new WeakMap();
+function walk(node,lang){
+ if(node.nodeType===Node.TEXT_NODE){let original=originals.get(node);if(original===undefined){original=node.nodeValue;originals.set(node,original);}const trimmed=original.trim();if(!trimmed)return;const translated=translateText(trimmed,lang);node.nodeValue=original.replace(trimmed,translated);return;}
+ if(node.nodeType===Node.ELEMENT_NODE){
+  if(node.tagName==="SCRIPT"||node.tagName==="STYLE"||node===select)return;
+  let attrs=originalAttributes.get(node);if(!attrs){attrs={};for(const key of ["placeholder","title","aria-label"]){if(node.hasAttribute(key))attrs[key]=node.getAttribute(key);}originalAttributes.set(node,attrs);}
+  for(const [key,value] of Object.entries(attrs)){const translated=translateText(value,lang);if(node.getAttribute(key)!==translated)node.setAttribute(key,translated);}
+  for(const child of node.childNodes)walk(child,lang);
+ }
+}
 function apply(lang){current=langs.includes(lang)?lang:"en";try{localStorage.setItem("noxbot-language",current);}catch{};document.documentElement.lang=current;document.documentElement.dir=current==="ar"?"rtl":"ltr";document.body.dataset.language=current;walk(document.body,current);select.value=current;}
 select.value=localStorage.getItem("noxbot-language")||"ar";apply(select.value);select.addEventListener("change",()=>apply(select.value));
 const observer=new MutationObserver(records=>{for(const record of records){if(record.type==="characterData"){const node=record.target;const original=originals.get(node);if(original!==undefined){const translated=translateText(original.trim(),current);if(node.nodeValue!==original.replace(original.trim(),translated))node.nodeValue=original.replace(original.trim(),translated);}}else for(const node of record.addedNodes)walk(node,current);}});
