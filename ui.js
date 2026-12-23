@@ -558,7 +558,7 @@ terminalRail.addEventListener("keydown", event => {
   }
 });
 const railContent = el("div", "nox-terminal-rail-content");
-railContent.append(brand, navActions);
+/* Keep the workspace heading and its theme/account buttons out of the floating rail. */
 const ownerPortalLink = el("a", "pro-btn", "🛡️ صفحة المالك");
 ownerPortalLink.href = "/owner"; ownerPortalLink.style.textDecoration = "none"; ownerPortalLink.style.display = "inline-flex"; ownerPortalLink.style.alignItems = "center";
 const walletPortalLink = el("a", "pro-btn", "🔗 ربط المحفظة");
@@ -945,7 +945,7 @@ const multiBotsGrid=el("div","multi-bots-grid");
 const multiBotsDisclaimer=el("div","multi-bots-sub","كل الأرصدة والصفقات المعروضة افتراضية بالكامل (10,000 USDC تجريبي لكل بوت عند إنشاء الحساب). لا توجد أوامر حقيقية ولا يتم استخدام أموال العملاء أو محفظة الصندوق.");
 multiBotsPanel.append(multiBotsHead,multiBotsModes,multiBotsClientLabel,multiBotsClientControls,multiBotsPortfolio,multiBotsManualRow,multiBotsManualChips,multiBotsAdminControls,multiBotsGrid,multiBotsDisclaimer);
 
-document.body.append(landingHero, navbar, topRow, bottomRow, collectivePanel, multiBotsPanel);
+document.body.append(navbar, topRow, bottomRow, collectivePanel, multiBotsPanel);
 
 /* Persistent site navigation: available on the homepage as it is on account, wallet and owner pages. */
 const globalMenuStyle = el("style");
@@ -954,12 +954,13 @@ document.head.append(globalMenuStyle);
 const globalMenu = el("aside","nox-home-global-menu");
 globalMenu.setAttribute("aria-label","التنقل الرئيسي");
 const globalMenuButton = el("button","","☰");
+globalMenuButton.title = "القائمة السريعة: المحفظة والعميل والأسواق";
 globalMenuButton.type = "button";
-globalMenuButton.setAttribute("aria-label","فتح القائمة");
+globalMenuButton.setAttribute("aria-label","فتح القائمة السريعة للمحفظة والعميل والأسواق");
 globalMenuButton.setAttribute("aria-expanded","false");
 const globalMenuPanel = el("nav","nox-home-global-menu-panel");
 globalMenuPanel.setAttribute("aria-label","التنقل الرئيسي");
-for (const [label,href] of [["⌂ القائمة الرئيسية","/"],["👤 منطقة العميل","/account"],["🔗 ربط المحفظة","/collective"],["📈 ساعة الأسواق","/#market-hours"],["🫧 فقاعات العملات","/#crypto-bubbles"]]) {
+for (const [label,href] of [["⌂ الرئيسية","/"],["👤 بوابة العميل","/account"],["🔗 مركز ربط المحفظة","/collective"]]) {
   const link = el("a","",label); link.href = href; globalMenuPanel.append(link);
 }
 globalMenuButton.addEventListener("click",()=>{const open=globalMenu.classList.toggle("is-open");globalMenuButton.setAttribute("aria-expanded",String(open));});
@@ -984,7 +985,7 @@ publicToolsStyle.textContent=`
 document.head.append(publicToolsStyle);
 const publicTools=el("section","nox-public-tools");
 const clockCard=el("section","nox-public-tool");clockCard.id="market-hours";
-const clockTitle=el("h4","","🕒 ساعات الأسواق العالمية — UTC");
+const clockTitle=el("h4","","🕒 نبض الأسواق العالمي — UTC");
 const clockNow=el("div","","--:--:-- UTC");clockNow.style.cssText="font-size:19px;font-weight:850;text-align:center;margin:4px 0 8px;font-variant-numeric:tabular-nums";
 const sessionGrid=el("div","nox-market-sessions");
 const sessions=[["سيدني",22,7],["طوكيو",0,9],["لندن",8,17],["نيويورك",13,22]];
@@ -1001,12 +1002,12 @@ function updateMarketClock(){
 }
 clockCard.append(clockTitle,clockNow,sessionGrid,el("small","","مواعيد الجلسات تقريبية بتوقيت UTC؛ قد تتغير مع التوقيت الصيفي والعطلات."));
 const bubblesCard=el("section","nox-public-tool");bubblesCard.id="crypto-bubbles";
-const bubblesTitle=el("h4","","🫧 Crypto Bubbles — حركة العملات خلال 24 ساعة");
+const bubblesTitle=el("h4","","🫧 فقاعات السوق — حركة العملات خلال 24 ساعة");
 const bubbles=el("div","nox-crypto-bubbles");
 const bubblesFoot=el("small","","جاري تحميل أسعار السوق…");
 bubblesCard.append(bubblesTitle,bubbles,bubblesFoot);
 publicTools.append(clockCard,bubblesCard);
-railContent.append(publicTools);
+globalMenuPanel.append(publicTools);
 async function refreshCryptoBubbles(){
  try{
   const response=await fetch("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=bitcoin,ethereum,solana,binancecoin,ripple,dogecoin,cardano,chainlink&price_change_percentage=24h",{cache:"no-store"});
@@ -2833,3 +2834,36 @@ workspaceRefreshStyle.textContent = `
 `;
 document.head.append(workspaceRefreshStyle);
 
+
+
+/* Unified neon polish for every interactive site control. */
+const noxNeonControlsStyle=document.createElement("style");
+noxNeonControlsStyle.textContent=`
+  button, .nox-home-global-menu-panel a, .nox-hero-link, .collective-explorer {
+    transition:transform .18s ease,box-shadow .22s ease,filter .18s ease,border-color .18s ease,background .18s ease !important;
+  }
+  button, .nox-home-global-menu-panel a {
+    box-shadow:0 0 10px rgba(56,189,248,.12),0 0 18px rgba(14,203,129,.08);
+  }
+  button:hover, .nox-home-global-menu-panel a:hover, .nox-hero-link:hover, .collective-explorer:hover {
+    filter:brightness(1.16) saturate(1.18);
+    transform:translateY(-2px);
+    box-shadow:0 0 8px rgba(56,189,248,.42),0 0 20px rgba(56,189,248,.24),0 0 34px rgba(14,203,129,.18) !important;
+    border-color:rgba(103,232,249,.72) !important;
+  }
+  button:active, .nox-home-global-menu-panel a:active, .nox-hero-link:active {
+    transform:translateY(0) scale(.97);
+    box-shadow:0 0 8px rgba(14,203,129,.48),0 0 22px rgba(56,189,248,.30) !important;
+  }
+  .nox-home-global-menu>button,.nox-terminal-rail-handle {
+    box-shadow:0 0 12px rgba(56,189,248,.5),0 0 28px rgba(14,203,129,.25),inset 0 0 12px rgba(255,255,255,.10) !important;
+    animation:noxNeonBreath 3.2s ease-in-out infinite;
+  }
+  .nox-public-tools{max-width: min(360px,calc(100vw - 92px));margin-top:8px}
+  .nox-public-tool{box-shadow:0 0 16px rgba(56,189,248,.12),inset 0 1px 0 rgba(255,255,255,.06)}
+  .nox-crypto-bubble{box-shadow:0 0 14px rgba(56,189,248,.10);transition:transform .2s ease,box-shadow .2s ease}
+  .nox-crypto-bubble:hover{transform:translateY(-3px);box-shadow:0 0 18px rgba(56,189,248,.32)}
+  @keyframes noxNeonBreath{0%,100%{filter:brightness(1);box-shadow:0 0 10px rgba(56,189,248,.34),0 0 20px rgba(14,203,129,.18)}50%{filter:brightness(1.18);box-shadow:0 0 16px rgba(56,189,248,.58),0 0 32px rgba(14,203,129,.32)}}
+  @media(prefers-reduced-motion:reduce){button,.nox-home-global-menu-panel a,.nox-crypto-bubble{animation:none!important;transition:none!important}}
+`;
+document.head.append(noxNeonControlsStyle);
