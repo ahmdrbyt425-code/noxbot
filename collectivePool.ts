@@ -878,8 +878,9 @@ async function verifyNeonAccessToken(token: string): Promise<{ sub: string }> {
   );
   if (!verified) throw new Error("تعذر التحقق من توقيع جلسة الحساب.");
 
-  // Re-check the live account record after JWT verification so unverified or
-  // actively banned accounts cannot keep using a previously issued token.
+  // Re-check the live account record after JWT verification. Email verification
+  // is intentionally optional for Noxbot password accounts; identity, signature,
+  // account existence, and ban status remain mandatory.
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(claims.sub)) {
     throw new Error("هوية حساب البريد غير صالحة.");
   }
@@ -892,7 +893,6 @@ async function verifyNeonAccessToken(token: string): Promise<{ sub: string }> {
     LIMIT 1
   `;
   if (!accountRows.length) throw new Error("حساب البريد غير موجود؛ سجّل الدخول مجددًا.");
-  if (accountRows[0].email_verified !== true) throw new Error("Email verification required");
   const banExpiresAt = accountRows[0].ban_expires ? new Date(accountRows[0].ban_expires).getTime() : 0;
   if (accountRows[0].banned && (!banExpiresAt || banExpiresAt > Date.now())) {
     throw new Error("تم تعليق هذا الحساب؛ تواصل مع مسؤول Noxbot.");
@@ -1768,14 +1768,14 @@ function enforceSocialRateLimit(userId: string) {
 }
 async function socialAuth(req: Request): Promise<string> {
   const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
-  if (token.length < 32 || token.length > 8192) throw new Error("يلزم تسجيل الدخول بحساب بريد موثّق.");
+  if (token.length < 32 || token.length > 8192) throw new Error("يلزم تسجيل الدخول بحساب Noxbot.");
   const userId = socialUuid((await verifyNeonAccessToken(token)).sub);
   const users = await sql`
     SELECT 1 FROM neon_auth."user"
-    WHERE id = ${userId}::uuid AND "emailVerified" = TRUE AND COALESCE(banned,FALSE) = FALSE
+    WHERE id = ${userId}::uuid AND COALESCE(banned,FALSE) = FALSE
     LIMIT 1
   `;
-  if (!users.length) throw new Error("الحساب غير موثّق أو موقوف أو لم يعد متاحًا.");
+  if (!users.length) throw new Error("الحساب موقوف أو لم يعد متاحًا.");
   enforceSocialRateLimit(userId);
   return userId;
 }
@@ -1786,7 +1786,7 @@ function socialUuid(v:unknown):string {
 async function ensureSocialProfile(id:string) {
   const found=await sql.unsafe("SELECT user_id,username,display_name,bio FROM social_profiles WHERE user_id=$1::uuid LIMIT 1",[id]);
   if(found.length)return found[0];
-  const users=await sql.unsafe('SELECT name FROM neon_auth."user" WHERE id=$1::uuid AND "emailVerified"=TRUE AND COALESCE(banned,FALSE)=FALSE LIMIT 1',[id]);
+  const users=await sql.unsafe('SELECT name FROM neon_auth."user" WHERE id=$1::uuid AND COALESCE(banned,FALSE)=FALSE LIMIT 1',[id]);
   if(!users.length)throw new Error("الحساب غير موثّق أو غير متاح.");
   const display=String(users[0].name||"Noxbot member").trim().slice(0,60)||"Noxbot member";
   const username="member_"+id.replace(/-/g,"").slice(0,12);
