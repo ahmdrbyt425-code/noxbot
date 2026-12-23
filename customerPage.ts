@@ -54,6 +54,17 @@ html[dir=rtl] .sidebar-link{text-align:right}
 <body>
 <main>
 <header class="top"><div class="brand">⚡ NOXBOT <span class="muted">/ MY DASHBOARD</span></div><div class="language-control"><button id="accountLanguageButton" class="language-orb" type="button" aria-label="Change language" title="Change language">🌐</button><select id="accountLanguage" class="language-select language-select-hidden" aria-label="Language"><option value="ar">🇪🇬 العربية</option><option value="en">🇺🇸 English</option><option value="fr">🇫🇷 Français</option><option value="es">🇪🇸 Español</option><option value="de">🇩🇪 Deutsch</option><option value="pt">🇧🇷 Português</option><option value="tr">🇹🇷 Türkçe</option><option value="ru">🇷🇺 Русский</option><option value="zh">🇨🇳 简体中文</option><option value="ja">🇯🇵 日本語</option><option value="ko">🇰🇷 한국어</option><option value="hi">🇮🇳 हिन्दी</option><option value="id">🇮🇩 Bahasa Indonesia</option></select><a href="/" style="color:#9ddfff;text-decoration:none">Trading terminal ↗</a></div></header>
+<section class="card" id="publicCallsPanel">
+  <h2>🌐 Public community calls</h2>
+  <p class="muted">Join the shared Noxbot public room by audio or video. Visitors can join without creating an account. Public room conversations are visible to everyone inside; do not share private or sensitive information.</p>
+  <label for="publicCallName" class="muted">Your display name</label>
+  <input id="publicCallName" class="social-input" maxlength="32" placeholder="Guest name" autocomplete="nickname">
+  <div class="actions">
+    <button id="joinPublicVideo" type="button">Join public video room</button>
+    <button id="joinPublicAudio" class="secondary" type="button">Join public audio room</button>
+  </div>
+  <div id="publicCallStatus" class="status" role="status" aria-live="polite">Open to visitors and registered members.</div>
+</section>
 <aside id="customerSidebar" class="customer-sidebar" aria-label="Customer navigation">
   <div class="sidebar-heading">MY SPACE</div>
   <button class="sidebar-link active" type="button" data-account-target="dashboard"><span>⌂</span><b>Overview</b></button>
@@ -165,6 +176,31 @@ import { createAuthClient } from "https://esm.sh/@neon/auth@0.9.0";
 const AUTH_URL = "https://ep-curly-shape-bghamplj.neonauth.c-9.eu-central-1.aws.neon.tech/noxbot/auth";
 const auth = createAuthClient(AUTH_URL);
 const $ = id => document.getElementById(id);
+function openPublicCall(callType){
+  const popup=window.open("about:blank","_blank");
+  if(!popup){
+    const status=$("publicCallStatus");
+    if(status){status.textContent="Allow pop-ups for Noxbot to join the public room.";status.className="status error";}
+    return;
+  }
+  const rawName=$("publicCallName")?.value?.trim()||"Noxbot Guest";
+  const name=rawName.replace(/[<>\\u0000-\\u001f]/g,"").slice(0,32)||"Noxbot Guest";
+  const url=new URL("https://sfu.mirotalk.com/join/");
+  url.searchParams.set("room","noxbot-public-community");
+  url.searchParams.set("roomPassword","noxbot-public-lounge");
+  url.searchParams.set("name",name);
+  url.searchParams.set("audio","1");
+  url.searchParams.set("video",callType==="video"?"1":"0");
+  url.searchParams.set("screen","0");
+  url.searchParams.set("chat","1");
+  url.searchParams.set("notify","1");
+  popup.location.href=url.toString();
+  const status=$("publicCallStatus");
+  if(status){status.textContent=callType==="video"?"Opening the shared public video room…":"Opening the shared public audio room…";status.className="status success";}
+}
+$("joinPublicVideo")?.addEventListener("click",()=>openPublicCall("video"));
+$("joinPublicAudio")?.addEventListener("click",()=>openPublicCall("audio"));
+
 let bearer = "";
 let authMode = "signin";
 const money = value => "$" + Number(value || 0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
