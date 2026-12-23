@@ -129,7 +129,7 @@ async function fetchRaydiumFallbackPools(): Promise<MarketPool[]> {
   });
   if (!tokenResponse.ok) throw new Error(`Jupiter token enrichment HTTP ${tokenResponse.status}`);
   const tokenRows = await tokenResponse.json();
-  const byMint = new Map<string, any>((Array.isArray(tokenRows) ? tokenRows : []).map((token: any) => [String(token?.id ?? ""), token]));
+  const byMint = new Map<string, any>((Array.isArray(tokenRows) ? tokenRows : []).map((token: any) => [String(token?.id ?? ""), token] as [string, any]));
   const mapped = rows.flatMap((row: any) => {
     const candidates = [row?.mint1, row?.mint2].map((mint: any) => typeof mint === "string" ? mint : mint?.address);
     return candidates.map((mint: string) => {
