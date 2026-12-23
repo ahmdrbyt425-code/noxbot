@@ -34,10 +34,10 @@ jobs:
           import { COLLECTIVE_PAGE } from "./collectivePage.ts";
           for (const [page, html] of [["customer", CUSTOMER_PAGE], ["collective", COLLECTIVE_PAGE]]) {
             let index = 0;
-            for (const match of html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)) {
+            for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
               const attrs = match[1] ?? "";
-              if (/\\bsrc\\s*=/.test(attrs)) continue;
-              const type = attrs.match(/\\btype="([^"]+)"/i)?.[1]?.toLowerCase() ?? "";
+              if (/\bsrc\s*=/.test(attrs)) continue;
+              const type = attrs.match(/\btype="([^"]+)"/i)?.[1]?.toLowerCase() ?? "";
               if (type && !["module", "text/javascript", "application/javascript"].includes(type)) continue;
               const path = "/tmp/noxbot-" + page + "-" + index++ + ".mjs";
               await Deno.writeTextFile(path, match[2]);
