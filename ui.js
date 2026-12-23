@@ -437,7 +437,7 @@ heroPoolLink.href="/collective";
 const heroAccountLink = el("a", "nox-hero-link secondary", "التسجيل وتسجيل الدخول");
 heroAccountLink.href="/account";
 const publicSfuLink = el("a", "nox-hero-link secondary nox-public-sfu-link", "🌐 غرفة التواصل المباشر للجميع");
-publicSfuLink.href = "/account#publicCallsPanel";
+publicSfuLink.href = "/community";
 publicSfuLink.setAttribute("aria-label", "🌐 غرفة التواصل المباشر للجميع");
 publicSfuLink.title = "غرفة عامة للصوت والفيديو داخل Noxbot؛ يمكن للزوار الانضمام دون إنشاء حساب، والمكالمات الخاصة تتطلب تسجيل الدخول.";
 heroActions.append(heroTradeLink,heroPoolLink,heroAccountLink,publicSfuLink);
