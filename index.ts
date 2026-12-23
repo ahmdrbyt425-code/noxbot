@@ -937,6 +937,20 @@ function isAuthorized(req: Request): boolean {
   return (req.headers.get("x-admin-pass") || "").trim() === ADMIN_PASS;
 }
 
+async function auditAdminAction(action: string, details: Record<string, unknown> = {}) {
+  if (!ADMIN_PASS || !COLLECTIVE_SERVICE_HOSTPORT) return;
+  try {
+    await fetch(`http://${COLLECTIVE_SERVICE_HOSTPORT}/api/admin/audit`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-admin-pass": ADMIN_PASS },
+      body: JSON.stringify({ action, details }),
+      signal: AbortSignal.timeout(3000)
+    });
+  } catch {
+    addLog("⚠️ تعذر حفظ سجل تدقيق إجراء المسؤول في قاعدة البيانات.");
+  }
+}
+
 Deno.serve({ port: PORT }, async (req: Request) => {
   const url = new URL(req.url);
 
@@ -1371,18 +1385,21 @@ Deno.serve({ port: PORT }, async (req: Request) => {
         if (isPaused && !LIVE_TRADING_ENABLED) return Response.json({ error: "التداول الحقيقي معطّل. فعّل LIVE_TRADING_ENABLED بعد الاختبارات." }, { status: 403 });
         isPaused = !isPaused;
         addLog(isPaused ? "⏸️ تم إيقاف التداول الآلي يدوياً" : "▶️ تم تشغيل التداول الآلي");
+        await auditAdminAction("trading_pause_changed", { paused: isPaused });
         return Response.json({ ok: true });
       }
       if (action === "BUY") {
         if (pos === "SOL") return Response.json({ error: "توجد صفقة SOL مفتوحة بالفعل" }, { status: 400 });
         const p = lastPrice || await getLivePrice();
         await executeBuy(p, "شراء يدوي من اللوحة");
+        await auditAdminAction("manual_buy_executed", { price: p });
         return Response.json({ ok: true, msg: "تم تنفيذ الشراء اليدوي" });
       }
       if (action === "SELL") {
         if (pos !== "SOL") return Response.json({ error: "لا توجد صفقة SOL لبيعها" }, { status: 400 });
         const p = lastPrice || await getLivePrice();
         await executeSell(p, "بيع طارئ من اللوحة");
+        await auditAdminAction("manual_sell_executed", { price: p });
         return Response.json({ ok: true, msg: "تم تنفيذ البيع الطارئ" });
       }
       if (action === "UPDATE_CFG") {
@@ -1406,10 +1423,12 @@ Deno.serve({ port: PORT }, async (req: Request) => {
         }
         if (Object.hasOwn(body, "dexEngine")) cfg.dexEngine = body.dexEngine;
         addLog("⚙️ تم تحديث الإعدادات بعد التحقق من الحدود");
+        await auditAdminAction("engine_config_updated", { changedKeys: keys });
         return Response.json({ ok: true, msg: "تم التحقق من الإعدادات وتطبيقها في الذاكرة (RAM)" });
       }
       if (action === "RECLAIM_RENT") {
         const res = await reclaimRent();
+        await auditAdminAction("rent_reclaimed", { closedAccounts: res.closed, reclaimedSol: Number(res.reclaimedSol.toFixed(4)) });
         return Response.json({ ok: true, msg: `تم إغلاق ${res.closed} حساب واسترداد ${res.reclaimedSol.toFixed(4)} SOL` });
       }
       if (action === "RESET_STATS") {
@@ -1420,6 +1439,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
         lossCount = 0;
         consecutiveLosses = 0;
         addLog("🧹 تم مسح السجل وإعادة ضبط الإحصائيات");
+        await auditAdminAction("runtime_stats_reset");
         return Response.json({ ok: true });
       }
       return Response.json({ error: "أمر غير معروف" }, { status: 400 });
