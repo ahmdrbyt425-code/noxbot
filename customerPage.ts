@@ -496,7 +496,7 @@ async function startCustomerCall(callType){
  const privateStatus=$("privateCallsStatus");
  const setPrivateStatus=(message,type="")=>{if(privateStatus){privateStatus.textContent=message;privateStatus.className="status call-status "+type;}};
  if(!socialPeer){
-  accountSidebarTarget("socialNetwork");
+  openAccountFeature("socialNetwork");
   const message="Choose an accepted friend first, then start a private audio or video call.";
   socialStatus(message,"error");setPrivateStatus(message,"error");return;
  }
