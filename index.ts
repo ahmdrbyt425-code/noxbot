@@ -366,8 +366,10 @@ async function loadHistory() {
     try {
       const history = await fetchCoinbaseHistory(granularity);
       if (history.length) {
+        const merged = new Map<number, Candle>();
+        for (const candle of [...chartSeries[timeframe], ...history]) merged.set(candle.time, candle);
         chartSeries[timeframe].length = 0;
-        chartSeries[timeframe].push(...history);
+        chartSeries[timeframe].push(...[...merged.values()].sort((a, b) => a.time - b.time).slice(-MAX_CANDLES));
         loaded++;
         addLog(`📊 تم تحميل ${history.length} شمعة تاريخية (${timeframe}m) إلى الذاكرة المؤقتة.`);
       }
@@ -1437,7 +1439,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
 
     return Response.json({
       paused: isPaused,
-      persistence: { ready: persistenceReady, error: persistenceError },
+      persistence: { ready: persistenceReady, error: authed ? persistenceError : undefined },
       position: pos,
       lastPrice,
       entryPrice,
@@ -1699,6 +1701,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
   try {
     const initialPrice = await getLivePrice();
     await syncState(initialPrice);
+    if (persistenceReady) await persistRuntimeSnapshot(true);
   } catch (e) {
     addLog(`⚠️ تعذر جلب السعر الابتدائي: ${e}`);
   }
