@@ -2151,10 +2151,12 @@ export async function startCollectiveServer(port = PORT) {
         if(req.method==="POST"&&url.pathname==="/api/social/notifications/read")return json(await socialMarkNotificationsRead(userId));
         if(req.method==="GET"&&url.pathname==="/api/social/search")return json({users:await socialSearch(userId,url.searchParams.get("q")||"")});
         if(req.method==="PATCH"&&url.pathname==="/api/social/profile"){
-          const b=await readJson(req),name=typeof b.displayName==="string"?b.displayName.trim():"",bio=typeof b.bio==="string"?b.bio.trim():"";
+          const b=await readJson(req),name=typeof b.displayName==="string"?b.displayName.trim():"",bio=typeof b.bio==="string"?b.bio.trim():"",username=typeof b.username==="string"?b.username.trim().toLowerCase():"";
           if(name.length<1||name.length>60||bio.length>280)throw new Error("الاسم من 1 إلى 60 حرفًا والنبذة حتى 280 حرفًا.");
-          const rows=await sql.unsafe("UPDATE social_profiles SET display_name=$2,bio=$3,updated_at=NOW() WHERE user_id=$1::uuid RETURNING user_id,username,display_name,bio",[userId,name,bio]);
-          return json({profile:rows[0]});
+          if(username&&!/^[a-z0-9_]{3,24}$/.test(username))throw new Error("اسم المستخدم يجب أن يكون من 3 إلى 24 حرفًا، ويحتوي على أحرف إنجليزية صغيرة أو أرقام أو شرطة سفلية فقط.");
+          if(username){const duplicate=await sql.unsafe("SELECT 1 FROM social_profiles WHERE username=$1 AND user_id<>$2::uuid LIMIT 1",[username,userId]);if(duplicate.length)throw new Error("اسم المستخدم مستخدم بالفعل. اختر اسمًا آخر.");}
+          const rows=await sql.unsafe("UPDATE social_profiles SET username=COALESCE(NULLIF($2,''),username),display_name=$3,bio=$4,updated_at=NOW() WHERE user_id=$1::uuid RETURNING user_id,username,display_name,bio",[userId,username,name,bio]);
+          if(!rows.length)throw new Error("تعذر العثور على ملفك الشخصي.");return json({profile:rows[0]});
         }
         if(req.method==="POST"&&url.pathname==="/api/social/friend-request"){const b=await readJson(req);return json(await socialFriendRequest(userId,socialUuid(b.userId)));}
         if(req.method==="POST"&&url.pathname==="/api/social/friend-request/respond"){const b=await readJson(req);if(typeof b.accept!=="boolean")throw new Error("اختر قبول الطلب أو رفضه.");return json(await socialRespond(userId,String(b.requestId||""),b.accept));}
