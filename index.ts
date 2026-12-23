@@ -1120,7 +1120,7 @@ async function handleRequest(req: Request): Promise<Response> {
     "/api/pool-info", "/api/auth/challenge", "/api/auth/verify",
     "/api/balance", "/api/history", "/api/deposit", "/api/withdraw",
     "/api/bots/public-settings", "/api/bots/me", "/api/bots/preferences",
-    "/api/bots/admin/settings", "/api/bots/engine-status"
+    "/api/bots/admin/settings", "/api/bots/engine-status", "/api/pool/admin/settings"
   ]);
   if (COLLECTIVE_SERVICE_HOSTPORT &&
       (url.pathname === "/collective" || url.pathname === "/collective/" || url.pathname === "/account" || collectiveApiPaths.has(url.pathname))) {
