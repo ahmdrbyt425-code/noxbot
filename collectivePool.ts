@@ -38,11 +38,9 @@ const DATABASE_URL = env("DATABASE_URL");
 const PRIVATE_KEY = env("COLLECTIVE_PRIVATE_KEY");
 const ADMIN_PASS = env("ADMIN_PASS");
 const POOL_ENABLED = env("COLLECTIVE_POOL_ENABLED") === "true";
-const DEPOSITS_ENABLED = env("COLLECTIVE_DEPOSITS_ENABLED") === "true";
-const WITHDRAWALS_ENABLED = env("COLLECTIVE_WITHDRAWALS_ENABLED") === "true";
-const TRADING_ENABLED =
-  env("COLLECTIVE_TRADING_ENABLED") === "true" &&
-  env("LIVE_TRADING_ENABLED") === "true";
+const DEPOSITS_ENV_GATE = env("COLLECTIVE_DEPOSITS_ENABLED") === "true";
+const WITHDRAWALS_ENV_GATE = env("COLLECTIVE_WITHDRAWALS_ENABLED") === "true";
+const TRADING_ENV_GATE = env("COLLECTIVE_TRADING_ENABLED") === "true" && env("LIVE_TRADING_ENABLED") === "true";
 
 if (!DATABASE_URL) throw new Error("DATABASE_URL مطلوب لتخزين سجلات الصندوق بشكل دائم.");
 if (!PRIVATE_KEY) throw new Error("COLLECTIVE_PRIVATE_KEY غير مضبوط؛ لن يبدأ خادم الصندوق.");
@@ -275,6 +273,23 @@ async function initializeDatabase() {
     CREATE INDEX IF NOT EXISTS bot_risk_events_created_idx
     ON bot_risk_events(created_at DESC)
   `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS pool_operational_settings (
+      singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
+      deposits_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      withdrawals_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      trading_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+      updated_by TEXT,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  // All money-moving and live-trading switches start OFF in the database.
+  // Render environment flags remain independent hard safety gates.
+  await sql`
+    INSERT INTO pool_operational_settings(singleton, deposits_enabled, withdrawals_enabled, trading_enabled)
+    VALUES (TRUE, FALSE, FALSE, FALSE)
+    ON CONFLICT(singleton) DO NOTHING
+  `;
 }
 
 
@@ -296,9 +311,84 @@ let paperCycleRunning = false;
 let lastPaperCycleAt: string | null = null;
 let lastPaperCycleError: string | null = null;
 
+const adminFailures = new Map<string, number[]>();
 function isAdminRequest(req: Request): boolean {
+  if (!ADMIN_PASS) return false;
+  const ip = (req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim().slice(0, 80);
+  const now = Date.now();
+  const recent = (adminFailures.get(ip) || []).filter(time => now - time < 5 * 60_000);
+  if (recent.length >= 20) return false;
   const supplied = (req.headers.get("x-admin-pass") || "").trim();
-  return Boolean(ADMIN_PASS && supplied && supplied === ADMIN_PASS);
+  const left = new TextEncoder().encode(supplied);
+  const right = new TextEncoder().encode(ADMIN_PASS);
+  let difference = left.length ^ right.length;
+  const length = Math.max(left.length, right.length);
+  for (let i = 0; i < length; i++) difference |= (left[i] || 0) ^ (right[i] || 0);
+  const valid = difference === 0;
+  if (valid) adminFailures.delete(ip);
+  else {
+    recent.push(now);
+    adminFailures.set(ip, recent);
+    if (adminFailures.size > 2000) {
+      for (const [key, times] of adminFailures) if (!times.some(time => now - time < 5 * 60_000)) adminFailures.delete(key);
+    }
+  }
+  return valid;
+}
+
+async function readPoolOperationalSettings() {
+  const rows = await sql`
+    SELECT deposits_enabled, withdrawals_enabled, trading_enabled, updated_by, updated_at
+    FROM pool_operational_settings WHERE singleton = TRUE LIMIT 1
+  `;
+  const row = rows[0] ?? {};
+  const desired = {
+    depositsEnabled: row.deposits_enabled === true,
+    withdrawalsEnabled: row.withdrawals_enabled === true,
+    tradingEnabled: row.trading_enabled === true
+  };
+  return {
+    ...desired,
+    effectiveDepositsEnabled: DEPOSITS_ENV_GATE && desired.depositsEnabled,
+    effectiveWithdrawalsEnabled: WITHDRAWALS_ENV_GATE && desired.withdrawalsEnabled,
+    effectiveTradingEnabled: TRADING_ENV_GATE && desired.tradingEnabled,
+    environmentGates: {
+      deposits: DEPOSITS_ENV_GATE,
+      withdrawals: WITHDRAWALS_ENV_GATE,
+      liveTrading: TRADING_ENV_GATE
+    },
+    updatedBy: row.updated_by ?? null,
+    updatedAt: row.updated_at ?? null
+  };
+}
+
+async function savePoolOperationalSettings(req: Request, body: Record<string, unknown>) {
+  if (!isAdminRequest(req)) throw new Error("صلاحية المسؤول مطلوبة.");
+  const allowed = new Set(["depositsEnabled", "withdrawalsEnabled", "tradingEnabled"]);
+  const keys = Object.keys(body);
+  if (!keys.length || keys.some(key => !allowed.has(key))) throw new Error("إعدادات تشغيل الصندوق غير صالحة.");
+  for (const key of keys) {
+    if (typeof body[key] !== "boolean") throw new Error(`الإعداد ${key} يجب أن يكون true أو false.`);
+    if (body[key] === true && key === "depositsEnabled" && !DEPOSITS_ENV_GATE) throw new Error("بوابة الإيداعات الرئيسية مغلقة على الخادم؛ لم يتم تفعيل الإيداعات.");
+    if (body[key] === true && key === "withdrawalsEnabled" && !WITHDRAWALS_ENV_GATE) throw new Error("بوابة السحوبات الرئيسية مغلقة على الخادم؛ لم يتم تفعيل السحوبات.");
+    if (body[key] === true && key === "tradingEnabled" && !TRADING_ENV_GATE) throw new Error("بوابة التداول الحقيقي الرئيسية مغلقة على الخادم؛ لم يتم تفعيل التداول.");
+  }
+  const current = await readPoolOperationalSettings();
+  const next = {
+    depositsEnabled: Object.hasOwn(body, "depositsEnabled") ? body.depositsEnabled : current.depositsEnabled,
+    withdrawalsEnabled: Object.hasOwn(body, "withdrawalsEnabled") ? body.withdrawalsEnabled : current.withdrawalsEnabled,
+    tradingEnabled: Object.hasOwn(body, "tradingEnabled") ? body.tradingEnabled : current.tradingEnabled
+  };
+  await sql`
+    UPDATE pool_operational_settings
+    SET deposits_enabled = ${next.depositsEnabled},
+        withdrawals_enabled = ${next.withdrawalsEnabled},
+        trading_enabled = ${next.tradingEnabled},
+        updated_by = 'admin',
+        updated_at = NOW()
+    WHERE singleton = TRUE
+  `;
+  return await readPoolOperationalSettings();
 }
 
 function validateBotIds(value: unknown): BotId[] {
