@@ -510,23 +510,6 @@ async function restorePersistentState() {
   if (storedState && storedState.schemaVersion === 1) {
     const state = storedState as Record<string, any>;
     if (state.position === "SOL" || state.position === "USDC") pos = state.position;
-    const numericFields: Record<string, string> = {
-      lastPrice:"lastPrice", highPrice:"highPrice", lowPrice:"lowPrice", entryPrice:"entryPrice",
-      entryCostUsdc:"entryCostUsdc", peakProfitPrice:"peakProfitPrice", heldSolAmount:"heldSolAmount",
-      cooldownUntil:"cooldownUntil", usdcBalance:"usdcBal", solBalance:"solBal", totalPnL:"totalPnL",
-      winCount:"winCount", lossCount:"lossCount", consecutiveLosses:"consecutiveLosses",
-      dailyPnL:"dailyPnL", dailyResetAt:"dailyResetAt"
-    };
-    const target: Record<string, string> = {
-      lastPrice:"lastPrice", highPrice:"highPrice", lowPrice:"lowPrice", entryPrice:"entryPrice",
-      entryCostUsdc:"entryCostUsdc", peakProfitPrice:"peakProfitPrice", heldSolAmount:"heldSolAmount",
-      cooldownUntil:"cooldownUntil", usdcBalance:"usdcBal", solBalance:"solBal", totalPnL:"totalPnL",
-      winCount:"winCount", lossCount:"lossCount", consecutiveLosses:"consecutiveLosses",
-      dailyPnL:"dailyPnL", dailyResetAt:"dailyResetAt"
-    };
-    for (const [source, destination] of Object.entries(target)) {
-      if (Number.isFinite(Number(state[source]))) (globalThis as any)[destination] = Number(state[source]);
-    }
     lastPrice = Number.isFinite(Number(state.lastPrice)) ? Number(state.lastPrice) : lastPrice;
     highPrice = Number.isFinite(Number(state.highPrice)) ? Number(state.highPrice) : highPrice;
     lowPrice = Number.isFinite(Number(state.lowPrice)) ? Number(state.lowPrice) : lowPrice;
