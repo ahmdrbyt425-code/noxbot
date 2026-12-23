@@ -38,6 +38,8 @@ type MarketPool = {
 
 let cachedPools: MarketPool[] = [];
 let cacheUpdatedAt = 0;
+let scanRetryAfter = 0;
+let lastScannerError = "";
 let scanInFlight: Promise<MarketPool[]> | null = null;
 
 function numeric(value: unknown): number {
@@ -52,15 +54,24 @@ function poolAgeHours(createdAt: unknown): number | null {
 }
 
 async function fetchTrendingPools(): Promise<MarketPool[]> {
-  if (Date.now() - cacheUpdatedAt < 30000 && cachedPools.length) return cachedPools;
+  if (Date.now() - cacheUpdatedAt < 60000 && cachedPools.length) return cachedPools;
   if (scanInFlight) return await scanInFlight;
+  if (Date.now() < scanRetryAfter) {
+    if (cachedPools.length) return cachedPools;
+    throw new Error(lastScannerError || "Market scanner is cooling down after a rate limit.");
+  }
 
   scanInFlight = (async () => {
     const response = await fetch("https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=1", {
       headers: { "Accept": "application/json" },
       signal: AbortSignal.timeout(10000)
     });
-    if (!response.ok) throw new Error(`Market scanner HTTP ${response.status}`);
+    if (!response.ok) {
+      lastScannerError = `Market scanner HTTP ${response.status}`;
+      if (response.status === 429) scanRetryAfter = Date.now() + 120000;
+      if (cachedPools.length) return cachedPools;
+      throw new Error(lastScannerError);
+    }
     const payload = await response.json();
     const rows = Array.isArray(payload?.data) ? payload.data : [];
     const parsed = rows.map((row: any): MarketPool | null => {
@@ -93,6 +104,8 @@ async function fetchTrendingPools(): Promise<MarketPool[]> {
 
     cachedPools = parsed;
     cacheUpdatedAt = Date.now();
+    scanRetryAfter = 0;
+    lastScannerError = "";
     return parsed;
   })();
 
