@@ -133,6 +133,23 @@ async function initializeDatabase() {
     )
   `;
   await sql`
+    CREATE TABLE IF NOT EXISTS pool_bonus_contributions (
+      contribution_id TEXT PRIMARY KEY,
+      withdrawal_id TEXT NOT NULL UNIQUE REFERENCES pool_withdrawals(withdrawal_id),
+      customer_wallet TEXT NOT NULL REFERENCES pool_participants(wallet),
+      principal_lamports BIGINT NOT NULL CHECK (principal_lamports > 0),
+      allocated_lamports BIGINT NOT NULL DEFAULT 0 CHECK (allocated_lamports >= 0),
+      available_lamports BIGINT NOT NULL CHECK (available_lamports >= 0),
+      realized_profit_lamports BIGINT NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available','allocated','needs_review')),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`
+    CREATE INDEX IF NOT EXISTS pool_bonus_customer_created_idx
+    ON pool_bonus_contributions(customer_wallet, created_at DESC)
+  `;
+  await sql`
     CREATE TABLE IF NOT EXISTS pool_auth_challenges (
       wallet TEXT PRIMARY KEY,
       nonce TEXT NOT NULL,
@@ -1111,6 +1128,26 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
       INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
       VALUES (${botWallet}, 'withdrawal_fee', ${feePlan.platformFeeLamports.toString()},
         ${"withdrawal-fee:" + withdrawalId}, ${db.json({ signature, fromWallet: wallet, retainedInUnifiedPool: true })})
+    `;
+    // The retained withdrawal fee becomes platform-owned bonus principal.
+    // It is recorded separately from customer balances and is never withdrawable by the customer.
+    await db`
+      INSERT INTO pool_bonus_contributions(
+        contribution_id, withdrawal_id, customer_wallet, principal_lamports,
+        available_lamports, status
+      ) VALUES (
+        ${withdrawalId}, ${withdrawalId}, ${wallet},
+        ${feePlan.platformFeeLamports.toString()},
+        ${feePlan.platformFeeLamports.toString()}, 'available'
+      )
+    `;
+    await db`
+      INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
+      VALUES (${botWallet}, 'bonus_principal', ${feePlan.platformFeeLamports.toString()},
+        ${"bonus-principal:" + withdrawalId},
+        ${db.json({ contributionId: withdrawalId, withdrawalId, customerWallet: wallet,
+          ownership: "platform", customerEntitlement: "attributed_realized_profit_only",
+          principalWithdrawableByCustomer: false })})
     `;
     await db`
       INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
