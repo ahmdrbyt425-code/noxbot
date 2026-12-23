@@ -25,5 +25,24 @@ jobs:
         run: deno check --node-modules-dir=auto --no-lock collectivePool.ts
       - name: Test collective pool accounting
         run: deno test collectivePoolCore.test.ts
-      - name: Check dashboard JavaScript syntax
-        run: deno eval "new Function(await Deno.readTextFile('ui.js')); console.log('ui.js syntax OK')"
+      - name: Check UI and translation JavaScript syntax
+        run: deno eval "for (const file of [\"ui.js\", \"i18n.js\"]) { new Function(await Deno.readTextFile(file)); console.log(file + \" syntax OK\"); }"
+      - name: Check embedded customer and collective page scripts
+        run: |
+          deno eval --allow-write=/tmp --allow-run=node '
+          import { CUSTOMER_PAGE } from "./customerPage.ts";
+          import { COLLECTIVE_PAGE } from "./collectivePage.ts";
+          for (const [page, html] of [["customer", CUSTOMER_PAGE], ["collective", COLLECTIVE_PAGE]]) {
+            let index = 0;
+            for (const match of html.matchAll(/<script\\b([^>]*)>([\\s\\S]*?)<\\/script>/gi)) {
+              const attrs = match[1] ?? "";
+              if (/\\bsrc\\s*=/.test(attrs)) continue;
+              const type = attrs.match(/\\btype="([^"]+)"/i)?.[1]?.toLowerCase() ?? "";
+              if (type && !["module", "text/javascript", "application/javascript"].includes(type)) continue;
+              const path = "/tmp/noxbot-" + page + "-" + index++ + ".mjs";
+              await Deno.writeTextFile(path, match[2]);
+              const result = await new Deno.Command("node", { args: ["--check", path], stdout: "piped", stderr: "piped" }).output();
+              if (!result.success) throw new Error(page + " inline script: " + new TextDecoder().decode(result.stderr));
+            }
+          }
+          '
