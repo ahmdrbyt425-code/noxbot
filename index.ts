@@ -22,6 +22,7 @@ let persistenceReady = false;
 let persistenceError: string | null = null;
 let lastPersistenceAt = 0;
 let persistenceWriteInFlight = false;
+let restoredPositionNeedsReconciliation = false;
 const adminAuthFailures = new Map<string, number[]>();
 const COLLECTIVE_SERVICE_HOSTPORT = (Deno.env.get("COLLECTIVE_SERVICE_HOSTPORT") || "").trim();
 
@@ -529,6 +530,7 @@ async function restorePersistentState() {
     dipActive = state.dipActive === true;
     profitTrailActive = state.profitTrailActive === true;
     if (pos === "SOL") {
+      restoredPositionNeedsReconciliation = true;
       isPaused = true;
       addLog("🛑 تمت استعادة مركز محفوظ من قاعدة البيانات؛ أوقفنا التداول تلقائيًا حتى مطابقة المركز مع رصيد المحفظة.");
     } else if (state.paused === true) isPaused = true;
@@ -694,22 +696,42 @@ async function syncState(p: number) {
   recordCandle(p);
   if (!wallet) {
     isPaused = true;
-    pos = "USDC";
     highPrice = p;
+    if (restoredPositionNeedsReconciliation || pos === "SOL") {
+      addLog("⛔ يوجد مركز محفوظ لكن مفتاح المحفظة غير متاح؛ لم نغيّر حالة المركز ولم نسمح بالتداول.");
+      return;
+    }
+    pos = "USDC";
     return await notify("🔒 التداول متوقف: أضف PRIVATE_KEY صالحاً إلى متغيرات البيئة.");
   }
   try {
     await refreshBalances();
-    pos = "USDC";
-    entryPrice = 0;
-    peakProfitPrice = 0;
-    heldSolAmount = 0;
-    highPrice = p;
     const spendableSol = Math.max(0, solBal - MIN_FEES);
-    if (spendableSol > 0.001) {
-      isPaused = true;
-      await notify(`⚠️ وُجد رصيد SOL سابق (${spendableSol.toFixed(4)} SOL). تم إيقاف التداول تلقائياً للحماية.`);
+    if (restoredPositionNeedsReconciliation && pos === "SOL") {
+      const expectedSol = Math.max(0, heldSolAmount);
+      const tolerance = Math.max(0.0005, expectedSol * 0.05);
+      if (expectedSol > 0 && spendableSol + tolerance >= expectedSol) {
+        heldSolAmount = Math.min(expectedSol, spendableSol);
+        restoredPositionNeedsReconciliation = false;
+        isPaused = true;
+        addLog("✅ تمت مطابقة المركز المحفوظ مع رصيد المحفظة؛ يبقى التداول متوقفًا إلى أن يراجع المسؤول الحالة.");
+      } else {
+        isPaused = true;
+        addLog(`⛔ تعارض بين المركز المحفوظ ورصيد SOL المتاح (${spendableSol.toFixed(6)} مقابل ${expectedSol.toFixed(6)}). يتطلب مراجعة يدوية؛ لم نعد ضبط المركز.`);
+        return;
+      }
     } else {
+      pos = "USDC";
+      entryPrice = 0;
+      peakProfitPrice = 0;
+      heldSolAmount = 0;
+      if (spendableSol > 0.001) {
+        isPaused = true;
+        await notify(`⚠️ وُجد رصيد SOL سابق (${spendableSol.toFixed(4)} SOL). تم إيقاف التداول تلقائياً للحماية.`);
+      }
+    }
+    highPrice = p;
+    if (pos === "USDC" && spendableSol <= 0.001) {
       await notify(`🟢 المحفظة متصلة | ${isPaused ? "وضع الاستعداد" : "التداول الآلي"}\nSOL: ${solBal.toFixed(4)} | USDC: ${usdcBal.toFixed(2)}`);
     }
   } catch (e) {
