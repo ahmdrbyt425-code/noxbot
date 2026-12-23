@@ -1686,7 +1686,6 @@ function applySecurityHeaders(response: Response, request: Request): Response {
   headers.set("X-Frame-Options", "DENY");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
-  headers.set("Cross-Origin-Resource-Policy", "same-origin");
   if (new URL(request.url).pathname.startsWith("/api/")) headers.set("Cache-Control", "no-store");
   if ((headers.get("content-type") || "").includes("text/html")) {
     headers.set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' https://esm.sh; style-src 'self' 'unsafe-inline' https:; img-src 'self' https: data:; connect-src 'self' https: wss:; font-src 'self' https: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
