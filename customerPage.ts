@@ -257,8 +257,12 @@ async function connectAndLinkWallet(name){
     const challenge=await challengeResponse.json().catch(()=>({}));
     if(!challengeResponse.ok) throw new Error(challenge.error||"Could not create wallet login challenge.");
     const signed=await provider.signMessage(new TextEncoder().encode(challenge.message),"utf8");
-    const signatureBytes=signed?.signature || signed;
-    const signature=encodeBase58(new Uint8Array(signatureBytes));
+    const signatureValue=signed?.signature ?? signed;
+    const signatureBytes=signatureValue instanceof Uint8Array
+      ? signatureValue
+      : new Uint8Array(signatureValue);
+    if(signatureBytes.length!==64) throw new Error("The wallet returned an invalid signature. Please reconnect and try again.");
+    const signature=encodeBase58(signatureBytes);
     const verifyResponse=await fetch("/api/auth/verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({wallet,nonce:challenge.nonce,signature}),cache:"no-store"});
     const verified=await verifyResponse.json().catch(()=>({}));
     if(!verifyResponse.ok || !verified.token) throw new Error(verified.error||"Wallet signature could not be verified.");
@@ -473,8 +477,8 @@ async function sendVerificationCode(){
   const email=$("accountEmail").value.trim();
   if(!email){showStatus("Enter your email address first.","error");return;}
   $("emailOtpPanel").classList.remove("hidden");
-  $("verifyExistingEmail").disabled=true;
   $("resendEmailOtp").disabled=true;
+  $("verifyEmailOtp").disabled=true;
   try{
     const result=await auth.emailOtp.sendVerificationOtp({email,type:"email-verification"});
     if(result.error) throw result.error;
@@ -483,11 +487,10 @@ async function sendVerificationCode(){
   }catch(error){
     showStatus(error.message||"Could not send a verification code. Please try again later.","error");
   }finally{
-    $("verifyExistingEmail").disabled=false;
     $("resendEmailOtp").disabled=false;
+    $("verifyEmailOtp").disabled=false;
   }
 }
-$("verifyExistingEmail").addEventListener("click",sendVerificationCode);
 $("resendEmailOtp").addEventListener("click",sendVerificationCode);
 $("verifyEmailOtp").addEventListener("click",async()=>{
   const email=$("accountEmail").value.trim(),otp=$("emailOtp").value.trim();
@@ -510,7 +513,22 @@ $("verifyEmailOtp").addEventListener("click",async()=>{
   finally{$("verifyEmailOtp").disabled=false;}
 });
 $("refresh").addEventListener("click",async()=>{try{await loadDashboard();}catch(error){showStatus(error.message,"error");}});
-$("logout").addEventListener("click",async()=>{await auth.signOut();bearer="";$("dashboard").classList.add("hidden");$("loginPanel").classList.remove("hidden");showStatus("You have signed out.");});
+$("logout").addEventListener("click",async()=>{
+  const button=$("logout");button.disabled=true;
+  try{
+    const result=await auth.signOut();
+    if(result?.error) throw result.error;
+    bearer="";
+    if(socialRefreshTimer){clearInterval(socialRefreshTimer);socialRefreshTimer=null;}
+    $("dashboard").classList.add("hidden");
+    $("loginPanel").classList.remove("hidden");
+    $("customerSidebar").classList.add("hidden");
+    document.querySelector("main").classList.remove("account-ready");
+    showStatus("You have signed out.","success");
+  }catch(error){
+    showStatus(error.message||"Could not sign out. Please try again.","error");
+  }finally{button.disabled=false;}
+});
 setMode("signin");
 restoreSession();
 </script>
