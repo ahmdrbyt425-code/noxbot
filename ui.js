@@ -704,7 +704,11 @@ const adminAuditTitle = el("div", "pro-panel-title", "سجل تدقيق المس
 adminAuditTitle.style.marginTop = "12px";
 const adminAuditList = el("div", "pro-mini-label", "لا توجد سجلات معروضة بعد.");
 adminAuditList.style.cssText = "line-height:1.8;white-space:pre-line;overflow-wrap:anywhere;max-height:220px;overflow:auto;padding:8px;border:1px solid rgba(148,163,184,.16);border-radius:10px";
-adminOverview.append(adminOverviewHead, adminOverviewText, adminAuditTitle, adminAuditList);
+const adminReportsTitle = el("div", "pro-panel-title", "بلاغات المجتمع");
+adminReportsTitle.style.marginTop = "12px";
+const adminReportsList = el("div", "pro-mini-label", "لا توجد بلاغات معروضة بعد.");
+adminReportsList.style.cssText = "display:grid;gap:8px;line-height:1.8;overflow-wrap:anywhere;max-height:300px;overflow:auto;padding:8px;border:1px solid rgba(148,163,184,.16);border-radius:10px";
+adminOverview.append(adminOverviewHead, adminOverviewText, adminAuditTitle, adminAuditList, adminReportsTitle, adminReportsList);
 const adminAiPanel = el("section", "nox-admin-ai-panel");
 adminAiPanel.style.cssText = "display:grid;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(56,189,248,.2)";
 const adminAiTitle = el("div", "pro-panel-title", "🤖 Noxbot AI Control Center");
@@ -1255,10 +1259,11 @@ async function refreshAdminOverview() {
   adminOverviewText.innerText = "جارٍ قراءة حالة المحرك والخادم والصندوق الجماعي...";
   try {
     const headers = { "x-admin-pass": adminPass };
-    const [engineResponse, poolResponse, auditResponse] = await Promise.all([
+    const [engineResponse, poolResponse, auditResponse, reportsResponse] = await Promise.all([
       fetch("/api/status", { headers, cache: "no-store" }),
       fetch("/api/collective-status", { cache: "no-store" }),
-      fetch("/api/admin/audit", { headers, cache: "no-store" })
+      fetch("/api/admin/audit", { headers, cache: "no-store" }),
+      fetch("/api/admin/social-reports", { headers, cache: "no-store" })
     ]);
     if (engineResponse.status === 401) {
       adminPass = "";
@@ -1292,6 +1297,43 @@ async function refreshAdminOverview() {
         : "لا توجد إجراءات مسجلة بعد.";
     } else {
       adminAuditList.textContent = "تعذر تحميل سجل التدقيق.";
+    }
+    adminReportsList.replaceChildren();
+    if (reportsResponse.ok) {
+      const reportData = await reportsResponse.json();
+      const reports = Array.isArray(reportData.reports) ? reportData.reports : [];
+      if (!reports.length) adminReportsList.textContent = "لا توجد بلاغات مفتوحة أو حديثة.";
+      else for (const report of reports) {
+        const card = el("div", "pro-mini-label");
+        card.style.cssText = "padding:8px;border-bottom:1px solid rgba(148,163,184,.16);white-space:pre-wrap";
+        const detail = el("div", "", new Date(report.created_at).toLocaleString() + " · " + report.reporter_name + " → " + report.reported_name + " · " + report.status + "\\n" + report.reason);
+        const actions = el("div", "pro-nav-actions");
+        for (const [status, label] of [["reviewing","بدء المراجعة"],["resolved","تم الحل"],["dismissed","رفض البلاغ"]]) {
+          const button = el("button", "pro-btn", label);
+          button.type = "button";
+          button.onclick = async () => {
+            button.disabled = true;
+            try {
+              const response = await fetch("/api/admin/social-reports", {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "x-admin-pass": adminPass },
+                body: JSON.stringify({ reportId: report.report_id, status })
+              });
+              const result = await response.json();
+              if (!response.ok) throw new Error(result.error || "تعذر تحديث البلاغ.");
+              await refreshAdminOverview();
+            } catch (error) {
+              alert(error.message || "تعذر تحديث البلاغ.");
+              button.disabled = false;
+            }
+          };
+          actions.append(button);
+        }
+        card.append(detail, actions);
+        adminReportsList.append(card);
+      }
+    } else {
+      adminReportsList.textContent = "تعذر تحميل بلاغات المجتمع.";
     }
   } catch (error) {
     adminOverviewText.innerText = "⚠️ " + (error?.message || "تعذر تحديث معلومات التشغيل.");
