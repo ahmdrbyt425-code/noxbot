@@ -942,12 +942,13 @@ document.head.append(globalMenuStyle);
 const globalMenu = el("aside","nox-home-global-menu");
 globalMenu.setAttribute("aria-label","التنقل الرئيسي");
 const globalMenuButton = el("button","","☰");
-globalMenuButton.title = "أدوات الأسواق العائمة";
+globalMenuButton.title = "القوائم والاختصارات";
 globalMenuButton.type = "button";
-globalMenuButton.setAttribute("aria-label","فتح أدوات الأسواق العائمة");
+globalMenuButton.setAttribute("aria-label","فتح القوائم والاختصارات");
 globalMenuButton.setAttribute("aria-expanded","false");
 const globalMenuPanel = el("nav","nox-home-global-menu-panel");
-globalMenuPanel.setAttribute("aria-label","التنقل الرئيسي");
+globalMenuPanel.setAttribute("aria-label","القوائم والاختصارات");
+for (const [href,label] of [["/","⌂ الصفحة الرئيسية"],["/account","👤 منطقة العميل"],["/collective","🔗 ربط المحفظة"],["/owner","🛡️ صفحة المالك"]]) { const link=el("a","",""); link.href=href; link.textContent=label; link.style.cssText="display:flex;align-items:center;padding:10px 12px;border-radius:9px;background:#122b43;color:#e8f7ff;text-decoration:none;font-weight:750;font-size:13px"; globalMenuPanel.append(link); }
 globalMenuButton.addEventListener("click",()=>{const open=globalMenu.classList.toggle("is-open");globalMenuButton.setAttribute("aria-expanded",String(open));});
 document.addEventListener("keydown",event=>{if(event.key==="Escape"){globalMenu.classList.remove("is-open");globalMenuButton.setAttribute("aria-expanded","false");}});
 globalMenu.append(globalMenuButton,globalMenuPanel);
