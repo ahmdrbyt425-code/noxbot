@@ -1112,7 +1112,7 @@ function isAuthorized(req: Request): boolean {
   return valid;
 }
 
-Deno.serve({ port: PORT }, async (req: Request) => {
+async function handleRequest(req: Request): Promise<Response> {
   const url = new URL(req.url);
 
   // Same-origin reverse proxy for the separately deployed collective service.
@@ -1430,7 +1430,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     return Response.json({ error: "استخدم خدمة إعدادات البوتات المرتبطة بقاعدة البيانات." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
 
-  if (url.pathname === "/api/status") {
+  if (url.pathname === "/api/status" && req.method === "GET") {
     const tf = Number(url.searchParams.get("tf") || 1);
     const series = chartSeries[tf] || candles;
     const totalTrades = winCount + lossCount;
@@ -1452,7 +1452,9 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       ticks: tickSeries,
       markers,
       ema: emaLine,
-      logs,
+      logs: authed ? logs : logs.map(entry => String(entry)
+        .replace(/\\b[1-9A-HJ-NP-Za-km-z]{32,90}\\b/g, "[REDACTED_ADDRESS_OR_SIGNATURE]")
+        .replace(/(api[_-]?key|secret|private[_-]?key|password|token)\\s*[:=]\\s*[^\\s,;]+/gi, "$1=[REDACTED]")),
       cfg: authed ? cfg : undefined,
       usdcBalance: authed ? usdcBal : undefined,
       solBalance: authed ? solBal : undefined,
@@ -1676,6 +1678,29 @@ Deno.serve({ port: PORT }, async (req: Request) => {
 </body>
 </html>`;
   return new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store, max-age=0" } });
+}
+
+function applySecurityHeaders(response: Response, request: Request): Response {
+  const headers = new Headers(response.headers);
+  headers.set("X-Content-Type-Options", "nosniff");
+  headers.set("X-Frame-Options", "DENY");
+  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  headers.set("Cross-Origin-Resource-Policy", "same-origin");
+  if (new URL(request.url).pathname.startsWith("/api/")) headers.set("Cache-Control", "no-store");
+  if ((headers.get("content-type") || "").includes("text/html")) {
+    headers.set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' https://esm.sh; style-src 'self' 'unsafe-inline' https:; img-src 'self' https: data:; connect-src 'self' https: wss:; font-src 'self' https: data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
+  }
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+Deno.serve({ port: PORT }, async (req: Request) => {
+  try {
+    return applySecurityHeaders(await handleRequest(req), req);
+  } catch (error) {
+    console.error("Noxbot unhandled request error:", error);
+    return applySecurityHeaders(Response.json({ error: "Internal server error." }, { status: 500 }), req);
+  }
 });
 
 /* Bootstrap */
