@@ -436,7 +436,13 @@ const heroPoolLink = el("a","nox-hero-link secondary","منطقة الاشترا
 heroPoolLink.href="/collective";
 const heroAccountLink = el("a", "nox-hero-link secondary", "حساب العميل / البريد الإلكتروني");
 heroAccountLink.href="/account";
-heroActions.append(heroTradeLink,heroPoolLink,heroAccountLink);
+const publicSfuLink = el("a", "nox-hero-link secondary nox-public-sfu-link", "🎥 تجربة SFU المجانية للزوار");
+publicSfuLink.href = "https://sfu.mirotalk.com/newroom";
+publicSfuLink.target = "_blank";
+publicSfuLink.rel = "noopener noreferrer";
+publicSfuLink.setAttribute("aria-label", "🎥 تجربة SFU المجانية للزوار");
+publicSfuLink.title = "اتصال فيديو جماعي مجاني دون تسجيل. تفتح غرفة تجريبية مستضافة على MiroTalk في نافذة جديدة.";
+heroActions.append(heroTradeLink,heroPoolLink,heroAccountLink,publicSfuLink);
 heroCopy.append(heroTitle,heroText,heroActions);
 const heroVisual = el("div","nox-hero-visual");
 for (const [label,value,tag] of [["تحليلات السوق","SOL / USD","مؤشرات مباشرة"],["إدارة الصندوق","لوحة موحدة","إيداع وسجل"],["اتصال المحافظ","Solana Wallets","محافظ متعددة"]]) {
