@@ -51,6 +51,16 @@ button{border:1px solid #2d6383;border-radius:11px;padding:12px 16px;background:
 </div>
 <div class="status warning">This account uses simulated funds only. Email sign-in does not create a wallet, accept deposits, authorize withdrawals, or enable real-money trading.</div>
 </div>
+<div class="card" id="walletLinkCard">
+  <h2>Email & Solana wallet</h2>
+  <p class="muted">Connect a wallet to this verified email profile. Both the email session and a wallet signature are required. Linking does not move funds or enable live trading.</p>
+  <div id="walletLinkStatus" class="status" role="status" aria-live="polite">Checking linked wallet…</div>
+  <div class="actions">
+    <button id="linkPhantom" type="button">Connect Phantom</button>
+    <button id="linkSolflare" class="secondary" type="button">Connect Solflare</button>
+    <button id="linkBackpack" class="secondary" type="button">Connect Backpack</button>
+  </div>
+</div>
 <div class="card"><h2>Five strategy bots</h2><div class="muted" style="margin-bottom:12px">The five bots analyze the same Solana market in parallel. Their paper accounts and results remain isolated to your account.</div><div class="bot-grid" id="bots"></div></div>
 <div class="card"><h2>Open positions</h2><div id="openPositions" class="empty">No open paper positions.</div></div>
 <div class="card"><h2>Trade history</h2><div id="history" class="empty">No closed paper trades yet.</div></div>
@@ -148,6 +158,63 @@ async function api(path, options={}){
   if(!response.ok) throw new Error(data.error || "Account request failed ("+response.status+").");
   return data;
 }
+function walletLinkStatus(message,type=""){
+  const node=$("walletLinkStatus");
+  if(node){node.textContent=message;node.className="status "+type;}
+}
+async function loadWalletLink(){
+  const data=await api("/api/account/wallet-link");
+  walletLinkStatus(data.linked ? "Linked wallet: "+data.wallet : "No Solana wallet is linked to this email profile yet.",data.linked?"success":"");
+  for(const id of ["linkPhantom","linkSolflare","linkBackpack"]) $(id).disabled=Boolean(data.linked);
+}
+function encodeBase58(bytes){
+  const alphabet="123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+  let value=0n;
+  for(const byte of bytes)value=(value<<8n)+BigInt(byte);
+  let encoded="";
+  while(value>0n){encoded=alphabet[Number(value%58n)]+encoded;value/=58n;}
+  for(const byte of bytes){if(byte!==0)break;encoded="1"+encoded;}
+  return encoded||"1";
+}
+function walletProvider(name){
+  if(name==="Phantom") return window.phantom?.solana || (window.solana?.isPhantom?window.solana:null);
+  if(name==="Solflare") return window.solflare || (window.solana?.isSolflare?window.solana:null);
+  if(name==="Backpack") return window.backpack?.solana || window.backpack || null;
+  return null;
+}
+async function connectAndLinkWallet(name){
+  const buttons=["linkPhantom","linkSolflare","linkBackpack"].map(id=>$(id));
+  buttons.forEach(button=>button.disabled=true);
+  walletLinkStatus("Connecting to "+name+" and requesting a one-time login signature…");
+  try{
+    const provider=walletProvider(name);
+    if(!provider || typeof provider.connect!=="function" || typeof provider.signMessage!=="function"){
+      throw new Error(name+" wallet was not found in this browser. Open this page in the wallet's built-in browser or install its extension.");
+    }
+    const connected=await provider.connect();
+    const publicKey=connected?.publicKey || provider.publicKey;
+    if(!publicKey) throw new Error("The wallet did not return a public address.");
+    const wallet=publicKey.toString();
+    const challengeResponse=await fetch("/api/auth/challenge",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({wallet}),cache:"no-store"});
+    const challenge=await challengeResponse.json().catch(()=>({}));
+    if(!challengeResponse.ok) throw new Error(challenge.error||"Could not create wallet login challenge.");
+    const signed=await provider.signMessage(new TextEncoder().encode(challenge.message),"utf8");
+    const signatureBytes=signed?.signature || signed;
+    const signature=encodeBase58(new Uint8Array(signatureBytes));
+    const verifyResponse=await fetch("/api/auth/verify",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({wallet,nonce:challenge.nonce,signature}),cache:"no-store"});
+    const verified=await verifyResponse.json().catch(()=>({}));
+    if(!verifyResponse.ok || !verified.token) throw new Error(verified.error||"Wallet signature could not be verified.");
+    const linked=await api("/api/account/wallet-link",{method:"POST",headers:{"X-Wallet-Session":verified.token},body:"{}"});
+    walletLinkStatus("Wallet successfully linked to this email profile: "+linked.wallet,"success");
+    await loadWalletLink();
+  }catch(error){
+    walletLinkStatus(error.message||"Wallet linking failed.", "error");
+    buttons.forEach(button=>button.disabled=false);
+  }
+}
+$("linkPhantom").addEventListener("click",()=>connectAndLinkWallet("Phantom"));
+$("linkSolflare").addEventListener("click",()=>connectAndLinkWallet("Solflare"));
+$("linkBackpack").addEventListener("click",()=>connectAndLinkWallet("Backpack"));
 function renderList(target, items, render, empty){
   const root=$(target);root.replaceChildren();
   if(!items?.length){root.className="empty";root.textContent=empty;return;}
@@ -172,6 +239,7 @@ async function loadDashboard(){
   renderList("events",data.riskEvents,(e)=>e.event_type+" · "+e.bot_id+" · "+new Date(e.created_at).toLocaleString(),"No recent events.");
   $("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");
   showStatus("Your private dashboard is up to date.","success");
+  loadWalletLink().catch(error=>walletLinkStatus(error.message,"error"));
   loadSocial().catch(error=>socialStatus(error.message,"error"));
 }
 
