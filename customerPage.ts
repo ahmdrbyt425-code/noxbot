@@ -65,7 +65,7 @@ html[dir=rtl] .sidebar-link{text-align:right}
     <strong>Invite friends</strong>
     <p>Share your personal Noxbot link.</p>
     <button id="copyReferralLink" type="button" class="referral-button">Copy referral link</button>
-    <small id="referralStatus" aria-live="polite">Your profile link will appear after sign-in.</small>
+    <small id="referralStatus" aria-live="polite">Your personal referral link is loading…</small><small id="referralCount" aria-live="polite">Registered referrals: 0</small>
   </div>
   <div class="sidebar-foot">NOXBOT · CUSTOMER SPACE</div>
 </aside>
@@ -144,12 +144,13 @@ html[dir=rtl] .sidebar-link{text-align:right}
   </div>
 </div>
 <div style="margin-top:18px">
-  <h2 id="socialChatTitle">Private chat</h2>
+  <h2>Incoming private calls</h2><div id="socialIncomingCalls" class="social-list empty">No incoming calls.</div>
+<h2 id="socialChatTitle">Private chat</h2>
   <div id="socialChatLog" class="chat-log"><div class="muted">Choose a friend to open a private conversation.</div></div>
   <div class="social-actions" style="margin-top:10px">
     <input id="socialMessageInput" class="social-input" style="flex:1;min-width:180px;margin:0" maxlength="2000" placeholder="Write a message…" disabled>
     <button id="socialSendMessage" type="button" disabled>Send</button>
-    <button id="socialVideoCall" class="secondary" type="button" disabled>Video call</button>
+    <button id="socialVideoCall" class="secondary" type="button" disabled>Video call</button><button id="socialAudioCall" class="secondary" type="button" disabled>Audio call</button>
     <button id="socialBlockUser" class="secondary" type="button" disabled>Block</button>
     <button id="socialReportUser" class="secondary" type="button" disabled>Report</button>
   </div>
@@ -313,11 +314,14 @@ async function loadSocial(){
  $("socialDisplayName").value=data.profile.display_name||"";
  $("socialBio").value=data.profile.bio||"";
  $("socialHandle").textContent="@"+data.profile.username+" · "+(data.unreadNotifications||0)+" unread";
+ const referral=await api("/api/social/referral");
+ $("referralStatus").textContent="Your code: "+referral.code;
+ $("referralCount").textContent="Registered referrals: "+referral.registered;
  const notificationData=await api("/api/social/notifications");
  const notificationRoot=$("socialNotifications");notificationRoot.replaceChildren();
  const notifications=notificationData.notifications||[];
  if(!notifications.length){notificationRoot.className="empty";notificationRoot.textContent="No notifications yet.";}
- else {notificationRoot.className="social-list";const notificationNames={friend_request:"New friend request",friend_accepted:"Friend request accepted",friend_rejected:"Friend request declined",message:"New private message"};for(const item of notifications){socialItem("socialNotifications",notificationNames[item.kind]||"Noxbot notification",new Date(item.created_at).toLocaleString()+(item.read_at?" · read":" · unread"));}}
+ else {notificationRoot.className="social-list";const notificationNames={friend_request:"New friend request",friend_accepted:"Friend request accepted",friend_rejected:"Friend request declined",message:"New private message",video_call:"Incoming private call",referral_registered:"A friend registered using your referral link"};for(const item of notifications){socialItem("socialNotifications",notificationNames[item.kind]||"Noxbot notification",new Date(item.created_at).toLocaleString()+(item.read_at?" · read":" · unread"));}}
  const incoming=$("socialIncoming");incoming.replaceChildren();incoming.className="social-list";
  if(!data.incomingRequests.length){incoming.className="empty";incoming.textContent="No incoming requests.";}
  for(const request of data.incomingRequests){socialItem("socialIncoming",request.display_name,"@"+request.username,[{label:"Accept",onClick:async()=>{await api("/api/social/friend-request/respond",{method:"POST",body:JSON.stringify({requestId:request.request_id,accept:true})});await loadSocial();}},{label:"Decline",secondary:true,onClick:async()=>{await api("/api/social/friend-request/respond",{method:"POST",body:JSON.stringify({requestId:request.request_id,accept:false})});await loadSocial();}}]);}
@@ -325,6 +329,10 @@ async function loadSocial(){
  if(!data.friends.length){friends.className="empty";friends.textContent="No friends yet.";}
  for(const friend of data.friends){socialItem("socialFriends",friend.display_name,"@"+friend.username,[{label:"Message",onClick:()=>openSocialChat(friend)}]);}
  if(socialPeer&&!data.friends.some(f=>f.user_id===socialPeer.user_id)){socialPeer=null;clearSocialChat();}
+ const callData=await api("/api/social/calls");
+ const callRoot=$("socialIncomingCalls");callRoot.replaceChildren();callRoot.className="social-list";
+ if(!callData.incomingCalls.length){callRoot.className="empty";callRoot.textContent="No incoming calls.";}
+ for(const call of callData.incomingCalls){socialItem("socialIncomingCalls",call.caller_name,"@"+call.caller_username+" · "+(call.call_type==="audio"?"Audio call":"Video call"),[{label:"Join call",onClick:()=>joinIncomingCall(call.call_id)}]);}
  if(socialPeer)await loadSocialMessages();
  if(socialRefreshTimer)clearInterval(socialRefreshTimer);
  socialRefreshTimer=setInterval(()=>{if(!$("dashboard").classList.contains("hidden"))loadSocial().catch(()=>{});},15000);
@@ -332,11 +340,11 @@ async function loadSocial(){
 function clearSocialChat(){
  $("socialChatTitle").textContent="Private chat";
  $("socialChatLog").replaceChildren();const hint=document.createElement("div");hint.className="muted";hint.textContent="Choose a friend to open a private conversation.";$("socialChatLog").append(hint);
- $("socialMessageInput").disabled=true;$("socialSendMessage").disabled=true;$("socialVideoCall").disabled=true;$("socialBlockUser").disabled=true;$("socialReportUser").disabled=true;
+ $("socialMessageInput").disabled=true;$("socialSendMessage").disabled=true;$("socialVideoCall").disabled=true;$("socialAudioCall").disabled=true;$("socialBlockUser").disabled=true;$("socialReportUser").disabled=true;
 }
 async function openSocialChat(friend){
  socialPeer=friend;$("socialChatTitle").textContent="Chat with "+friend.display_name+" (@"+friend.username+")";
- $("socialMessageInput").disabled=false;$("socialSendMessage").disabled=false;$("socialVideoCall").disabled=false;$("socialBlockUser").disabled=false;$("socialReportUser").disabled=false;
+ $("socialMessageInput").disabled=false;$("socialSendMessage").disabled=false;$("socialVideoCall").disabled=false;$("socialAudioCall").disabled=false;$("socialBlockUser").disabled=false;$("socialReportUser").disabled=false;
  await loadSocialMessages();
 }
 async function loadSocialMessages(){
@@ -365,19 +373,29 @@ function accountSidebarTarget(id){
  document.querySelectorAll(".sidebar-link[data-account-target]").forEach(button=>button.classList.toggle("active",button.dataset.accountTarget===id));
 }
 document.querySelectorAll(".sidebar-link[data-account-target]").forEach(button=>button.addEventListener("click",()=>accountSidebarTarget(button.dataset.accountTarget)));
-function createCustomerVideoUrl(){
- const room="noxbot-"+crypto.randomUUID().replaceAll("-","").slice(0,20);
- const roomPassword=crypto.randomUUID().replaceAll("-","").slice(0,12);
- return "https://sfu.mirotalk.com/join/?room="+encodeURIComponent(room)+"&roomPassword="+encodeURIComponent(roomPassword)+"&name="+encodeURIComponent($("socialDisplayName").value.trim()||"Noxbot member")+"&audio=1&video=1&chat=1&notify=1";
+async function startCustomerCall(callType){
+ accountSidebarTarget("socialNetwork");
+ if(!socialPeer){socialStatus("Choose a friend first, then start a private audio or video call.","error");return;}
+ const popup=window.open("about:blank","_blank");
+ if(!popup){socialStatus("Allow pop-ups for Noxbot to open your private call.","error");return;}
+ try{
+  const call=await api("/api/social/calls",{method:"POST",body:JSON.stringify({peerId:socialPeer.user_id,callType})});
+  const kind=callType==="audio"?"audio":"video";
+  await api("/api/social/messages",{method:"POST",body:JSON.stringify({recipientId:socialPeer.user_id,content:"Noxbot private "+kind+" call: "+call.joinUrl})});
+  popup.location.href=call.joinUrl;
+  await loadSocialMessages();
+  socialStatus("Private "+kind+" call started. Your friend received an invitation in this private chat; the secure room expires in 15 minutes.","success");
+ }catch(error){popup.close();socialStatus(error.message||"Could not start the private call.","error");}
 }
-async function startCustomerVideoCall(){
- const url=createCustomerVideoUrl();
- window.open(url,"_blank","noopener,noreferrer");
- try{await copyTextToClipboard(url);$("socialMessageInput").value=url;socialStatus("Video room opened. Its invitation link was copied and placed in the chat box; send it to your friend to invite them.","success");}
- catch{$("socialMessageInput").value=url;socialStatus("Video room opened. Copy the invitation link from the chat box and send it to your friend.","success");}
+async function joinIncomingCall(callId){
+ const popup=window.open("about:blank","_blank");
+ if(!popup){socialStatus("Allow pop-ups for Noxbot to join the private call.","error");return;}
+ try{const call=await api("/api/social/calls/join",{method:"POST",body:JSON.stringify({callId})});popup.location.href=call.joinUrl;socialStatus("Joining private "+call.callType+" call…","success");await loadSocial();}
+ catch(error){popup.close();socialStatus(error.message||"This call invitation is no longer available.","error");}
 }
-$("sidebarVideoCall").addEventListener("click",startCustomerVideoCall);
-$("socialVideoCall").addEventListener("click",startCustomerVideoCall);
+$("sidebarVideoCall").addEventListener("click",()=>startCustomerCall("video"));
+$("socialVideoCall").addEventListener("click",()=>startCustomerCall("video"));
+$("socialAudioCall").addEventListener("click",()=>startCustomerCall("audio"));
 async function copyTextToClipboard(value){
  if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);return;}
  const input=document.createElement("textarea");input.value=value;input.style.position="fixed";input.style.opacity="0";document.body.append(input);input.select();const ok=document.execCommand("copy");input.remove();if(!ok)throw new Error("Clipboard access is unavailable.");
@@ -385,12 +403,12 @@ async function copyTextToClipboard(value){
 $("copyReferralLink").addEventListener("click",async()=>{
  const status=$("referralStatus");
  try{
-  const handle=$("socialHandle").textContent.trim().split(" · ")[0].replace(/^@/,"");
-  if(!handle)throw new Error("Sign in and load your social profile first.");
-  const link=new URL("/",location.origin);link.searchParams.set("ref",handle);
+  const data=await api("/api/social/referral");
+  const link=new URL("/account",location.origin);link.searchParams.set("ref",data.code);
   await copyTextToClipboard(link.toString());
-  status.textContent="Link copied: "+link.toString();
- }catch(error){status.textContent=error.message||"Could not copy the link.";}
+  status.textContent="Referral link copied: "+link.toString();
+  $("referralCount").textContent="Registered referrals: "+data.registered;
+ }catch(error){status.textContent=error.message||"Could not copy the referral link.";}
 });
 $("accountLanguageButton").addEventListener("click",()=>{
  const select=$("accountLanguage");
@@ -418,6 +436,8 @@ $("emailLogin").addEventListener("click",async()=>{
       const result=await auth.signUp.email({email,password,name:name||email.split("@")[0]});
       if(result.error) throw result.error;
       await getBearer();
+      const referralCode=new URL(location.href).searchParams.get("ref");
+      if(referralCode){try{await api("/api/social/referral/claim",{method:"POST",body:JSON.stringify({code:referralCode})});}catch(referralError){console.warn("Referral attribution:",referralError.message);}}
       await loadDashboard();
       showStatus("Account created. Your private profile is ready.","success");
       return;
