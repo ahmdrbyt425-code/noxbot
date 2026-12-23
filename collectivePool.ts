@@ -1825,6 +1825,18 @@ export async function startCollectiveServer(port = PORT) {
         `;
         return json({ entries: rows });
       }
+      if (req.method === "POST" && url.pathname === "/api/admin/audit") {
+        if (!isAdminRequest(req)) return json({ error: "صلاحية المسؤول مطلوبة." }, 401);
+        const body = await readJson(req);
+        const action = String(body.action || "").trim();
+        const allowed = new Set(["trading_pause_changed", "manual_buy_executed", "manual_sell_executed", "engine_config_updated", "rent_reclaimed", "runtime_stats_reset"]);
+        if (!allowed.has(action)) return json({ error: "نوع إجراء التدقيق غير مسموح." }, 400);
+        const details = body.details && typeof body.details === "object" && !Array.isArray(body.details)
+          ? body.details as Record<string, unknown>
+          : {};
+        await recordAdminAudit(req, action, "trading_engine", "main", details);
+        return json({ ok: true });
+      }
       if (req.method === "GET" && url.pathname === "/api/admin/social-reports") {
         if (!isAdminRequest(req)) return json({ error: "صلاحية المسؤول مطلوبة." }, 401);
         const reports = await sql`
