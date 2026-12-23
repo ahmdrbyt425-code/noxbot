@@ -29,7 +29,7 @@ button{border:1px solid #2d6383;border-radius:11px;padding:12px 16px;background:
 <p class="muted" id="passwordRules">Use 12+ characters with uppercase, lowercase, a number, and a symbol.</p>
 <div id="emailOtpPanel" class="hidden" style="margin-top:12px">
 <label>Email verification code<input id="emailOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Enter code from your email" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #2d6383;background:#091423;color:#f3f7ff;font:inherit"></label>
-<button id="verifyEmailOtp" class="secondary" type="button" style="margin-top:10px">Verify email</button>
+<div class="actions"><button id="verifyEmailOtp" class="secondary" type="button">Verify email</button><button id="resendEmailOtp" class="secondary" type="button">Resend verification code</button></div>
 </div>
 <div class="actions">
 <button id="emailLogin" type="button">Sign in</button>
@@ -80,10 +80,20 @@ function validateStrongPassword(value){
   return value.length>=12 && /[a-z]/.test(value) && /[A-Z]/.test(value) && /[0-9]/.test(value) && /[^A-Za-z0-9]/.test(value);
 }
 async function getBearer(){
-  const token = await auth.getJWTToken();
+  const result = await auth.token();
+  if(result.error) throw result.error;
+  const token = result.data?.token;
   if(typeof token !== "string" || !token) throw new Error("Your session is not ready yet. Please sign in again.");
   bearer = token;
   return bearer;
+}
+function isEmailVerificationError(error){
+  const message=String(error?.message||error||"").toLowerCase();
+  const code=String(error?.code||"").toLowerCase();
+  return message.includes("email verification required") ||
+    message.includes("verification required") ||
+    code.includes("email_not_verified") ||
+    code.includes("email_verification");
 }
 async function api(path, options={}){
   const token = bearer || await getBearer();
@@ -145,7 +155,12 @@ $("emailLogin").addEventListener("click",async()=>{
     const message=error instanceof TypeError && /fetch/i.test(error.message)
       ? "Could not reach Neon Auth. Check your connection and try again. If this keeps happening, the authentication service or its browser access settings need attention."
       : (error.message||"Email sign-in failed.");
-    showStatus(message,"error");
+    if(authMode!=="signup" && isEmailVerificationError(error)){
+      $("emailOtpPanel").classList.remove("hidden");
+      showStatus("Your email has not been verified yet. Send a new code below, enter it, and verify once to unlock your account.","error");
+    }else{
+      showStatus(message,"error");
+    }
   }
   finally{$("emailLogin").disabled=false;}
 });
@@ -157,6 +172,19 @@ $("emailRegister").addEventListener("click",()=>{
     setMode("signup");
     showStatus("Create an account with a strong password. Email verification is required.");
   }
+});
+$("resendEmailOtp").addEventListener("click",async()=>{
+  const email=$("accountEmail").value.trim();
+  if(!email){showStatus("Enter your email address first.","error");return;}
+  $("resendEmailOtp").disabled=true;
+  try{
+    const result=await auth.emailOtp.sendVerificationOtp({email,type:"email-verification"});
+    if(result.error) throw result.error;
+    $("emailOtpPanel").classList.remove("hidden");
+    showStatus("A new verification code has been sent. Check your inbox and spam folder.","success");
+  }catch(error){
+    showStatus(error.message||"Could not send a verification code. Please try again later.","error");
+  }finally{$("resendEmailOtp").disabled=false;}
 });
 $("verifyEmailOtp").addEventListener("click",async()=>{
   const email=$("accountEmail").value.trim(),otp=$("emailOtp").value.trim();
