@@ -34,7 +34,7 @@ button{border:1px solid #2d6383;border-radius:11px;padding:12px 16px;background:
 <div class="actions">
 <button id="emailLogin" type="button">Sign in</button>
 <button id="emailRegister" class="secondary" type="button">Create account</button>
-
+<button id="verifyExistingEmail" class="secondary" type="button">Verify existing email</button>
 </div>
 <div class="status" id="loginStatus" role="status" aria-live="polite">Enter your email and password to continue.</div>
 </section>
@@ -132,7 +132,14 @@ async function restoreSession(){
     const result=await auth.getSession();
     if(result.error) throw result.error;
     if(result.data?.user){await getBearer();await loadDashboard();}
-  }catch(error){showStatus(error.message||"Sign in to load your dashboard.","error");}
+  }catch(error){
+    if(isEmailVerificationError(error)){
+      $("emailOtpPanel").classList.remove("hidden");
+      showStatus("This email still needs its one-time verification. Use Verify existing email to receive a new code, then verify it once.","error");
+    }else{
+      showStatus(error.message||"Sign in to load your dashboard.","error");
+    }
+  }
 }
 $("emailLogin").addEventListener("click",async()=>{
   const email=$("accountEmail").value.trim(),password=$("accountPassword").value;
@@ -173,19 +180,26 @@ $("emailRegister").addEventListener("click",()=>{
     showStatus("Create an account with a strong password. Email verification is required.");
   }
 });
-$("resendEmailOtp").addEventListener("click",async()=>{
+async function sendVerificationCode(){
   const email=$("accountEmail").value.trim();
   if(!email){showStatus("Enter your email address first.","error");return;}
+  $("emailOtpPanel").classList.remove("hidden");
+  $("verifyExistingEmail").disabled=true;
   $("resendEmailOtp").disabled=true;
   try{
     const result=await auth.emailOtp.sendVerificationOtp({email,type:"email-verification"});
     if(result.error) throw result.error;
-    $("emailOtpPanel").classList.remove("hidden");
-    showStatus("A new verification code has been sent. Check your inbox and spam folder.","success");
+    showStatus("A verification code has been sent. Check your inbox and spam folder, then enter it below.","success");
+    $("emailOtp").focus();
   }catch(error){
     showStatus(error.message||"Could not send a verification code. Please try again later.","error");
-  }finally{$("resendEmailOtp").disabled=false;}
-});
+  }finally{
+    $("verifyExistingEmail").disabled=false;
+    $("resendEmailOtp").disabled=false;
+  }
+}
+$("verifyExistingEmail").addEventListener("click",sendVerificationCode);
+$("resendEmailOtp").addEventListener("click",sendVerificationCode);
 $("verifyEmailOtp").addEventListener("click",async()=>{
   const email=$("accountEmail").value.trim(),otp=$("emailOtp").value.trim();
   if(!email||!otp){showStatus("Enter your email and verification code.","error");return;}
@@ -194,6 +208,7 @@ $("verifyEmailOtp").addEventListener("click",async()=>{
     const result=await auth.emailOtp.verifyEmail({email,otp});
     if(result.error) throw result.error;
     $("emailOtpPanel").classList.add("hidden");
+    showStatus("Email verified. Signing you in securely…");
     const login=await auth.signIn.email({email,password:$("accountPassword").value});
     if(login.error) throw login.error;
     await getBearer();await loadDashboard();
