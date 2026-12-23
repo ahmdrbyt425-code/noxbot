@@ -38,9 +38,12 @@ const DATABASE_URL = env("DATABASE_URL");
 const PRIVATE_KEY = env("COLLECTIVE_PRIVATE_KEY");
 const ADMIN_PASS = env("ADMIN_PASS");
 const POOL_ENABLED = env("COLLECTIVE_POOL_ENABLED") === "true";
-const DEPOSITS_ENABLED = env("COLLECTIVE_DEPOSITS_ENABLED") === "true";
-const WITHDRAWALS_ENABLED = env("COLLECTIVE_WITHDRAWALS_ENABLED") === "true";
+// Explicit source-code release gate: environment switches alone cannot move customer funds.
+const FINANCIAL_OPERATIONS_RELEASE_APPROVED = false;
+const DEPOSITS_ENABLED = FINANCIAL_OPERATIONS_RELEASE_APPROVED && env("COLLECTIVE_DEPOSITS_ENABLED") === "true";
+const WITHDRAWALS_ENABLED = FINANCIAL_OPERATIONS_RELEASE_APPROVED && env("COLLECTIVE_WITHDRAWALS_ENABLED") === "true";
 const TRADING_ENABLED =
+  FINANCIAL_OPERATIONS_RELEASE_APPROVED &&
   env("COLLECTIVE_TRADING_ENABLED") === "true" &&
   env("LIVE_TRADING_ENABLED") === "true";
 
@@ -260,6 +263,22 @@ async function initializeDatabase() {
     )
   `;
   await sql`
+    CREATE TABLE IF NOT EXISTS admin_audit_log (
+      id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      actor TEXT NOT NULL DEFAULT 'admin_password',
+      action TEXT NOT NULL,
+      target_type TEXT,
+      target_id TEXT,
+      details JSONB NOT NULL DEFAULT '{}'::JSONB,
+      request_ip TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`
+    CREATE INDEX IF NOT EXISTS admin_audit_created_idx
+    ON admin_audit_log(created_at DESC)
+  `;
+  await sql`
     CREATE UNIQUE INDEX IF NOT EXISTS bot_paper_one_open_position_idx
     ON bot_paper_positions(wallet, bot_id, token_address) WHERE status = 'open'
   `;
@@ -350,6 +369,14 @@ let lastPaperCycleError: string | null = null;
 function isAdminRequest(req: Request): boolean {
   const supplied = (req.headers.get("x-admin-pass") || "").trim();
   return Boolean(ADMIN_PASS && supplied && supplied === ADMIN_PASS);
+}
+
+async function recordAdminAudit(req: Request, action: string, targetType: string | null = null, targetId: string | null = null, details: Record<string, unknown> = {}) {
+  const ip = (req.headers.get("x-real-ip") || "").trim().slice(0, 64) || null;
+  await sql`
+    INSERT INTO admin_audit_log(actor, action, target_type, target_id, details, request_ip)
+    VALUES ('admin_password', ${action}, ${targetType}, ${targetId}, ${sql.json(details)}, ${ip})
+  `;
 }
 
 function validateBotIds(value: unknown): BotId[] {
@@ -446,6 +473,7 @@ async function saveGlobalBotSettings(req: Request, body: Record<string, unknown>
     SET enabled_bots = EXCLUDED.enabled_bots, updated_at = NOW()
   `;
   updateMultiBotSettings({ operationMode: "hybrid", coinMode: "both", customerChoice: true, enabledBots });
+  await recordAdminAudit(req, "bot_settings_updated", "bot_engine", "global", { enabledBots });
   return await readGlobalBotSettings();
 }
 
@@ -1653,10 +1681,34 @@ async function poolInfo() {
 }
 
 
+const socialRateLimits = new Map<string, { windowStartedAt: number; count: number }>();
+function enforceSocialRateLimit(userId: string) {
+  const now = Date.now();
+  const current = socialRateLimits.get(userId);
+  if (!current || now - current.windowStartedAt >= 60_000) {
+    socialRateLimits.set(userId, { windowStartedAt: now, count: 1 });
+  } else {
+    current.count++;
+    if (current.count > 60) throw new Error("تجاوزت حد طلبات الشبكة الاجتماعية. انتظر دقيقة ثم حاول مجددًا.");
+  }
+  if (socialRateLimits.size > 5000) {
+    for (const [key, value] of socialRateLimits) {
+      if (now - value.windowStartedAt >= 60_000) socialRateLimits.delete(key);
+    }
+  }
+}
 async function socialAuth(req: Request): Promise<string> {
-  const token=(req.headers.get("authorization")||"").replace(/^Bearer\s+/i,"").trim();
-  if(token.length<32||token.length>8192) throw new Error("يلزم تسجيل الدخول بحساب بريد موثّق.");
-  return (await verifyNeonAccessToken(token)).sub;
+  const token = (req.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+  if (token.length < 32 || token.length > 8192) throw new Error("يلزم تسجيل الدخول بحساب بريد موثّق.");
+  const userId = socialUuid((await verifyNeonAccessToken(token)).sub);
+  const users = await sql`
+    SELECT 1 FROM neon_auth."user"
+    WHERE id = ${userId}::uuid AND "emailVerified" = TRUE AND COALESCE(banned,FALSE) = FALSE
+    LIMIT 1
+  `;
+  if (!users.length) throw new Error("الحساب غير موثّق أو موقوف أو لم يعد متاحًا.");
+  enforceSocialRateLimit(userId);
+  return userId;
 }
 function socialUuid(v:unknown):string {
   if(typeof v!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v)) throw new Error("معرّف المستخدم غير صالح.");
@@ -1756,6 +1808,14 @@ export async function startCollectiveServer(port = PORT) {
       if (req.method === "GET" && url.pathname === "/api/pool-info") return json(await poolInfo());
       if (req.method === "GET" && url.pathname === "/api/bots/public-settings") {
         return json(await readGlobalBotSettings());
+      }
+      if (req.method === "GET" && url.pathname === "/api/admin/audit") {
+        if (!isAdminRequest(req)) return json({ error: "صلاحية المسؤول مطلوبة." }, 401);
+        const rows = await sql`
+          SELECT id, action, target_type, target_id, details, created_at
+          FROM admin_audit_log ORDER BY created_at DESC LIMIT 50
+        `;
+        return json({ entries: rows });
       }
       if (req.method === "POST" && url.pathname === "/api/bots/admin/settings") {
         const body = await readJson(req);
