@@ -436,12 +436,10 @@ const heroPoolLink = el("a","nox-hero-link secondary","🔗 ربط المحفظ�
 heroPoolLink.href="/collective";
 const heroAccountLink = el("a", "nox-hero-link secondary", "التسجيل وتسجيل الدخول");
 heroAccountLink.href="/account";
-const publicSfuLink = el("a", "nox-hero-link secondary nox-public-sfu-link", "🎥 تجربة SFU المجانية للزوار");
-publicSfuLink.href = "https://sfu.mirotalk.com/newroom";
-publicSfuLink.target = "_blank";
-publicSfuLink.rel = "noopener noreferrer";
-publicSfuLink.setAttribute("aria-label", "🎥 تجربة SFU المجانية للزوار");
-publicSfuLink.title = "اتصال فيديو جماعي مجاني دون تسجيل. تفتح غرفة تجريبية مستضافة على MiroTalk في نافذة جديدة.";
+const publicSfuLink = el("a", "nox-hero-link secondary nox-public-sfu-link", "🌐 غرفة التواصل المباشر للجميع");
+publicSfuLink.href = "/account#publicCallsPanel";
+publicSfuLink.setAttribute("aria-label", "🌐 غرفة التواصل المباشر للجميع");
+publicSfuLink.title = "غرفة عامة للصوت والفيديو داخل Noxbot؛ يمكن للزوار الانضمام دون إنشاء حساب، والمكالمات الخاصة تتطلب تسجيل الدخول.";
 heroActions.append(heroTradeLink,heroPoolLink,heroAccountLink,publicSfuLink);
 heroCopy.append(heroTitle,heroText,heroActions);
 const heroVisual = el("div","nox-hero-visual");
@@ -947,6 +945,26 @@ const multiBotsDisclaimer=el("div","multi-bots-sub","كل الأرصدة وال�
 multiBotsPanel.append(multiBotsHead,multiBotsModes,multiBotsClientLabel,multiBotsClientControls,multiBotsPortfolio,multiBotsManualRow,multiBotsManualChips,multiBotsAdminControls,multiBotsGrid,multiBotsDisclaimer);
 
 document.body.append(landingHero, navbar, topRow, bottomRow, collectivePanel, multiBotsPanel);
+
+/* Persistent site navigation: available on the homepage as it is on account, wallet and owner pages. */
+const globalMenuStyle = el("style");
+globalMenuStyle.textContent = ".nox-home-global-menu{position:fixed;z-index:9998;left:0;top:118px;display:flex;align-items:flex-start;gap:8px;direction:ltr}.nox-home-global-menu>button{width:48px;height:56px;padding:0;border:1px solid #4b9ac0;border-left:0;border-radius:0 13px 13px 0;background:linear-gradient(160deg,#123b59,#07192a);color:#e9faff;font-size:20px;box-shadow:0 10px 28px #0007;cursor:pointer}.nox-home-global-menu-panel{display:none;min-width:190px;padding:9px;border:1px solid #315878;border-radius:13px;background:#0a192a;box-shadow:0 18px 45px #0009}.nox-home-global-menu.is-open .nox-home-global-menu-panel{display:grid;gap:7px}.nox-home-global-menu-panel a{display:block;padding:10px 12px;border-radius:9px;background:#122b43;color:#e8f7ff;text-decoration:none;font-weight:750;font-size:13px}.nox-home-global-menu-panel a:hover{background:#1a4967}@media(max-width:600px){.nox-home-global-menu{top:105px}.nox-home-global-menu-panel{min-width:165px}}";
+document.head.append(globalMenuStyle);
+const globalMenu = el("aside","nox-home-global-menu");
+globalMenu.setAttribute("aria-label","التنقل الرئيسي");
+const globalMenuButton = el("button","","☰");
+globalMenuButton.type = "button";
+globalMenuButton.setAttribute("aria-label","فتح القائمة");
+globalMenuButton.setAttribute("aria-expanded","false");
+const globalMenuPanel = el("nav","nox-home-global-menu-panel");
+globalMenuPanel.setAttribute("aria-label","التنقل الرئيسي");
+for (const [label,href] of [["⌂ القائمة الرئيسية","/"],["👤 منطقة العميل","/account"],["🔗 ربط المحفظة","/collective"],["🛡️ صفحة المالك","/owner"]]) {
+  const link = el("a","",label); link.href = href; globalMenuPanel.append(link);
+}
+globalMenuButton.addEventListener("click",()=>{const open=globalMenu.classList.toggle("is-open");globalMenuButton.setAttribute("aria-expanded",String(open));});
+document.addEventListener("keydown",event=>{if(event.key==="Escape"){globalMenu.classList.remove("is-open");globalMenuButton.setAttribute("aria-expanded","false");}});
+globalMenu.append(globalMenuButton,globalMenuPanel);
+document.body.append(globalMenu);
 const startupFallback = document.getElementById("nox-startup-fallback");
 if (startupFallback) startupFallback.remove();
 
