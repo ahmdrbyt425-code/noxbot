@@ -91,7 +91,7 @@ html[dir=rtl] .sidebar-link{text-align:right}
   <div id="publicCallStatus" class="status" role="status" aria-live="polite">Open to visitors and registered members.</div>
   <div id="publicCallFrameWrap" class="hidden" style="margin-top:14px">
     <div class="actions"><button id="leavePublicCall" class="secondary" type="button">Leave public room</button></div>
-    <iframe id="publicCallFrame" title="Noxbot public community room" allow="camera; microphone; autoplay; fullscreen; display-capture" referrerpolicy="strict-origin-when-cross-origin" style="display:block;width:100%;height:min(72vh,760px);min-height:420px;border:1px solid #28506b;border-radius:14px;background:#050b13"></iframe>
+    <div id="publicCallMount" style="width:100%;height:min(72vh,760px);min-height:420px;border:1px solid #28506b;border-radius:14px;overflow:hidden;background:#050b13"></div>
   </div>
 </section>
 <aside id="customerSidebar" class="customer-sidebar" aria-label="Customer navigation">
@@ -232,24 +232,44 @@ import { createAuthClient } from "https://esm.sh/@neon/auth@0.9.0";
 const AUTH_URL = "https://ep-curly-shape-bghamplj.neonauth.c-9.eu-central-1.aws.neon.tech/noxbot/auth";
 const auth = createAuthClient(AUTH_URL);
 const $ = id => document.getElementById(id);
-function openPublicCall(callType){
+let publicIframeApi=null, publicIframeScriptPromise=null;
+function loadPublicIframeApi(){
+ if(window.IframeApi)return Promise.resolve();
+ if(publicIframeScriptPromise)return publicIframeScriptPromise;
+ publicIframeScriptPromise=new Promise((resolve,reject)=>{
+   const script=document.createElement("script");
+   script.src="https://sfu.mirotalk.com/js/Iframe.js";
+   script.onload=()=>window.IframeApi?resolve():reject(new Error("The SFU embed API did not initialize."));
+   script.onerror=()=>reject(new Error("Could not load the public SFU embed API."));
+   document.head.append(script);
+ });
+ return publicIframeScriptPromise;
+}
+async function openPublicCall(callType){
   const rawName=$("publicCallName")?.value?.trim()||"Noxbot Guest";
   const name=rawName.replace(/[<>\\u0000-\\u001f]/g,"").slice(0,32)||"Noxbot Guest";
-  const url=new URL("https://sfu.mirotalk.com/join/");
-  url.searchParams.set("room","noxbot-public-community");
-  url.searchParams.set("name",name);
-  url.searchParams.set("audio","1");
-  url.searchParams.set("video",callType==="video"?"1":"0");
-  url.searchParams.set("screen","0");
-  url.searchParams.set("chat","1");
-  url.searchParams.set("notify","1");
-  $("publicCallFrame").src=url.toString();
-  $("publicCallFrameWrap").classList.remove("hidden");
   const status=$("publicCallStatus");
-  if(status){status.textContent="Connected to the shared public room inside Noxbot. The room is hosted by the external SFU provider.";status.className="status success";}
+  $("publicCallFrameWrap").classList.remove("hidden");
+  $("publicCallMount").replaceChildren();
+  if(status){status.textContent="Connecting to the shared public SFU room…";status.className="status";}
+  try{
+    await loadPublicIframeApi();
+    publicIframeApi=new window.IframeApi("https://sfu.mirotalk.com",{
+      room:"noxbot-public-community",roomPassword:0,name,avatar:0,
+      audio:1,video:callType==="video"?1:0,screen:0,chat:1,hide:0,notify:1,
+      duration:"unlimited",token:null,width:"100%",height:"100%",
+      parentNode:$("publicCallMount")
+    });
+    if(status){status.textContent="The shared public room is embedded inside Noxbot.";status.className="status success";}
+  }catch(error){
+    $("publicCallMount").replaceChildren();
+    $("publicCallFrameWrap").classList.add("hidden");
+    if(status){status.textContent=error.message||"Could not open the public room.";status.className="status error";}
+  }
 }
 $("leavePublicCall")?.addEventListener("click",()=>{
-  $("publicCallFrame").src="about:blank";
+  $("publicCallMount").replaceChildren();
+  publicIframeApi=null;
   $("publicCallFrameWrap").classList.add("hidden");
   const status=$("publicCallStatus");if(status){status.textContent="You left the public room.";status.className="status";}
 });
