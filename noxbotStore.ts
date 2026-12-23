@@ -23,6 +23,12 @@ function database() {
   return db;
 }
 
+function toJsonValue(value: unknown): any {
+  const serialized = JSON.stringify(value);
+  if (serialized === undefined) throw new Error("Value cannot be serialized as JSON.");
+  return JSON.parse(serialized);
+}
+
 export async function initializeNoxbotStore(): Promise<void> {
   const url = (Deno.env.get("DATABASE_URL") || "").trim();
   if (!url) throw new Error("DATABASE_URL is required; Noxbot will not silently fall back to RAM-only storage.");
@@ -154,7 +160,7 @@ export async function loadRuntimeState<T extends Record<string, unknown>>(stateK
 export async function saveRuntimeState(stateKey: string, payload: Record<string, unknown>): Promise<void> {
   await database()`
     INSERT INTO noxbot_runtime_state(state_key, payload, updated_at)
-    VALUES (${stateKey}, ${database().json(payload)}, NOW())
+    VALUES (${stateKey}, ${database().json(toJsonValue(payload))}, NOW())
     ON CONFLICT(state_key) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()
   `;
 }
@@ -167,7 +173,7 @@ export async function loadAdminSettings<T extends Record<string, unknown>>(): Pr
 export async function saveAdminSettings(settings: Record<string, unknown>): Promise<void> {
   await database()`
     INSERT INTO noxbot_admin_settings(singleton, settings, updated_at)
-    VALUES (TRUE, ${database().json(settings)}, NOW())
+    VALUES (TRUE, ${database().json(toJsonValue(settings))}, NOW())
     ON CONFLICT(singleton) DO UPDATE SET settings = EXCLUDED.settings, updated_at = NOW()
   `;
 }
@@ -178,7 +184,7 @@ export async function saveRuntimeEvent(event: StoredRuntimeEvent): Promise<void>
     .replace(/(api[_-]?key|secret|private[_-]?key|password|token)\s*[:=]\s*[^\s,;]+/gi, "$1=[REDACTED]");
   await database()`
     INSERT INTO noxbot_runtime_events(event_type, message, payload)
-    VALUES (${event.eventType.slice(0, 80)}, ${safeMessage}, ${database().json(event.payload || {})})
+    VALUES (${event.eventType.slice(0, 80)}, ${safeMessage}, ${database().json(toJsonValue(event.payload || {}))})
   `;
 }
 
