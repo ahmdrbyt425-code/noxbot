@@ -326,6 +326,7 @@ async function initializeDatabase() {
   await sql`CREATE INDEX IF NOT EXISTS social_requests_inbox_idx ON social_friend_requests(recipient_id,status,created_at DESC)`;
   await sql`CREATE INDEX IF NOT EXISTS social_messages_thread_idx ON social_messages(sender_id,recipient_id,created_at DESC)`;
   await sql`CREATE INDEX IF NOT EXISTS social_notifications_inbox_idx ON social_notifications(user_id,created_at DESC) WHERE read_at IS NULL`;
+}
 
 
 const BOT_IDS = ["volatility", "momentum", "scalper", "breakout", "meme"] as const;
