@@ -399,6 +399,15 @@ async function initializeDatabase() {
     CHECK(caller_id <> recipient_id)
   )`;
   await sql`CREATE INDEX IF NOT EXISTS social_calls_recipient_idx ON social_calls(recipient_id,status,created_at DESC)`;
+  await sql`CREATE TABLE IF NOT EXISTS social_call_signals (
+    signal_id BIGSERIAL PRIMARY KEY,
+    call_id UUID NOT NULL REFERENCES social_calls(call_id) ON DELETE CASCADE,
+    sender_id UUID NOT NULL REFERENCES neon_auth."user"(id) ON DELETE CASCADE,
+    signal_type TEXT NOT NULL CHECK(signal_type IN ('offer','answer','candidate')),
+    payload JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`;
+  await sql`CREATE INDEX IF NOT EXISTS social_call_signals_call_idx ON social_call_signals(call_id,signal_id)`;
   await sql`CREATE TABLE IF NOT EXISTS social_notifications (
     notification_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES neon_auth."user"(id) ON DELETE CASCADE,
@@ -1858,28 +1867,17 @@ async function socialClaimReferral(id:string,rawCode:unknown) {
   await sql.unsafe("INSERT INTO social_notifications(user_id,kind,payload) VALUES($1::uuid,'referral_registered',$2::jsonb)",[referrer,JSON.stringify({referredUserId:id})]);
   return {claimed:true};
 }
-function socialCallUrl(roomId:string,roomPassword:string,name:string,callType:"audio"|"video") {
-  const url=new URL("https://sfu.mirotalk.com/join/");
-  url.searchParams.set("room",roomId);url.searchParams.set("roomPassword",roomPassword);
-  url.searchParams.set("name",name.slice(0,32)||"Noxbot member");
-  url.searchParams.set("audio","1");url.searchParams.set("video",callType==="video"?"1":"0");
-  url.searchParams.set("screen","0");url.searchParams.set("chat","1");url.searchParams.set("notify","1");url.searchParams.set("duration","00:15:00");
-  return url.toString();
-}
 async function socialCreateCall(id:string,peer:string,callType:unknown) {
   if(callType!=="audio"&&callType!=="video")throw new Error("نوع المكالمة غير صالح.");
   if(!await socialCanMessage(id,peer))throw new Error("المكالمات الخاصة متاحة للأصدقاء فقط.");
-  const [callerRows,peerRows]=await Promise.all([
-    sql.unsafe("SELECT display_name FROM social_profiles WHERE user_id=$1::uuid LIMIT 1",[id]),
-    sql.unsafe("SELECT display_name FROM social_profiles WHERE user_id=$1::uuid LIMIT 1",[peer])
-  ]);
+  const peerRows=await sql.unsafe("SELECT display_name FROM social_profiles WHERE user_id=$1::uuid LIMIT 1",[peer]);
   if(!peerRows.length)throw new Error("حساب الصديق غير متاح.");
   const roomId="nox-"+crypto.randomUUID().replace(/-/g,"").slice(0,24);
   const roomPassword=crypto.randomUUID().replace(/-/g,"").slice(0,20);
   const rows=await sql.unsafe("INSERT INTO social_calls(caller_id,recipient_id,room_id,room_password,call_type) VALUES($1::uuid,$2::uuid,$3,$4,$5) RETURNING call_id,call_type,expires_at",[id,peer,roomId,roomPassword,callType]);
   const call=rows[0];
   await sql.unsafe("INSERT INTO social_notifications(user_id,kind,payload) VALUES($1::uuid,'video_call',$2::jsonb)",[peer,JSON.stringify({callId:call.call_id,fromUserId:id,callType})]);
-  return {callId:call.call_id,callType:call.call_type,expiresAt:call.expires_at,joinUrl:socialCallUrl(roomId,roomPassword,String(callerRows[0]?.display_name||"Noxbot member"),callType as "audio"|"video")};
+  return {callId:call.call_id,callType:call.call_type,expiresAt:call.expires_at};
 }
 async function socialCallInbox(id:string) {
   return await sql.unsafe(`SELECT c.call_id,c.call_type,c.status,c.created_at,c.expires_at,p.username AS caller_username,p.display_name AS caller_name
@@ -1895,8 +1893,34 @@ async function socialJoinCall(id:string,callId:string) {
   if(!rows.length)throw new Error("انتهت صلاحية دعوة المكالمة أو لم تعد متاحة.");
   const call=rows[0];
   if(String(call.recipient_id)===id)await sql.unsafe("UPDATE social_calls SET status='accepted' WHERE call_id=$1::uuid AND status='pending'",[callId]);
-  const nameRows=await sql.unsafe("SELECT display_name FROM social_profiles WHERE user_id=$1::uuid LIMIT 1",[id]);
-  return {joinUrl:socialCallUrl(String(call.room_id),String(call.room_password),String(nameRows[0]?.display_name||"Noxbot member"),call.call_type as "audio"|"video"),callType:call.call_type};
+  return {callId:call.call_id,callType:call.call_type};
+}
+
+async function socialCallSignal(id:string,callId:string,signalType:unknown,payload:unknown) {
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(callId))throw new Error("معرّف المكالمة غير صالح.");
+  if(!["offer","answer","candidate"].includes(String(signalType)))throw new Error("نوع إشارة الاتصال غير صالح.");
+  const serialized=JSON.stringify(payload??{});
+  if(serialized.length>24000)throw new Error("بيانات الاتصال أكبر من الحد المسموح.");
+  const calls=await sql.unsafe("SELECT call_id FROM social_calls WHERE call_id=$1::uuid AND (caller_id=$2::uuid OR recipient_id=$2::uuid) AND status='accepted' AND expires_at>NOW() LIMIT 1",[callId,id]);
+  if(!calls.length)throw new Error("المكالمة غير نشطة أو لا تملك صلاحية الوصول إليها.");
+  const rows=await sql.unsafe("INSERT INTO social_call_signals(call_id,sender_id,signal_type,payload) VALUES($1::uuid,$2::uuid,$3,$4::jsonb) RETURNING signal_id",[callId,id,String(signalType),serialized]);
+  return {signalId:Number(rows[0].signal_id)};
+}
+async function socialCallSignalInbox(id:string,callId:string,since:number) {
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(callId))throw new Error("معرّف المكالمة غير صالح.");
+  const rows=await sql.unsafe(`SELECT s.signal_id,s.signal_type,s.payload,s.sender_id
+    FROM social_call_signals s JOIN social_calls c ON c.call_id=s.call_id
+    WHERE s.call_id=$1::uuid AND s.sender_id<>$2::uuid AND s.signal_id>$3
+      AND (c.caller_id=$2::uuid OR c.recipient_id=$2::uuid)
+      AND c.status='accepted' AND c.expires_at>NOW()
+    ORDER BY s.signal_id ASC LIMIT 50`,[callId,id,Math.max(0,Math.floor(since)||0)]);
+  return {signals:rows.map((r:any)=>({...r,signal_id:Number(r.signal_id)}))};
+}
+async function socialEndCall(id:string,callId:string) {
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(callId))throw new Error("معرّف المكالمة غير صالح.");
+  const rows=await sql.unsafe("UPDATE social_calls SET status='ended' WHERE call_id=$1::uuid AND (caller_id=$2::uuid OR recipient_id=$2::uuid) AND status IN ('pending','accepted') RETURNING call_id",[callId,id]);
+  if(!rows.length)throw new Error("المكالمة غير موجودة أو منتهية.");
+  return {ended:true};
 }
 async function socialNotifications(id:string) {
   const rows=await sql.unsafe("SELECT notification_id,kind,payload,created_at,read_at FROM social_notifications WHERE user_id=$1::uuid ORDER BY created_at DESC LIMIT 30",[id]);
@@ -2096,7 +2120,10 @@ export async function startCollectiveServer(port = PORT) {
          if(req.method==="POST"&&url.pathname==="/api/social/referral/claim"){const b=await readJson(req);return json(await socialClaimReferral(userId,b.code));}
          if(req.method==="GET"&&url.pathname==="/api/social/calls")return json({incomingCalls:await socialCallInbox(userId)});
          if(req.method==="POST"&&url.pathname==="/api/social/calls"){const b=await readJson(req);return json(await socialCreateCall(userId,socialUuid(b.peerId),b.callType));}
-         if(req.method==="POST"&&url.pathname==="/api/social/calls/join"){const b=await readJson(req);return json(await socialJoinCall(userId,String(b.callId||"")));}
+         if(req.method==="POST"&&url.pathname==="/api/social/calls/join"){const b=await readJson(req);return json(await socialJoinCall(userId,String(b.callId||""))); }
+         if(req.method==="GET"&&url.pathname==="/api/social/calls/signals"){return json(await socialCallSignalInbox(userId,String(url.searchParams.get("callId")||""),Number(url.searchParams.get("since")||0)));}
+         if(req.method==="POST"&&url.pathname==="/api/social/calls/signals"){const b=await readJson(req);return json(await socialCallSignal(userId,String(b.callId||""),b.signalType,b.payload));}
+         if(req.method==="POST"&&url.pathname==="/api/social/calls/end"){const b=await readJson(req);return json(await socialEndCall(userId,String(b.callId||"")));}
         if(req.method==="GET"&&url.pathname==="/api/social/notifications")return json({notifications:await socialNotifications(userId)});
         if(req.method==="POST"&&url.pathname==="/api/social/notifications/read")return json(await socialMarkNotificationsRead(userId));
         if(req.method==="GET"&&url.pathname==="/api/social/search")return json({users:await socialSearch(userId,url.searchParams.get("q")||"")});
