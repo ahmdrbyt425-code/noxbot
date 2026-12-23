@@ -150,6 +150,18 @@ async function initializeDatabase() {
     ON pool_bonus_contributions(customer_wallet, created_at DESC)
   `;
   await sql`
+    CREATE TABLE IF NOT EXISTS pool_bonus_accounts (
+      customer_wallet TEXT PRIMARY KEY REFERENCES pool_participants(wallet),
+      total_contributed_lamports BIGINT NOT NULL DEFAULT 0,
+      available_lamports BIGINT NOT NULL DEFAULT 0 CHECK (available_lamports >= 0),
+      allocated_lamports BIGINT NOT NULL DEFAULT 0 CHECK (allocated_lamports >= 0),
+      realized_profit_lamports BIGINT NOT NULL DEFAULT 0,
+      realized_loss_lamports BIGINT NOT NULL DEFAULT 0,
+      withdrawal_count BIGINT NOT NULL DEFAULT 0,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`
     CREATE TABLE IF NOT EXISTS pool_auth_challenges (
       wallet TEXT PRIMARY KEY,
       nonce TEXT NOT NULL,
@@ -900,10 +912,28 @@ export async function allocatePoolForTrade(tokenMint: string, allocationBps = 8_
       allocatedLamports: BigInt(row.allocated_lamports),
       joinedAt: Number(row.joined_ms),
     }));
+    const bonusRows = await db`
+      SELECT contribution_id, customer_wallet, available_lamports
+      FROM pool_bonus_contributions
+      WHERE available_lamports > 0
+      ORDER BY created_at, contribution_id
+      FOR UPDATE
+    `;
     const openedAt = Date.now();
     const { snapshot, allocations } = createTradeSnapshot(
       tradeId, tokenMint, openedAt, participants, allocationBps,
     );
+    const bonusShares: Array<{ contributionId: string; customerWallet: string; investedLamports: bigint }> = [];
+    let bonusTotal = 0n;
+    for (const row of bonusRows) {
+      const available = BigInt(row.available_lamports);
+      const amount = available * BigInt(allocationBps) / 10_000n;
+      if (amount <= 0n) continue;
+      bonusShares.push({ contributionId: String(row.contribution_id), customerWallet: String(row.customer_wallet), investedLamports: amount });
+      bonusTotal += amount;
+    }
+    snapshot.bonusShares = bonusShares;
+    snapshot.totalInvestedLamports += bonusTotal;
     if (snapshot.totalInvestedLamports <= 0n) throw new Error("لا يوجد رصيد متاح لتخصيصه للصفقة.");
     for (const [wallet, amount] of allocations) {
       const updated = await db`
@@ -921,12 +951,41 @@ export async function allocatePoolForTrade(tokenMint: string, allocationBps = 8_
           ${"trade-open:" + tradeId + ":" + wallet}, ${db.json({ tradeId, tokenMint })})
       `;
     }
+    for (const share of bonusShares) {
+      const updated = await db`
+        UPDATE pool_bonus_contributions
+        SET available_lamports = available_lamports - ${share.investedLamports.toString()},
+            allocated_lamports = allocated_lamports + ${share.investedLamports.toString()},
+            status = CASE WHEN available_lamports - ${share.investedLamports.toString()} > 0 THEN 'available' ELSE 'allocated' END
+        WHERE contribution_id = ${share.contributionId}
+          AND available_lamports >= ${share.investedLamports.toString()}
+        RETURNING customer_wallet
+      `;
+      if (!updated.length) throw new Error("تغير رصيد البونص أثناء التخصيص؛ أُلغيت العملية بالكامل.");
+      await db`
+        UPDATE pool_bonus_accounts
+        SET available_lamports = available_lamports - ${share.investedLamports.toString()},
+            allocated_lamports = allocated_lamports + ${share.investedLamports.toString()},
+            updated_at = NOW()
+        WHERE customer_wallet = ${share.customerWallet}
+          AND available_lamports >= ${share.investedLamports.toString()}
+      `;
+      await db`
+        INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
+        VALUES (${botWallet}, 'bonus_allocate', ${(-share.investedLamports).toString()},
+          ${"bonus-trade-open:" + tradeId + ":" + share.contributionId},
+          ${db.json({ tradeId, contributionId: share.contributionId, customerWallet: share.customerWallet, ownership: "platform" })})
+      `;
+    }
     const savedSnapshot = {
       ...snapshot,
       totalInvestedLamports: snapshot.totalInvestedLamports.toString(),
       shares: snapshot.shares.map(share => ({
         wallet: share.wallet,
         investedLamports: share.investedLamports.toString(),
+      })),
+      bonusShares: bonusShares.map(share => ({
+        ...share, investedLamports: share.investedLamports.toString(),
       })),
     };
     await db`
@@ -957,6 +1016,11 @@ export async function distributeTradeResult(
         wallet: String(share.wallet),
         investedLamports: BigInt(share.investedLamports),
       })),
+      bonusShares: (saved.bonusShares || []).map((share: any) => ({
+        contributionId: String(share.contributionId),
+        customerWallet: String(share.customerWallet),
+        investedLamports: BigInt(share.investedLamports),
+      })),
     };
     const actualCostsLamports = actualGasLamports + otherCostsLamports;
     const settlement = settleTrade(snapshot, grossPnlLamports, actualCostsLamports);
@@ -979,6 +1043,52 @@ export async function distributeTradeResult(
             returnedLamports: share.returnedLamports.toString(), grossPnlLamports: grossPnlLamports.toString(),
             actualGasLamports: actualGasLamports.toString(), otherCostsLamports: otherCostsLamports.toString(),
             pnlLamports: share.pnlLamports.toString() })})
+      `;
+    }
+    for (const share of settlement.bonusShares) {
+      const principalReturn = share.pnlLamports > 0n ? share.investedLamports : share.returnedLamports;
+      const updated = await db`
+        UPDATE pool_bonus_contributions
+        SET allocated_lamports = allocated_lamports - ${share.investedLamports.toString()},
+            available_lamports = available_lamports + ${principalReturn.toString()},
+            status = 'available'
+        WHERE contribution_id = ${share.contributionId}
+          AND allocated_lamports >= ${share.investedLamports.toString()}
+        RETURNING customer_wallet
+      `;
+      if (!updated.length) throw new Error("رصيد مساهمة البونص لا يطابق سجل الصفقة؛ أُوقفت التسوية للمراجعة.");
+      await db`
+        UPDATE pool_bonus_accounts
+        SET allocated_lamports = allocated_lamports - ${share.investedLamports.toString()},
+            available_lamports = available_lamports + ${principalReturn.toString()},
+            realized_profit_lamports = realized_profit_lamports + ${(share.pnlLamports > 0n ? share.pnlLamports : 0n).toString()},
+            realized_loss_lamports = realized_loss_lamports + ${(share.pnlLamports < 0n ? -share.pnlLamports : 0n).toString()},
+            updated_at = NOW()
+        WHERE customer_wallet = ${share.customerWallet}
+          AND allocated_lamports >= ${share.investedLamports.toString()}
+      `;
+      if (share.pnlLamports > 0n) {
+        await db`
+          UPDATE pool_participants
+          SET available_lamports = available_lamports + ${share.pnlLamports.toString()},
+              net_profit_lamports = net_profit_lamports + ${share.pnlLamports.toString()},
+              updated_at = NOW()
+          WHERE wallet = ${share.customerWallet}
+        `;
+        await db`
+          INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
+          VALUES (${share.customerWallet}, 'bonus_profit', ${share.pnlLamports.toString()},
+            ${"bonus-profit:" + tradeId + ":" + share.contributionId},
+            ${db.json({ tradeId, contributionId: share.contributionId, source: "platform_owned_bonus", principalRemainsPlatformOwned: true })})
+        `;
+      }
+      await db`
+        INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
+        VALUES (${botWallet}, 'bonus_trade_settlement', ${(share.pnlLamports < 0n ? share.pnlLamports : share.investedLamports).toString()},
+          ${"bonus-trade-close:" + tradeId + ":" + share.contributionId},
+          ${db.json({ tradeId, contributionId: share.contributionId, customerWallet: share.customerWallet,
+            investedLamports: share.investedLamports.toString(), pnlLamports: share.pnlLamports.toString(),
+            principalReturnedLamports: principalReturn.toString(), customerReceivesProfitOnly: true })})
       `;
     }
     await db`
@@ -1141,6 +1251,21 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
         ${feePlan.platformFeeLamports.toString()}, 'available'
       )
     `;
+    // Aggregate every withdrawal fee into one cumulative customer bonus balance,
+    // while retaining each contribution lot and timestamp for exact attribution.
+    await db`
+      INSERT INTO pool_bonus_accounts(
+        customer_wallet, total_contributed_lamports, available_lamports, withdrawal_count
+      ) VALUES (
+        ${wallet}, ${feePlan.platformFeeLamports.toString()},
+        ${feePlan.platformFeeLamports.toString()}, 1
+      )
+      ON CONFLICT(customer_wallet) DO UPDATE SET
+        total_contributed_lamports = pool_bonus_accounts.total_contributed_lamports + EXCLUDED.total_contributed_lamports,
+        available_lamports = pool_bonus_accounts.available_lamports + EXCLUDED.available_lamports,
+        withdrawal_count = pool_bonus_accounts.withdrawal_count + 1,
+        updated_at = NOW()
+    `;
     await db`
       INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
       VALUES (${botWallet}, 'bonus_principal', ${feePlan.platformFeeLamports.toString()},
@@ -1182,6 +1307,11 @@ export async function cancelTradeAllocation(tradeId: string, reason = "buy_not_e
         wallet: String(share.wallet),
         investedLamports: BigInt(share.investedLamports),
       })),
+      bonusShares: (saved.bonusShares || []).map((share: any) => ({
+        contributionId: String(share.contributionId),
+        customerWallet: String(share.customerWallet),
+        investedLamports: BigInt(share.investedLamports),
+      })),
     };
     for (const share of snapshot.shares) {
       const updated = await db`
@@ -1197,6 +1327,26 @@ export async function cancelTradeAllocation(tradeId: string, reason = "buy_not_e
         INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
         VALUES (${share.wallet}, 'trade_cancel', ${share.investedLamports.toString()},
           ${"trade-cancel:" + tradeId + ":" + share.wallet}, ${db.json({ tradeId, reason })})
+      `;
+    }
+    for (const share of snapshot.bonusShares || []) {
+      const updated = await db`
+        UPDATE pool_bonus_contributions
+        SET allocated_lamports = allocated_lamports - ${share.investedLamports.toString()},
+            available_lamports = available_lamports + ${share.investedLamports.toString()},
+            status = 'available'
+        WHERE contribution_id = ${share.contributionId}
+          AND allocated_lamports >= ${share.investedLamports.toString()}
+        RETURNING customer_wallet
+      `;
+      if (!updated.length) throw new Error("رصيد البونص لا يطابق سجل الإلغاء.");
+      await db`
+        UPDATE pool_bonus_accounts
+        SET allocated_lamports = allocated_lamports - ${share.investedLamports.toString()},
+            available_lamports = available_lamports + ${share.investedLamports.toString()},
+            updated_at = NOW()
+        WHERE customer_wallet = ${share.customerWallet}
+          AND allocated_lamports >= ${share.investedLamports.toString()}
       `;
     }
     await db`UPDATE pool_trades SET status = 'cancelled', closed_at = NOW() WHERE trade_id = ${tradeId}`;
@@ -1362,6 +1512,26 @@ export async function startCollectiveServer(port = PORT) {
       if (req.method === "GET" && url.pathname === "/api/balance") {
         const wallet = await authenticate(req);
         return json(await getBalance(wallet));
+      }
+      if (req.method === "GET" && url.pathname === "/api/bonus/me") {
+        const wallet = await authenticate(req);
+        const rows = await sql`
+          SELECT total_contributed_lamports, available_lamports, allocated_lamports,
+            realized_profit_lamports, realized_loss_lamports, withdrawal_count
+          FROM pool_bonus_accounts WHERE customer_wallet = ${wallet} LIMIT 1
+        `;
+        const row = rows[0] || {};
+        return json({
+          ownership: "platform",
+          customerEntitlement: "realized_profit_only",
+          principalWithdrawable: false,
+          cumulativeBonusSol: formatLamports(BigInt(row.total_contributed_lamports || 0)),
+          availableBonusPrincipalSol: formatLamports(BigInt(row.available_lamports || 0)),
+          allocatedBonusPrincipalSol: formatLamports(BigInt(row.allocated_lamports || 0)),
+          realizedProfitPaidSol: formatLamports(BigInt(row.realized_profit_lamports || 0)),
+          realizedLossAbsorbedByBonusSol: formatLamports(BigInt(row.realized_loss_lamports || 0)),
+          withdrawalCount: Number(row.withdrawal_count || 0),
+        });
       }
       if (req.method === "GET" && url.pathname === "/api/history") {
         const wallet = await authenticate(req);
