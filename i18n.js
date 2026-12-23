@@ -181,6 +181,7 @@ Object.assign(dict,{"تُحتسب نتائج كل صفقة في رصيدك؛ و�
 const supported=new Set(langs),saved=(()=>{try{return localStorage.getItem("noxbot-language-v2")}catch{return null}})();
 const browser=(navigator.languages||[navigator.language||"ar"]).map(x=>String(x).toLowerCase().split("-")[0]).find(x=>supported.has(x));
 let current=supported.has(saved)?saved:"en";
+Object.assign(dict,{"حساب العميل / البريد الإلكتروني":["حساب العميل / البريد الإلكتروني","Customer account / Email","Compte client / E-mail","Cuenta del cliente / Correo","Kundenkonto / E-Mail","Conta do cliente / E-mail","Müşteri hesabı / E-posta","Аккаунт клиента / Почта","客户账户 / 电子邮件","顧客アカウント / メール","고객 계정 / 이메일","ग्राहक खाता / ईमेल","Akun pelanggan / Email"],"👤 حساب العميل":["👤 حساب العميل","👤 Customer account","👤 Compte client","👤 Cuenta del cliente","👤 Kundenkonto","👤 Conta do cliente","👤 Müşteri hesabı","👤 Аккаунт клиента","👤 客户账户","👤 顧客アカウント","👤 고객 계정","👤 ग्राहक खाता","👤 Akun pelanggan"]});
 const originals=new WeakMap(),attrOriginals=new WeakMap();
 const dynamicPrefixes={
 "🟢 المحفظة تعمل — ":["🟢 Wallet ready — ","🟢 Portefeuille opérationnel — ","🟢 Billetera activa — ","🟢 Wallet bereit — ","🟢 Carteira ativa — ","🟢 Cüzdan hazır — ","🟢 Кошелёк работает — ","🟢 钱包正常 — ","🟢 ウォレット稼働中 — ","🟢 지갑 작동 중 — ","🟢 वॉलेट चालू — ","🟢 Dompet siap — "],
