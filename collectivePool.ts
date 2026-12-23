@@ -375,9 +375,9 @@ async function savePoolOperationalSettings(req: Request, body: Record<string, un
   }
   const current = await readPoolOperationalSettings();
   const next = {
-    depositsEnabled: Object.hasOwn(body, "depositsEnabled") ? body.depositsEnabled : current.depositsEnabled,
-    withdrawalsEnabled: Object.hasOwn(body, "withdrawalsEnabled") ? body.withdrawalsEnabled : current.withdrawalsEnabled,
-    tradingEnabled: Object.hasOwn(body, "tradingEnabled") ? body.tradingEnabled : current.tradingEnabled
+    depositsEnabled: (Object.hasOwn(body, "depositsEnabled") ? body.depositsEnabled : current.depositsEnabled) as boolean,
+    withdrawalsEnabled: (Object.hasOwn(body, "withdrawalsEnabled") ? body.withdrawalsEnabled : current.withdrawalsEnabled) as boolean,
+    tradingEnabled: (Object.hasOwn(body, "tradingEnabled") ? body.tradingEnabled : current.tradingEnabled) as boolean
   };
   await sql`
     UPDATE pool_operational_settings
