@@ -1123,7 +1123,7 @@ function renderMultiBotPanel(snapshot) {
   }
   multiBotsPortfolio.replaceChildren();
   if (userBotAccount) {
-    multiBotsPortfolio.append(el("div","multi-bots-sub","محافظ التداول الافتراضي المنفصلة — رصيد ابتدائي 10,000 USDC لكل بوت"));
+    multiBotsPortfolio.append(el("div","multi-bots-sub","محافظ تداول افتراضية مستقلة لكل بوت — الأرصدة حسب حسابك الفعلي."));
     const accountGrid=el("div","multi-bots-grid");
     for (const account of userBotAccount.accounts || []) {
       const card=el("article","multi-bot-card");
@@ -1146,9 +1146,9 @@ function renderMultiBotPanel(snapshot) {
       multiBotsPortfolio.append(line);
     }
   } else {
-    const prompt=el("div","multi-bot-empty","اربط محفظتك ووقّع طلب الدخول لمزامنة اختياراتك وحساباتك الافتراضية بين أجهزتك.");
-    const connect=el("a","multi-bot-link","ربط المحفظة");
-    connect.href="/collective"; connect.style.cssText="display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border:1px solid rgba(56,189,248,.35);border-radius:10px;color:#bfeaff;text-decoration:none;width:max-content";
+    const prompt=el("div","multi-bot-empty","سجّل الدخول إلى منطقة العميل لعرض أرصدتك التجريبية ومراكزك وسجل صفقاتك.");
+    const connect=el("a","multi-bot-link","فتح حساب التداول التجريبي");
+    connect.href="/account"; connect.style.cssText="display:inline-flex;align-items:center;justify-content:center;padding:10px 14px;border:1px solid rgba(56,189,248,.35);border-radius:10px;color:#bfeaff;text-decoration:none;width:max-content";
     multiBotsPortfolio.append(prompt,connect);
   }
   multiBotsGrid.replaceChildren();
@@ -1156,7 +1156,7 @@ function renderMultiBotPanel(snapshot) {
     if (!selectedClientBots.has(bot.id)) continue;
     const card=el("article","multi-bot-card");
     const head=el("div","multi-bot-title");
-    head.append(el("strong","",bot.name),el("span","multi-bot-pill",enabled.has(bot.id)?"MONITORING":"DISABLED"));
+    head.append(el("strong","",bot.name),el("span","multi-bot-pill",enabled.has(bot.id)?"PAPER BOT":"DISABLED"));
     card.append(head,el("div","multi-bot-meta",bot.description+" • Strategy: "+bot.strategy+" • Risk: "+bot.risk));
     const list=el("div","multi-bot-list");
     if(!enabled.has(bot.id)) list.append(el("div","multi-bot-empty","تم تعطيل هذا البوت من لوحة المسؤول."));
