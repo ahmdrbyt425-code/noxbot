@@ -158,6 +158,18 @@ html[dir=rtl] .sidebar-link{text-align:right}
 <div class="card"><h2>Open positions</h2><div id="openPositions" class="empty">No open paper positions.</div></div>
 <div class="card"><h2>Trade history</h2><div id="history" class="empty">No closed paper trades yet.</div></div>
 <div class="card"><h2>Recent risk events</h2><div id="events" class="empty">No recent events.</div></div>
+<div class="card" id="deleteAccountCard" style="border:1px solid #7f343c">
+  <h2>Delete account</h2>
+  <p class="muted">Permanently remove your Noxbot sign-in, social profile, messages, and simulated trading data. If a Solana wallet is linked, its link to this email account will be removed. Your on-chain assets and wallet-based deposits, withdrawals, and financial ledger records will not be deleted or transferred.</p>
+  <div class="actions"><button id="showDeleteAccount" class="secondary" type="button" style="border-color:#b94b55;color:#ff9ca5">Delete my account</button></div>
+  <div id="deleteAccountForm" class="hidden" style="margin-top:14px">
+    <label>Email address<input id="deleteAccountEmail" type="email" autocomplete="username" required style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #7f343c;background:#091423;color:#f3f7ff;font:inherit"></label>
+    <label style="display:block;margin-top:10px">Current password<input id="deleteAccountPassword" type="password" autocomplete="current-password" required style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #7f343c;background:#091423;color:#f3f7ff;font:inherit"></label>
+    <label style="display:block;margin-top:10px">Type DELETE to confirm<input id="deleteAccountConfirmText" type="text" autocomplete="off" required style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #7f343c;background:#091423;color:#f3f7ff;font:inherit"></label>
+    <div id="deleteAccountStatus" class="status" role="status" aria-live="polite" style="margin-top:10px">This action cannot be undone.</div>
+    <div class="actions"><button id="cancelDeleteAccount" class="secondary" type="button">Cancel</button><button id="confirmDeleteAccount" type="button" style="background:#9b303b;border-color:#9b303b">Permanently delete account</button></div>
+  </div>
+</div>
 
 
 </section>
@@ -729,6 +741,51 @@ $("verifyEmailOtp").addEventListener("click",async()=>{
   finally{$("verifyEmailOtp").disabled=false;}
 });
 $("refresh").addEventListener("click",async()=>{try{await loadDashboard();}catch(error){showStatus(error.message,"error");}});
+
+$("showDeleteAccount").addEventListener("click",()=>{
+ $("deleteAccountForm").classList.remove("hidden");
+ $("deleteAccountEmail").focus();
+});
+$("cancelDeleteAccount").addEventListener("click",()=>{
+ $("deleteAccountForm").classList.add("hidden");
+ $("deleteAccountPassword").value="";
+ $("deleteAccountConfirmText").value="";
+ $("deleteAccountStatus").textContent="This action cannot be undone.";
+ $("deleteAccountStatus").className="status";
+});
+$("confirmDeleteAccount").addEventListener("click",async()=>{
+ const button=$("confirmDeleteAccount");
+ const email=$("deleteAccountEmail").value.trim();
+ const password=$("deleteAccountPassword").value;
+ const confirmation=$("deleteAccountConfirmText").value.trim();
+ const status=$("deleteAccountStatus");
+ const setDeleteStatus=(message,type="")=>{status.textContent=message;status.className="status "+type;};
+ if(!email||!password){setDeleteStatus("Enter your account email and current password.","error");return;}
+ if(confirmation!=="DELETE"){setDeleteStatus("Type DELETE exactly to confirm permanent removal.","error");return;}
+ if(!window.confirm("Permanently delete your Noxbot account? This cannot be undone."))return;
+ button.disabled=true;
+ try{
+   const reauth=await auth.signIn.email({email,password});
+   if(reauth?.error)throw reauth.error;
+   await getBearer();
+   await api("/api/account/delete",{method:"DELETE"});
+   try{await auth.signOut();}catch{}
+   bearer="";
+   if(socialRefreshTimer){clearInterval(socialRefreshTimer);socialRefreshTimer=null;}
+   if(privateSignalTimer){clearInterval(privateSignalTimer);privateSignalTimer=null;}
+   if(privatePeerConnection){privatePeerConnection.close();privatePeerConnection=null;}
+   if(privateLocalStream){privateLocalStream.getTracks().forEach(track=>track.stop());privateLocalStream=null;}
+   $("dashboard").classList.add("hidden");
+   $("loginPanel").classList.remove("hidden");
+   $("customerSidebar").classList.add("hidden");
+   $("topMessagesButton").classList.add("hidden");$("topCallsButton").classList.add("hidden");closeAccountFeature();
+   document.querySelector("main").classList.remove("account-ready");
+   $("deleteAccountForm").classList.add("hidden");
+   showStatus("Your Noxbot account has been permanently deleted. Wallet and on-chain financial records were not changed.","success");
+ }catch(error){
+   setDeleteStatus(error.message||"Could not delete your account. Please sign in again and retry.","error");
+ }finally{button.disabled=false;}
+});
 $("logout").addEventListener("click",async()=>{
   const button=$("logout");button.disabled=true;
   try{
