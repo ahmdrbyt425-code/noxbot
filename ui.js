@@ -930,13 +930,13 @@ document.body.append(navbar, topRow, bottomRow, collectivePanel, multiBotsPanel)
 /* Persistent site navigation: available on the homepage as it is on account, wallet and owner pages. */
 const globalMenuStyle = el("style");
 globalMenuStyle.textContent = `
-.nox-home-global-menu{position:fixed;z-index:99999;left:18px;bottom:22px;top:auto;display:flex;align-items:flex-end;gap:10px;direction:ltr}
-.nox-home-global-menu>button{width:60px;height:60px;padding:0;border:1px solid rgba(125,211,252,.8);border-radius:50%;background:linear-gradient(145deg,#0ecb81,#087eaa 58%,#102b50);color:#f2ffff;font-size:25px;box-shadow:0 0 12px rgba(56,189,248,.62),0 0 30px rgba(14,203,129,.34),inset 0 0 12px rgba(255,255,255,.18);cursor:pointer;animation:noxNeonBreath 3s ease-in-out infinite}
+.nox-home-global-menu{position:fixed;z-index:99999;left:0;top:50%;bottom:auto;transform:translateY(-50%);display:flex;align-items:center;gap:8px;direction:ltr}
+.nox-home-global-menu>button{width:52px;height:62px;padding:0;border:1px solid rgba(75,154,192,.9);border-left:0;border-radius:0 14px 14px 0;background:linear-gradient(160deg,#123b59,#07192a);color:#e9faff;font-size:23px;box-shadow:0 0 18px rgba(34,211,238,.38),0 10px 28px #0007;cursor:pointer;animation:none}
 .nox-home-global-menu-panel{display:none;min-width:min(360px,calc(100vw - 96px));max-width:calc(100vw - 96px);padding:10px;border:1px solid rgba(125,211,252,.45);border-radius:16px;background:rgba(5,17,32,.94);box-shadow:0 18px 45px #000b;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
 .nox-home-global-menu.is-open .nox-home-global-menu-panel{display:grid;gap:7px}
 .nox-home-global-menu-panel a{display:flex;align-items:center;padding:10px 12px;border-radius:9px;background:#122b43;color:#e8f7ff;text-decoration:none;font-weight:750;font-size:13px}.nox-home-global-menu-panel a:hover{background:#1a4967}
 .nox-home-global-menu-panel .nox-public-tools{max-width:100%;margin:0}
-@media(max-width:600px){.nox-home-global-menu{left:12px;bottom:14px}.nox-home-global-menu>button{width:56px;height:56px}.nox-home-global-menu-panel{min-width:min(330px,calc(100vw - 84px));max-width:calc(100vw - 84px)}}
+@media(max-width:600px){.nox-home-global-menu{left:0;top:50%;bottom:auto;transform:translateY(-50%)}.nox-home-global-menu>button{width:48px;height:58px}.nox-home-global-menu-panel{min-width:min(290px,calc(100vw - 64px));max-width:calc(100vw - 64px)}}
 `;
 document.head.append(globalMenuStyle);
 const globalMenu = el("aside","nox-home-global-menu");
