@@ -427,14 +427,14 @@ document.head.append(dashboardStyle);
 const landingHero = el("section", "nox-hero");
 const heroCopy = el("div", "nox-hero-copy");
 heroCopy.append(el("span","nox-eyebrow","NOXBOT  /  SOLANA INTELLIGENCE"));
-const heroTitle = el("h1","","تداول ذكي، ورؤية أوضح لأصولك الرقمية");
-const heroText = el("p","","منصة Noxbot تجمع أدوات متابعة السوق والتحليل والتنفيذ، مع منطقة مستقلة للصندوق الجماعي لمتابعة الإيداعات والحصص وسجل العمليات بشفافية.");
+const heroTitle = el("h1","","Noxbot — منصة موحدة لمتابعة السوق وإدارة البوتات");
+const heroText = el("p","","تابع الأسعار والمؤشرات، استكشف فرص السوق، وأدر إعدادات بوتاتك من واجهة واحدة. حسابات العملاء والعمليات الإدارية منفصلة، والتنفيذ الحقيقي لا يعمل إلا بعد اجتياز ضوابط الأمان.");
 const heroActions = el("div","nox-hero-actions");
 const heroTradeLink = el("a","nox-hero-link","استكشف منصة التداول");
 heroTradeLink.href="#market-terminal";
 const heroPoolLink = el("a","nox-hero-link secondary","منطقة الاشتراك والصندوق");
 heroPoolLink.href="/collective";
-const heroAccountLink = el("a", "nox-hero-link secondary", "حساب العميل / البريد الإلكتروني");
+const heroAccountLink = el("a", "nox-hero-link secondary", "التسجيل وتسجيل الدخول");
 heroAccountLink.href="/account";
 const publicSfuLink = el("a", "nox-hero-link secondary nox-public-sfu-link", "🎥 تجربة SFU المجانية للزوار");
 publicSfuLink.href = "https://sfu.mirotalk.com/newroom";
@@ -455,7 +455,7 @@ const navbar = el("header", "pro-navbar");
 const brand = el("div", "pro-brand");
 const wsBadge = el("span", "pro-mini-label", "⚡ بث مباشر: جاري الربط");
 wsBadge.style.color = "#fbbf24";
-brand.append(el("div", "pro-logo-dot", "⚡"), el("span", "", "SOLANA PRO TERMINAL"), wsBadge);
+brand.append(el("div", "pro-logo-dot", "⚡"), el("span", "", "NOXBOT TRADING WORKSPACE"), wsBadge);
 
 const navActions = el("div", "pro-nav-actions");
 const bdg = el("span", "pro-btn", "جاري الاتصال...");
@@ -483,13 +483,19 @@ themes.forEach(([id, label]) => {
   navActions.append(b);
 });
 
-const unlockBtn = el("button", "pro-btn active", "🔑 فتح القفل");
-const accountLink = el("a", "pro-btn", "👤 حساب العميل");
+const ownerAccessBar = el("div", "nox-owner-access");
+ownerAccessBar.style.cssText = "display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding:10px 12px;margin:0 0 10px;border:1px solid rgba(56,189,248,.22);border-radius:14px;background:linear-gradient(100deg,rgba(12,31,52,.92),rgba(7,17,31,.9));";
+const ownerAccessHint = el("span", "pro-mini-label", "منطقة المالك مقفلة — أدوات الإدارة غير ظاهرة للزوار");
+const unlockBtn = el("button", "pro-btn active", "🔐 دخول المالك");
+unlockBtn.type = "button";
+unlockBtn.style.cssText = "min-height:40px;padding:9px 16px;border-radius:11px;font-weight:850;";
+ownerAccessBar.append(ownerAccessHint, unlockBtn);
+const accountLink = el("a", "pro-btn", "👤 حسابي");
 accountLink.href="/account";
 accountLink.style.textDecoration="none";
 accountLink.style.display="inline-flex";
 accountLink.style.alignItems="center";
-navActions.append(bdg, unlockBtn, accountLink);
+navActions.append(bdg, accountLink);
 const languageWrap = document.createElement("label");
 languageWrap.className = "noxbot-language-wrap noxbot-language-main";
 languageWrap.setAttribute("aria-label", "Language");
@@ -557,7 +563,7 @@ const railContent = el("div", "nox-terminal-rail-content");
 railContent.append(brand, navActions);
 terminalRail.append(languageWrap, railHandle, railContent);
 navbar.classList.add("nox-terminal-navbar-shell");
-navbar.append(terminalRail);
+navbar.append(ownerAccessBar, terminalRail);
 applyTheme(activeTheme);
 
 /* 2. TOP ROW: DUAL CHARTS (BASELINE AREA + ZOOMABLE TRADINGVIEW CANDLES) + STATS */
@@ -917,14 +923,19 @@ multiBotsManualAdd.type="button";
 const multiBotsManualChips=el("div","multi-bot-controls");
 multiBotsManualRow.append(multiBotsManualInput,multiBotsManualAdd);
 const multiBotsAdminControls=el("div","multi-bot-admin");
-const multiBotsAdminTitle=el("strong","","إدارة البوتات — صلاحيات المسؤول");
+const multiBotsAdminTitle=el("strong","","إدارة جميع البوتات — لوحة المالك");
+let automationEnabled = true;
+const multiBotsAutomationToggle=el("button","pro-btn","⏸ إيقاف الأتمتة التجريبية");
+multiBotsAutomationToggle.type="button";
 const multiBotsAdminButtons=el("div","multi-bot-controls");
-const multiBotsAdminSave=el("button","pro-btn","حفظ إعدادات البوتات");
+const multiBotsAdminAllToggle=el("button","pro-btn","تفعيل جميع البوتات");
+multiBotsAdminAllToggle.type="button";
+const multiBotsAdminSave=el("button","pro-btn","حفظ إعدادات البوتات والأتمتة");
 multiBotsAdminSave.type="button";
 const multiBotsBenchmarkButton=el("button","pro-btn","اختبار سرعة البوتات");
 multiBotsBenchmarkButton.type="button";
 const multiBotsBenchmarkResult=el("div","multi-bot-empty","اختبار متتابع دون إرسال أي أوامر تداول.");
-multiBotsAdminControls.append(multiBotsAdminTitle,multiBotsAdminButtons,multiBotsAdminSave,multiBotsBenchmarkButton,multiBotsBenchmarkResult);
+multiBotsAdminControls.append(multiBotsAdminTitle,multiBotsAutomationToggle,multiBotsAdminAllToggle,multiBotsAdminButtons,multiBotsAdminSave,multiBotsBenchmarkButton,multiBotsBenchmarkResult);
 const multiBotsGrid=el("div","multi-bots-grid");
 const multiBotsDisclaimer=el("div","multi-bots-sub","كل الأرصدة والصفقات المعروضة افتراضية بالكامل (10,000 USDC تجريبي لكل بوت عند إنشاء الحساب). لا توجد أوامر حقيقية ولا يتم استخدام أموال العملاء أو محفظة الصندوق.");
 multiBotsPanel.append(multiBotsHead,multiBotsModes,multiBotsClientLabel,multiBotsClientControls,multiBotsPortfolio,multiBotsManualRow,multiBotsManualChips,multiBotsAdminControls,multiBotsGrid,multiBotsDisclaimer);
@@ -934,7 +945,7 @@ const startupFallback = document.getElementById("nox-startup-fallback");
 if (startupFallback) startupFallback.remove();
 
 /* 4. LOGIC & INTERACTION */
-let adminPass = sessionStorage.getItem("sol_admin_pass") || "";
+let adminPass = "";
 
 let multiBotSnapshot = null;
 let userBotAccount = null;
@@ -1118,7 +1129,10 @@ async function refreshMultiBots() {
         const statusData=await statusResponse.json();
         if(statusResponse.ok) {
           const last=statusData.lastCycleAt?new Date(statusData.lastCycleAt).toLocaleTimeString():"لم تبدأ بعد";
-          multiBotsCoordinatorStatus.innerText="منسّق المخاطر المركزي • "+statusData.users+" حسابًا • "+statusData.openPaperPositions+" صفقة افتراضية مفتوحة • آخر دورة: "+last+(statusData.lastCycleError?" • خطأ: "+statusData.lastCycleError:"");
+          automationEnabled=statusData.automationEnabled!==false;
+          multiBotsAutomationToggle.textContent=automationEnabled?"▶ الأتمتة التجريبية مفعّلة":"⏸ الأتمتة التجريبية متوقفة";
+          multiBotsAdminAllToggle.textContent=(statusData.enabledBots||[]).length===knownBotIds.length?"تعطيل جميع البوتات":"تفعيل جميع البوتات";
+          multiBotsCoordinatorStatus.innerText="منسّق المخاطر • "+statusData.users+" حسابًا • "+statusData.openPaperPositions+" صفقة افتراضية • الأتمتة: "+(automationEnabled?"مفعّلة":"متوقفة")+" • آخر دورة: "+last+(statusData.lastCycleError?" • خطأ: "+statusData.lastCycleError:"");
         } else multiBotsCoordinatorStatus.innerText="حالة المنسّق متاحة للمسؤول فقط.";
       } catch { multiBotsCoordinatorStatus.innerText="تعذر قراءة حالة منسّق المخاطر."; }
     } else {
@@ -1130,14 +1144,14 @@ async function refreshMultiBots() {
   }
 }
 multiBotsAdminSave.onclick=async()=>{
-  if(!adminPass) return alert("افتح قفل المسؤول أولاً.");
+  if(!adminPass) return alert("افتح منطقة المالك أولاً.");
   const enabled=[...multiBotsAdminButtons.querySelectorAll("button.active")].map(button=>button.dataset.botId).filter(Boolean);
   multiBotsAdminSave.disabled=true;
   try{
     const response=await fetch("/api/bots/admin/settings",{
       method:"POST",
       headers:{"Content-Type":"application/json","x-admin-pass":adminPass},
-      body:JSON.stringify({operationMode:"hybrid",coinMode:"both",customerChoice:true,enabledBots:enabled}),
+      body:JSON.stringify({operationMode:"hybrid",coinMode:"both",customerChoice:true,enabledBots:enabled,automationEnabled}),
       cache:"no-store"
     });
     const result=await response.json();
@@ -1149,6 +1163,34 @@ multiBotsAdminSave.onclick=async()=>{
 };
 refreshMultiBots();
 setInterval(refreshMultiBots,15000);
+
+multiBotsAdminAllToggle.onclick=()=>{
+  if(!multiBotSnapshot) return;
+  const enabled=new Set(multiBotSnapshot.settings?.enabledBots||knownBotIds);
+  const shouldEnable=enabled.size!==knownBotIds.length;
+  multiBotSnapshot.settings.enabledBots=shouldEnable?[...knownBotIds]:[];
+  renderMultiBotPanel(multiBotSnapshot);
+  multiBotsAdminAllToggle.textContent=shouldEnable?"تعطيل جميع البوتات":"تفعيل جميع البوتات";
+};
+multiBotsAutomationToggle.onclick=async()=>{
+  if(!adminPass) return alert("افتح منطقة المالك أولاً.");
+  const previous=automationEnabled;
+  automationEnabled=!automationEnabled;
+  multiBotsAutomationToggle.disabled=true;
+  multiBotsAutomationToggle.textContent=automationEnabled?"جارٍ تشغيل الأتمتة…":"جارٍ إيقاف الأتمتة…";
+  try{
+    const enabled=[...multiBotsAdminButtons.querySelectorAll("button.active")].map(button=>button.dataset.botId).filter(Boolean);
+    const response=await fetch("/api/bots/admin/settings",{method:"POST",headers:{"Content-Type":"application/json","x-admin-pass":adminPass},body:JSON.stringify({enabledBots:enabled,automationEnabled}),cache:"no-store"});
+    const result=await response.json();
+    if(!response.ok) throw new Error(result.error||"تعذر تحديث الأتمتة.");
+    multiBotsAutomationToggle.textContent=automationEnabled?"▶ الأتمتة التجريبية مفعّلة":"⏸ الأتمتة التجريبية متوقفة";
+    await refreshMultiBots();
+  }catch(error){
+    automationEnabled=previous;
+    multiBotsAutomationToggle.textContent=automationEnabled?"▶ الأتمتة التجريبية مفعّلة":"⏸ الأتمتة التجريبية متوقفة";
+    alert(error?.message||"تعذر تحديث الأتمتة.");
+  }finally{multiBotsAutomationToggle.disabled=false;}
+};
 
 multiBotsBenchmarkButton.onclick=async()=>{
   if(!adminPass) return alert("افتح قفل المسؤول أولاً.");
@@ -1179,9 +1221,11 @@ multiBotsBenchmarkButton.onclick=async()=>{
 
 function updateLockUI() {
   const unlocked = Boolean(adminPass);
-  unlockBtn.innerText = unlocked ? "🔒 قفل" : "🔑 فتح القفل";
-  lockInfo.innerText = unlocked ? "🛡️ الوضع الكامل مفعل" : "🔒 مقفل بكلمة مرور";
-  lockInfo.style.color = unlocked ? "#0ecb81" : "var(--text-muted)";
+  unlockBtn.innerText = unlocked ? "🔒 قفل منطقة المالك" : "🔐 دخول المالك";
+  ownerAccessHint.textContent = unlocked ? "صلاحية المالك مؤكدة — لوحة التحكم ظاهرة في الشريط الجانبي" : "منطقة المالك مقفلة — أدوات الإدارة غير ظاهرة للزوار";
+  ownerAccessHint.style.color = unlocked ? "#86efac" : "#9bb0c9";
+  terminalRail.style.setProperty("display", unlocked ? "flex" : "none", "important");
+  terminalRail.classList.toggle("nox-admin-unlocked", unlocked);
   adminEls.forEach(e => e.style.display = unlocked ? "grid" : "none");
   multiBotsAdminControls.style.display = unlocked ? "grid" : "none";
   walletStatus.style.display = unlocked ? "block" : "none";
@@ -1190,19 +1234,39 @@ function updateLockUI() {
 }
 updateLockUI();
 
-unlockBtn.onclick = () => {
+async function verifyOwnerPassword(candidate) {
+  const response=await fetch("/api/admin/verify",{headers:{"x-admin-pass":candidate},cache:"no-store"});
+  if(!response.ok) throw new Error("كلمة المرور غير صحيحة أو تعذر التحقق من الخادم.");
+  return true;
+}
+const savedOwnerPassword=sessionStorage.getItem("sol_admin_pass")||"";
+if(savedOwnerPassword) {
+  verifyOwnerPassword(savedOwnerPassword).then(()=>{
+    adminPass=savedOwnerPassword;updateLockUI();refreshMultiBots();refreshAdminOverview();
+  }).catch(()=>{
+    sessionStorage.removeItem("sol_admin_pass");adminPass="";updateLockUI();
+  });
+}
+
+unlockBtn.onclick = async () => {
   if (adminPass) {
     adminPass = "";
     sessionStorage.removeItem("sol_admin_pass");
     updateLockUI();
     return;
   }
-  const p = prompt("أدخل كلمة المرور (ADMIN_PASS):");
-  if (p && p.trim()) {
-    adminPass = p.trim();
-    sessionStorage.setItem("sol_admin_pass", adminPass);
+  const p = prompt("أدخل كلمة مرور المالك (ADMIN_PASS):");
+  if (!p || !p.trim()) return;
+  unlockBtn.disabled=true;
+  try {
+    await verifyOwnerPassword(p.trim());
+    adminPass=p.trim();
+    sessionStorage.setItem("sol_admin_pass",adminPass);
     updateLockUI();
-  }
+    await Promise.all([refreshMultiBots(),refreshAdminOverview()]);
+  } catch(error) {
+    alert(error?.message||"تعذر فتح منطقة المالك.");
+  } finally { unlockBtn.disabled=false; }
 };
 
 settingsToggleBtn.onclick = () => {
