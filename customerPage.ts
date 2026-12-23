@@ -77,6 +77,9 @@ button{border:1px solid #2d6383;border-radius:11px;padding:12px 16px;background:
     <div id="socialIncoming" class="social-list empty">No incoming requests.</div>
     <h2 style="margin-top:18px">Friends</h2>
     <div id="socialFriends" class="social-list empty">No friends yet.</div>
+    <h2 style="margin-top:18px">Notifications</h2>
+    <div id="socialNotifications" class="social-list empty">No notifications yet.</div>
+    <button id="socialMarkNotificationsRead" class="secondary" type="button" style="margin-top:8px">Mark all read</button>
   </div>
 </div>
 <div style="margin-top:18px">
@@ -186,6 +189,11 @@ async function loadSocial(){
  $("socialDisplayName").value=data.profile.display_name||"";
  $("socialBio").value=data.profile.bio||"";
  $("socialHandle").textContent="@"+data.profile.username+" · "+(data.unreadNotifications||0)+" unread";
+ const notificationData=await api("/api/social/notifications");
+ const notificationRoot=$("socialNotifications");notificationRoot.replaceChildren();
+ const notifications=notificationData.notifications||[];
+ if(!notifications.length){notificationRoot.className="empty";notificationRoot.textContent="No notifications yet.";}
+ else {notificationRoot.className="social-list";const notificationNames={friend_request:"New friend request",friend_accepted:"Friend request accepted",friend_rejected:"Friend request declined",message:"New private message"};for(const item of notifications){socialItem("socialNotifications",notificationNames[item.kind]||"Noxbot notification",new Date(item.created_at).toLocaleString()+(item.read_at?" · read":" · unread"));}}
  const incoming=$("socialIncoming");incoming.replaceChildren();incoming.className="social-list";
  if(!data.incomingRequests.length){incoming.className="empty";incoming.textContent="No incoming requests.";}
  for(const request of data.incomingRequests){socialItem("socialIncoming",request.display_name,"@"+request.username,[{label:"Accept",onClick:async()=>{await api("/api/social/friend-request/respond",{method:"POST",body:JSON.stringify({requestId:request.request_id,accept:true})});await loadSocial();}},{label:"Decline",secondary:true,onClick:async()=>{await api("/api/social/friend-request/respond",{method:"POST",body:JSON.stringify({requestId:request.request_id,accept:false})});await loadSocial();}}]);}
@@ -220,6 +228,7 @@ $("socialSearchButton").addEventListener("click",async()=>{
  catch(error){socialStatus(error.message,"error");}
 });
 $("socialSearch").addEventListener("keydown",event=>{if(event.key==="Enter")$("socialSearchButton").click();});
+$("socialMarkNotificationsRead").addEventListener("click",async()=>{try{await api("/api/social/notifications/read",{method:"POST",body:"{}"});await loadSocial();socialStatus("Notifications marked as read.","success");}catch(error){socialStatus(error.message,"error");}});
 $("socialSaveProfile").addEventListener("click",async()=>{try{const profile=await api("/api/social/profile",{method:"PATCH",body:JSON.stringify({displayName:$("socialDisplayName").value,bio:$("socialBio").value})});$("socialHandle").textContent="@"+profile.profile.username;socialStatus("Profile saved.","success");}catch(error){socialStatus(error.message,"error");}});
 $("socialSendMessage").addEventListener("click",async()=>{try{if(!socialPeer)return;const content=$("socialMessageInput").value.trim();if(!content)return;await api("/api/social/messages",{method:"POST",body:JSON.stringify({recipientId:socialPeer.user_id,content})});$("socialMessageInput").value="";await loadSocialMessages();socialStatus("Message sent.","success");}catch(error){socialStatus(error.message,"error");}});
 $("socialMessageInput").addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();$("socialSendMessage").click();}});
@@ -376,7 +385,14 @@ Object.assign(phrases, {"Verify existing email":["تحقق من البريد ا�
 Object.assign(phrases,{
 "Community & private messages":["المجتمع والرسائل الخاصة","Community & private messages"],
 "Find Noxbot members, manage friend requests, and message accepted friends. Only verified accounts can use this area.":["ابحث عن أعضاء Noxbot وأدر طلبات الصداقة وتواصل مع أصدقائك المقبولين. هذه المنطقة للحسابات الموثّقة فقط.","Find Noxbot members, manage friend requests, and message accepted friends. Only verified accounts can use this area."],
-"My social profile":["ملفي الاجتماعي","My social profile"],"Display name":["اسم العرض","Display name"],"Short bio":["نبذة قصيرة","Short bio"],"Save profile":["حفظ الملف","Save profile"],"Find members":["البحث عن أعضاء","Find members"],"Search by name or @username":["ابحث بالاسم أو @اسم المستخدم","Search by name or @username"],"Search":["بحث","Search"],"Friend requests":["طلبات الصداقة","Friend requests"],"No incoming requests.":["لا توجد طلبات واردة.","No incoming requests."],"Friends":["الأصدقاء","Friends"],"No friends yet.":["لا يوجد أصدقاء بعد.","No friends yet."],"Private chat":["محادثة خاصة","Private chat"],"Choose a friend to open a private conversation.":["اختر صديقًا لفتح محادثة خاصة.","Choose a friend to open a private conversation."],"Write a message…":["اكتب رسالة…","Write a message…"],"Send":["إرسال","Send"],"Block":["حظر","Block"],"Report":["إبلاغ","Report"],"Add friend":["إضافة صديق","Add friend"],"Accept":["قبول","Accept"],"Decline":["رفض","Decline"]
+"My social profile":["ملفي الاجتماعي","My social profile"],"Display name":["اسم العرض","Display name"],"Short bio":["نبذة قصيرة","Short bio"],"Save profile":["حفظ الملف","Save profile"],"Find members":["البحث عن أعضاء","Find members"],"Search by name or @username":["ابحث بالاسم أو @اسم المستخدم","Search by name or @username"],"Search":["بحث","Search"],"Friend requests":["طلبات الصداقة","Friend requests"],"No incoming requests.":["لا توجد طلبات واردة.","No incoming requests."],"Friends":["الأصدقاء","Friends"],"No friends yet.":["لا يوجد أصدقاء بعد.","No friends yet."],"Private chat":["محادثة خاصة","Private chat"],"Choose a friend to open a private conversation.":["اختر صديقًا لفتح محادثة خاصة.","Choose a friend to open a private conversation."],"Write a message…":["اكتب رسالة…","Write a message…"],"Send":["إرسال","Send"],"Block":["حظر","Block"],"Report":["إبلاغ","Report"],"Add friend":["إضافة صديق","Add friend"],"Accept":["قبول","Accept"],"Decline":["رفض","Decline"],
+"Notifications":["الإشعارات","Notifications","Notifications","Notificaciones","Benachrichtigungen","Notificações","Bildirimler","Уведомления","通知","通知","알림","सूचनाएँ","Notifikasi"],
+"No notifications yet.":["لا توجد إشعارات بعد.","No notifications yet.","Aucune notification pour le moment.","Aún no hay notificaciones.","Noch keine Benachrichtigungen.","Ainda não há notificações.","Henüz bildirim yok.","Пока нет уведомлений.","暂无通知。","通知はまだありません。","아직 알림이 없습니다.","अभी कोई सूचना नहीं है।","Belum ada notifikasi."],
+"Mark all read":["تحديد الكل كمقروء","Mark all read","Tout marquer comme lu","Marcar todo como leído","Alle als gelesen markieren","Marcar tudo como lido","Tümünü okundu olarak işaretle","Отметить все как прочитанные","全部标为已读","すべて既読にする","모두 읽음으로 표시","सभी को पढ़ा हुआ चिह्नित करें","Tandai semua telah dibaca"],
+"New friend request":["طلب صداقة جديد","New friend request","Nouvelle demande d’ami","Nueva solicitud de amistad","Neue Freundschaftsanfrage","Novo pedido de amizade","Yeni arkadaşlık isteği","Новый запрос в друзья","新的好友请求","新しい友達リクエスト","새 친구 요청","नया मित्र अनुरोध","Permintaan teman baru"],
+"Friend request accepted":["تم قبول طلب الصداقة","Friend request accepted","Demande d’ami acceptée","Solicitud de amistad aceptada","Freundschaftsanfrage angenommen","Pedido de amizade aceito","Arkadaşlık isteği kabul edildi","Запрос в друзья принят","好友请求已接受","友達リクエストが承認されました","친구 요청이 수락되었습니다","मित्र अनुरोध स्वीकार किया गया","Permintaan teman diterima"],
+"Friend request declined":["تم رفض طلب الصداقة","Friend request declined","Demande d’ami refusée","Solicitud de amistad rechazada","Freundschaftsanfrage abgelehnt","Pedido de amizade recusado","Arkadaşlık isteği reddedildi","Запрос в друзья отклонён","好友请求已拒绝","友達リクエストが拒否されました","친구 요청이 거절되었습니다","मित्र अनुरोध अस्वीकार किया गया","Permintaan teman ditolak"],
+"New private message":["رسالة خاصة جديدة","New private message","Nouveau message privé","Nuevo mensaje privado","Neue private Nachricht","Nova mensagem privada","Yeni özel mesaj","Новое личное сообщение","新的私信","新しいプライベートメッセージ","새 비공개 메시지","नया निजी संदेश","Pesan pribadi baru"]
 });
 const select=document.getElementById("accountLanguage");
 let current="en";
