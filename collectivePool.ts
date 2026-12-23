@@ -612,7 +612,7 @@ function decodeBase64Url(value: string): Uint8Array {
 
 async function verifyNeonAccessToken(token: string): Promise<{ sub: string }> {
   const parts = token.split(".");
-  if (parts.length !== 3) throw new Error("جلسة Google غير صالحة.");
+  if (parts.length !== 3) throw new Error("جلسة الحساب غير صالحة.");
   const header = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[0])));
   const claims = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[1])));
   if (header.alg !== "EdDSA" || typeof header.kid !== "string") {
@@ -621,25 +621,25 @@ async function verifyNeonAccessToken(token: string): Promise<{ sub: string }> {
   const now = Math.floor(Date.now() / 1000);
   if (typeof claims.exp !== "number" || claims.exp <= now ||
       (typeof claims.nbf === "number" && claims.nbf > now)) {
-    throw new Error("انتهت جلسة Google؛ سجّل الدخول مجددًا.");
+    throw new Error("انتهت جلسة الحساب؛ سجّل الدخول مجددًا.");
   }
   if (claims.iss !== NEON_AUTH_BASE_URL && claims.iss !== NEON_AUTH_BASE_URL + "/") {
-    throw new Error("مصدر جلسة Google غير موثوق.");
+    throw new Error("مصدر جلسة الحساب غير موثوق.");
   }
   if (typeof claims.sub !== "string" || claims.sub.length < 8 || claims.sub.length > 200) {
-    throw new Error("هوية Google غير مكتملة.");
+    throw new Error("هوية الحساب غير مكتملة.");
   }
   if (!neonJwksCache || Date.now() - neonJwksCache.fetchedAt > 10 * 60_000) {
     const response = await fetch(NEON_AUTH_JWKS_URL, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(5000) });
-    if (!response.ok) throw new Error("تعذر التحقق من جلسة Google حاليًا.");
+    if (!response.ok) throw new Error("تعذر التحقق من جلسة الحساب حاليًا.");
     const body = await response.json();
-    if (!Array.isArray(body.keys)) throw new Error("مفاتيح التحقق من جلسة Google غير متاحة.");
+    if (!Array.isArray(body.keys)) throw new Error("مفاتيح التحقق من جلسة الحساب غير متاحة.");
     neonJwksCache = { keys: body.keys, fetchedAt: Date.now() };
   }
   const jwk = neonJwksCache.keys.find((key: any) => key.kid === header.kid && key.kty === "OKP" && key.crv === "Ed25519");
   if (!jwk) {
     neonJwksCache = null;
-    throw new Error("مفتاح توقيع جلسة Google غير معروف.");
+    throw new Error("مفتاح توقيع جلسة الحساب غير معروف.");
   }
   const publicKey = await crypto.subtle.importKey("jwk", jwk, { name: "Ed25519" }, false, ["verify"]);
   const signatureBytes = decodeBase64Url(parts[2]);
@@ -658,14 +658,14 @@ async function verifyNeonAccessToken(token: string): Promise<{ sub: string }> {
     signatureBuffer,
     signingBuffer
   );
-  if (!verified) throw new Error("تعذر التحقق من توقيع جلسة Google.");
+  if (!verified) throw new Error("تعذر التحقق من توقيع جلسة الحساب.");
   return { sub: claims.sub };
 }
 
 async function authenticateBotUser(req: Request): Promise<string> {
   const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
   if (!token || token.length < 32 || token.length > 8192) {
-    throw new Error("سجّل الدخول باستخدام Google أو اربط محفظتك أولًا.");
+    throw new Error("سجّل الدخول باستخدام بريدك الإلكتروني أو اربط محفظتك أولًا.");
   }
   const tokenHash = await sha256(token);
   const walletRows = await sql`
@@ -675,10 +675,10 @@ async function authenticateBotUser(req: Request): Promise<string> {
   `;
   if (walletRows.length) return walletRows[0].wallet as string;
   const identity = await verifyNeonAccessToken(token);
-  return "google:" + identity.sub;
+  return "email:" + identity.sub;
 }
 
-async function ensureGooglePaperUser(identityKey: string) {
+async function ensureEmailPaperUser(identityKey: string) {
   await sql`
     INSERT INTO bot_user_preferences(wallet, enabled_bots)
     VALUES (${identityKey}, ${[...BOT_IDS]})
@@ -1546,13 +1546,13 @@ export async function startCollectiveServer(port = PORT) {
       }
       if (req.method === "GET" && url.pathname === "/api/bots/me") {
         const wallet = await authenticateBotUser(req);
-        if (wallet.startsWith("google:")) await ensureGooglePaperUser(wallet);
+        if (wallet.startsWith("email:")) await ensureEmailPaperUser(wallet);
         const overview = await getBotUserOverview(wallet);
-        return json({ ...overview, accountType: wallet.startsWith("google:") ? "google-paper" : "wallet-paper" });
+        return json({ ...overview, accountType: wallet.startsWith("email:") ? "email-paper" : "wallet-paper" });
       }
       if (req.method === "POST" && url.pathname === "/api/bots/preferences") {
         const wallet = await authenticateBotUser(req);
-        if (wallet.startsWith("google:")) await ensureGooglePaperUser(wallet);
+        if (wallet.startsWith("email:")) await ensureEmailPaperUser(wallet);
         const body = await readJson(req);
         return json({ ok: true, account: await saveBotUserPreferences(wallet, body) });
       }
