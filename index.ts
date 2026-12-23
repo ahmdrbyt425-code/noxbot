@@ -1528,7 +1528,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     });
   </script>
   <script src="/i18n.js?v=20261223-social-network-3"></script>
-  <script src="/ui.js?v=20261223-social-network-3"></script>
+  <script src="/ui.js?v=20261223-paper-trading-fix-1"></script>
   <script src="/consent.js?v=20261222-8"></script>
 </body>
 </html>`;
