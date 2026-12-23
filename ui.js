@@ -2878,7 +2878,7 @@ document.head.append(noxNeonControlsStyle);
    detach it from the navbar so fixed positioning is viewport-relative, and restore the
    shared shortcuts launcher on every page where it exists. */
 (() => {
-  const path = (window.location.pathname || "/").replace(/\\/+$/, "") || "/";
+  const path = (window.location.pathname || "/").replace(/\/+$/, "") || "/";
   const isMainWorkspace = path === "/" || path === "/index.html";
   const legacyRail = document.querySelector(".nox-terminal-rail");
   if (legacyRail) {
