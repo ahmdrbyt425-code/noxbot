@@ -99,6 +99,7 @@ html[dir=rtl] .sidebar-link{text-align:right}
   <button class="sidebar-link active" type="button" data-account-target="dashboard"><span>⌂</span><b>Overview</b></button>
   <button class="sidebar-link" type="button" data-account-target="socialNetwork"><span>✉</span><b>Messages & friends</b></button>
   <button class="sidebar-link" type="button" id="sidebarVideoCall"><span>◉</span><b>Video calls</b></button>
+  <button class="sidebar-link" type="button" data-account-target="accountSettings"><span>⚙</span><b>Account settings</b></button>
   <div class="sidebar-divider"></div>
   <div class="sidebar-heading">INVITE</div>
   <div class="referral-card">
@@ -143,6 +144,19 @@ html[dir=rtl] .sidebar-link{text-align:right}
 <div class="stat"><span>Account type</span><b style="font-size:16px">Paper only</b></div>
 </div>
 <div class="status warning">This account uses simulated funds only. Email sign-in does not create a wallet, accept deposits, authorize withdrawals, or enable real-money trading.</div>
+</div>
+<div class="card" id="accountSettings">
+  <h2>Account settings & security</h2>
+  <p class="muted">Manage your public username, display name, profile description, and sign-in password. Changes apply only to your own account.</p>
+  <label for="accountUsername" class="muted">Username (3–24 letters, numbers, or underscores)</label><input id="accountUsername" class="social-input" maxlength="24" autocomplete="username" placeholder="your_username">
+  <label for="accountDisplayName" class="muted">Display name</label><input id="accountDisplayName" class="social-input" maxlength="60" autocomplete="nickname" placeholder="Your display name">
+  <label for="accountBio" class="muted">Short bio</label><input id="accountBio" class="social-input" maxlength="280" placeholder="A little about you">
+  <div class="actions"><button id="saveAccountProfile" type="button">Save account profile</button></div><div id="accountProfileStatus" class="status" role="status" aria-live="polite">Your account settings load after sign-in.</div>
+  <div style="height:1px;background:#263c55;margin:18px 0"></div><h2>Change password</h2>
+  <label for="currentAccountPassword" class="muted">Current password</label><input id="currentAccountPassword" class="social-input" type="password" autocomplete="current-password">
+  <label for="newAccountPassword" class="muted">New password</label><input id="newAccountPassword" class="social-input" type="password" autocomplete="new-password" minlength="12" placeholder="At least 12 characters">
+  <label for="confirmAccountPassword" class="muted">Confirm new password</label><input id="confirmAccountPassword" class="social-input" type="password" autocomplete="new-password" minlength="12">
+  <div class="actions"><button id="changeAccountPassword" type="button">Update password</button></div><div id="accountPasswordStatus" class="status" role="status" aria-live="polite">Use 12+ characters with uppercase, lowercase, a number, and a symbol.</div>
 </div>
 <div class="card" id="walletLinkCard">
   <h2>Email & Solana wallet</h2>
@@ -458,6 +472,9 @@ async function loadSocial(){
  const data=await api("/api/social/me");
  $("socialDisplayName").value=data.profile.display_name||"";
  $("socialBio").value=data.profile.bio||"";
+ if($("accountUsername"))$("accountUsername").value=data.profile.username||"";
+ if($("accountDisplayName"))$("accountDisplayName").value=data.profile.display_name||"";
+ if($("accountBio"))$("accountBio").value=data.profile.bio||"";
  $("socialHandle").textContent="@"+data.profile.username+" · "+(data.unreadNotifications||0)+" unread";
  const referral=await api("/api/social/referral");
  const referralUrl=new URL("/account",location.origin);referralUrl.searchParams.set("ref",referral.code);
@@ -508,6 +525,24 @@ $("socialSearchButton").addEventListener("click",async()=>{
 $("socialSearch").addEventListener("keydown",event=>{if(event.key==="Enter")$("socialSearchButton").click();});
 $("socialMarkNotificationsRead").addEventListener("click",async()=>{try{await api("/api/social/notifications/read",{method:"POST",body:"{}"});await loadSocial();socialStatus("Notifications marked as read.","success");}catch(error){socialStatus(error.message,"error");}});
 $("socialSaveProfile").addEventListener("click",async()=>{try{const profile=await api("/api/social/profile",{method:"PATCH",body:JSON.stringify({displayName:$("socialDisplayName").value,bio:$("socialBio").value})});$("socialHandle").textContent="@"+profile.profile.username;socialStatus("Profile saved.","success");}catch(error){socialStatus(error.message,"error");}});
+$("saveAccountProfile").addEventListener("click",async()=>{
+ const button=$("saveAccountProfile"),status=$("accountProfileStatus");button.disabled=true;
+ try{const result=await api("/api/social/profile",{method:"PATCH",body:JSON.stringify({username:$("accountUsername").value,displayName:$("accountDisplayName").value,bio:$("accountBio").value})});
+ $("accountUsername").value=result.profile.username;$("accountDisplayName").value=result.profile.display_name;$("accountBio").value=result.profile.bio||"";
+ $("socialDisplayName").value=result.profile.display_name;$("socialBio").value=result.profile.bio||"";$("socialHandle").textContent="@"+result.profile.username;
+ status.textContent="Account profile updated successfully.";status.className="status success";
+ }catch(error){status.textContent=error.message||"Could not update account profile.";status.className="status error";}finally{button.disabled=false;}
+});
+$("changeAccountPassword").addEventListener("click",async()=>{
+ const button=$("changeAccountPassword"),status=$("accountPasswordStatus"),currentPassword=$("currentAccountPassword").value,newPassword=$("newAccountPassword").value,confirmPassword=$("confirmAccountPassword").value;
+ if(!currentPassword||!newPassword){status.textContent="Enter your current password and a new password.";status.className="status error";return;}
+ if(newPassword!==confirmPassword){status.textContent="The new passwords do not match.";status.className="status error";return;}
+ if(!validateStrongPassword(newPassword)){status.textContent="Use at least 12 characters, including uppercase, lowercase, a number, and a symbol.";status.className="status error";return;}
+ button.disabled=true;try{const result=await auth.changePassword({currentPassword,newPassword,revokeOtherSessions:true});if(result?.error)throw result.error;
+ $("currentAccountPassword").value="";$("newAccountPassword").value="";$("confirmAccountPassword").value="";
+ status.textContent="Password changed. Other active sessions have been signed out.";status.className="status success";await getBearer();
+ }catch(error){status.textContent=error.message||"Could not change password. Check your current password and try again.";status.className="status error";}finally{button.disabled=false;}
+});
 $("socialSendMessage").addEventListener("click",async()=>{try{if(!socialPeer)return;const content=$("socialMessageInput").value.trim();if(!content)return;await api("/api/social/messages",{method:"POST",body:JSON.stringify({recipientId:socialPeer.user_id,content})});$("socialMessageInput").value="";await loadSocialMessages();socialStatus("Message sent.","success");}catch(error){socialStatus(error.message,"error");}});
 $("socialMessageInput").addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();$("socialSendMessage").click();}});
 $("socialBlockUser").addEventListener("click",async()=>{if(!socialPeer||!confirm("Block this member? They will be removed from your friends and messaging will stop."))return;try{await api("/api/social/block",{method:"POST",body:JSON.stringify({userId:socialPeer.user_id})});socialPeer=null;clearSocialChat();await loadSocial();socialStatus("Member blocked.","success");}catch(error){socialStatus(error.message,"error");}});
