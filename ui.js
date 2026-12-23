@@ -502,7 +502,7 @@ for (const [code, label] of languageOptions) {
   option.textContent = label;
   languageSelect.append(option);
 }
-languageSelect.value = localStorage.getItem("noxbot-language-v2") || "ar";
+languageSelect.value = localStorage.getItem("noxbot-language-v2") || localStorage.getItem("noxbot-language") || "ar";
 languageSelect.addEventListener("change", async () => {
   const selectedLanguage = languageSelect.value;
   try { localStorage.setItem("noxbot-language-v2", selectedLanguage); } catch {}
