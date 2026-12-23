@@ -695,23 +695,21 @@ function coordinateBotSignals(bots: Map<string, any>, activeBots: BotId[]) {
 async function runPaperTradingCycle() {
   if (paperCycleRunning) return;
   paperCycleRunning = true;
+  lastPaperCycleAt = new Date().toISOString();
   try {
     const global = await readGlobalBotSettings();
     updateMultiBotSettings({ operationMode: "hybrid", coinMode: "both", customerChoice: true, enabledBots: global.enabledBots });
     if (!global.automationEnabled) {
-      lastPaperCycleAt = new Date().toISOString();
       lastPaperCycleError = null;
       return;
     }
+
     const users = await sql`SELECT wallet, enabled_bots FROM bot_user_preferences WHERE cardinality(enabled_bots) > 0 ORDER BY updated_at DESC LIMIT 100`;
     if (!users.length) {
-      lastPaperCycleAt = new Date().toISOString();
       lastPaperCycleError = null;
       return;
     }
-    const snapshot = await getMultiBotSnapshot();
-    if (!snapshot.scanner?.available) throw new Error(snapshot.scanner?.error || "Market scanner has no current data.");
-    const bots = new Map(snapshot.bots.map((bot: any) => [bot.id, bot]));
+
     const risk = global.riskConfig as typeof DEFAULT_BOT_RISK;
     const walletIds = users.map((user: any) => String(user.wallet));
     const allOpenPositions = await sql`
@@ -719,14 +717,24 @@ async function runPaperTradingCycle() {
       WHERE wallet = ANY(${walletIds}) AND status = 'open'
       ORDER BY opened_at
     `;
+
+    // Manage existing simulated positions before discovery. A discovery-provider
+    // outage must never prevent stop-loss/take-profit checks on open paper trades.
     const livePrices = await getTokenPriceMap(allOpenPositions.map((position: any) => String(position.token_address)));
-    const positionsByWallet = new Map<string, any[]>();
     for (const position of allOpenPositions) {
-      const key = String(position.wallet);
-      const list = positionsByWallet.get(key) || [];
-      list.push(position);
-      positionsByWallet.set(key, list);
+      const currentPrice = livePrices.get(String(position.token_address));
+      if (!currentPrice || !Number.isFinite(currentPrice) || currentPrice <= 0) continue;
+      const changePct = currentPrice / Number(position.entry_price) - 1;
+      if (changePct <= -risk.stopLossPct) await closePaperPosition(position, currentPrice, "central_stop_loss", risk);
+      else if (changePct >= risk.takeProfitPct) await closePaperPosition(position, currentPrice, "central_take_profit", risk);
     }
+
+    // New entries require a current, qualified market snapshot. Existing positions
+    // above have already been managed even if this scanner is temporarily unavailable.
+    const snapshot = await getMultiBotSnapshot();
+    if (!snapshot.scanner?.available) throw new Error(snapshot.scanner?.error || "Market scanner has no current data.");
+    const bots = new Map(snapshot.bots.map((bot: any) => [bot.id, bot]));
+
     for (const user of users) {
       const wallet = String(user.wallet);
       const userEnabled = Array.isArray(user.enabled_bots) ? user.enabled_bots as BotId[] : [];
@@ -736,16 +744,6 @@ async function runPaperTradingCycle() {
         SELECT ${wallet}, bot_id FROM unnest(${activeBots}::TEXT[]) AS bot_id
         ON CONFLICT(wallet, bot_id) DO NOTHING
       `;
-      const openPositions = positionsByWallet.get(wallet) || [];
-      for (const position of openPositions) {
-        const bot: any = bots.get(position.bot_id);
-        const current = bot?.candidates?.find((item: any) => item.address === position.token_address);
-        const currentPrice = livePrices.get(String(position.token_address)) || Number(current?.price || 0);
-        if (!currentPrice) continue;
-        const changePct = currentPrice / Number(position.entry_price) - 1;
-        if (changePct <= -risk.stopLossPct) await closePaperPosition(position, currentPrice, 'central_stop_loss', risk);
-        else if (changePct >= risk.takeProfitPct) await closePaperPosition(position, currentPrice, 'central_take_profit', risk);
-      }
 
       if (!activeBots.length) continue;
       const dailyRows = await sql`
@@ -771,8 +769,7 @@ async function runPaperTradingCycle() {
         continue;
       }
 
-      // One coordinator merges all enabled bot signals; one serial executor submits
-      // at most one paper entry per token for this customer wallet.
+      // One coordinator merges all enabled bot signals and serializes paper entries.
       let openedByCoordinator = 0;
       for (const signal of coordinateBotSignals(bots, activeBots).slice(0, 15)) {
         const opened = await openPaperPosition(wallet, signal.botId, signal.candidate, risk);
@@ -780,7 +777,6 @@ async function runPaperTradingCycle() {
         if (openedByCoordinator >= risk.maxOpenPositionsPerWallet) break;
       }
     }
-    lastPaperCycleAt = new Date().toISOString();
     lastPaperCycleError = null;
   } catch (error) {
     lastPaperCycleError = error instanceof Error ? error.message : "Paper trading cycle failed.";
@@ -789,7 +785,6 @@ async function runPaperTradingCycle() {
     paperCycleRunning = false;
   }
 }
-
 async function getPaperEngineStatus() {
   const global = await readGlobalBotSettings();
   const [openRows, walletRows, latestEvents] = await Promise.all([
