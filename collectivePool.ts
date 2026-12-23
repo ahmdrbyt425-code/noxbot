@@ -1550,7 +1550,7 @@ export async function startCollectiveServer(port = PORT) {
           cumulativeBonusSol: formatLamports(BigInt(row.total_contributed_lamports || 0)),
           availableBonusPrincipalSol: formatLamports(BigInt(row.available_lamports || 0)),
           allocatedBonusPrincipalSol: formatLamports(BigInt(row.allocated_lamports || 0)),
-          realizedProfitPaidSol: formatLamports(BigInt(row.realized_profit_lamports || 0)),
+          realizedProfitEarnedSol: formatLamports(BigInt(row.realized_profit_lamports || 0)),
           realizedLossAbsorbedByBonusSol: formatLamports(BigInt(row.realized_loss_lamports || 0)),
           withdrawalCount: Number(row.withdrawal_count || 0),
         });
