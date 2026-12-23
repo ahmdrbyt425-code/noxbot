@@ -540,35 +540,15 @@ languageSelect.addEventListener("change", async () => {
   });
 });
 languageWrap.append(languageSelect);
-const terminalRail = el("aside", "nox-terminal-rail");
-terminalRail.setAttribute("aria-label", "Solana Pro Terminal controls");
-const railHandle = el("button", "nox-terminal-rail-handle", "⚡");
-railHandle.type = "button";
-railHandle.setAttribute("aria-label", "فتح أو إغلاق أدوات منصة التداول");
-railHandle.setAttribute("aria-expanded", "false");
-railHandle.addEventListener("click", () => {
-  const expanded = terminalRail.classList.toggle("is-open");
-  railHandle.setAttribute("aria-expanded", String(expanded));
-});
-terminalRail.addEventListener("keydown", event => {
-  if (event.key === "Escape") {
-    terminalRail.classList.remove("is-open");
-    railHandle.setAttribute("aria-expanded", "false");
-    railHandle.focus();
-  }
-});
-const railContent = el("div", "nox-terminal-rail-content");
+/* The legacy glowing lightning rail has been retired. */
 /* Keep the workspace heading and its theme/account buttons out of the floating rail. */
 const ownerPortalLink = el("a", "pro-btn", "🛡️ صفحة المالك");
 ownerPortalLink.href = "/owner"; ownerPortalLink.style.textDecoration = "none"; ownerPortalLink.style.display = "inline-flex"; ownerPortalLink.style.alignItems = "center";
 const walletPortalLink = el("a", "pro-btn", "🔗 ربط المحفظة");
 walletPortalLink.href = "/collective"; walletPortalLink.style.textDecoration = "none"; walletPortalLink.style.display = "inline-flex"; walletPortalLink.style.alignItems = "center";
-navActions.append(walletPortalLink);
-ownerPortalLink.remove();
-ownerAccessBar.remove();
-terminalRail.append(languageWrap, railHandle, railContent);
+navActions.append(walletPortalLink, ownerPortalLink, languageWrap);
 navbar.classList.add("nox-terminal-navbar-shell");
-navbar.append(terminalRail);
+navbar.append(navActions, ownerAccessBar);
 applyTheme(activeTheme);
 
 /* 2. TOP ROW: DUAL CHARTS (BASELINE AREA + ZOOMABLE TRADINGVIEW CANDLES) + STATS */
@@ -782,7 +762,7 @@ saveCfgBtn.style.width = "100%";
 settingsPanel.append(spGrid, saveCfgBtn);
 
 ctrlPanel.append(ctrlHead, tradePills, quickTools, walletStatus, adminOverview, settingsPanel);
-railContent.append(ctrlPanel);
+/* Quick execution remains visible in the workspace, not behind a floating launcher. */
 
 const logPanel = el("section", "pro-panel");
 const logHead = el("div", "pro-panel-header");
@@ -793,7 +773,7 @@ logHead.append(
 const lLst = el("div", "pro-log-table");
 logPanel.append(logHead, lLst);
 
-bottomRow.append(logPanel);
+bottomRow.append(ctrlPanel, logPanel);
 const collectivePanel = el("section", "collective-panel");
 const collectiveHead = el("div", "collective-panel-head");
 const collectiveTitle = el("h2", "", "🔗 ربط المحفظة");
