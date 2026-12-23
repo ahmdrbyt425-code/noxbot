@@ -1960,7 +1960,15 @@ async function ref() {
     sV.innerText = d.solBalance !== undefined ? Number(d.solBalance).toFixed(3) : "🔒";
 
     if (Array.isArray(d.logs)) {
-      lLst.innerHTML = d.logs.map(l => `<div class="pro-log-row"><span>${l}</span></div>`).join("");
+      lLst.replaceChildren();
+      for (const entry of d.logs.slice(0, 120)) {
+        const row = document.createElement("div");
+        row.className = "pro-log-row";
+        const text = document.createElement("span");
+        text.textContent = String(entry ?? "");
+        row.append(text);
+        lLst.append(row);
+      }
     }
   } catch {} finally {
     isFetching = false;
