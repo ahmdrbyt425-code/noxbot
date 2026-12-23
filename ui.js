@@ -1185,7 +1185,7 @@ multiBotsAutomationToggle.onclick=async()=>{
   multiBotsAutomationToggle.disabled=true;
   multiBotsAutomationToggle.textContent=automationEnabled?"جارٍ تشغيل الأتمتة…":"جارٍ إيقاف الأتمتة…";
   try{
-    const enabled=[...multiBotsAdminButtons.querySelectorAll("button.active")].map(button=>button.dataset.botId).filter(Boolean);
+    const enabled=currentAdminEnabledBots();
     const response=await fetch("/api/bots/admin/settings",{method:"POST",headers:{"Content-Type":"application/json","x-admin-pass":adminPass},body:JSON.stringify({enabledBots:enabled,automationEnabled}),cache:"no-store"});
     const result=await response.json();
     if(!response.ok) throw new Error(result.error||"تعذر تحديث الأتمتة.");
