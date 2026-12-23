@@ -40,6 +40,9 @@ let cachedPools: MarketPool[] = [];
 let cacheUpdatedAt = 0;
 let scanRetryAfter = 0;
 let lastScannerError = "";
+let scannerProvider = "GeckoTerminal";
+let scannerFallbackReason = "";
+let fallbackRetryAfter = 0;
 let scanInFlight: Promise<MarketPool[]> | null = null;
 
 function numeric(value: unknown): number {
@@ -53,24 +56,75 @@ function poolAgeHours(createdAt: unknown): number | null {
   return Number.isFinite(time) ? Math.max(0, (Date.now() - time) / 3600000) : null;
 }
 
+async function fetchDexScreenerDiscoveryPools(): Promise<MarketPool[]> {
+  if (Date.now() < fallbackRetryAfter && cachedPools.length) return cachedPools;
+  const endpoints = [
+    "https://api.dexscreener.com/token-boosts/top/v1",
+    "https://api.dexscreener.com/token-boosts/latest/v1"
+  ];
+  let addresses: string[] = [];
+  for (const endpoint of endpoints) {
+    const response = await fetch(endpoint, {
+      headers: { "Accept": "application/json" },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) {
+      fallbackRetryAfter = Date.now() + 60000;
+      throw new Error(`DexScreener discovery HTTP ${response.status}`);
+    }
+    const rows = await response.json();
+    addresses = [...new Set((Array.isArray(rows) ? rows : [])
+      .filter((row: any) => row?.chainId === "solana" && typeof row?.tokenAddress === "string")
+      .map((row: any) => String(row.tokenAddress))
+      .filter((address: string) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)))].slice(0, 30);
+    if (addresses.length) break;
+  }
+  if (!addresses.length) {
+    fallbackRetryAfter = Date.now() + 60000;
+    return [];
+  }
+  const pools = await fetchManualPools(addresses);
+  const qualified = pools
+    .filter(pool => pool.liquidity >= 25000 && pool.volume1h >= 5000)
+    .sort((a, b) => b.volume1h / Math.max(1, b.liquidity) - a.volume1h / Math.max(1, a.liquidity));
+  fallbackRetryAfter = Date.now() + 60000;
+  return qualified;
+}
+
 async function fetchTrendingPools(): Promise<MarketPool[]> {
   if (Date.now() - cacheUpdatedAt < 60000 && cachedPools.length) return cachedPools;
   if (scanInFlight) return await scanInFlight;
-  if (Date.now() < scanRetryAfter) {
-    if (cachedPools.length) return cachedPools;
-    throw new Error(lastScannerError || "Market scanner is cooling down after a rate limit.");
-  }
 
   scanInFlight = (async () => {
+    if (Date.now() < scanRetryAfter) {
+      if (cachedPools.length) return cachedPools;
+      const fallback = await fetchDexScreenerDiscoveryPools();
+      if (fallback.length) {
+        cachedPools = fallback;
+        cacheUpdatedAt = Date.now();
+        scannerProvider = "DexScreener fallback";
+        return fallback;
+      }
+      throw new Error(lastScannerError || "Market scanner is cooling down after a rate limit.");
+    }
+
     const response = await fetch("https://api.geckoterminal.com/api/v2/networks/solana/trending_pools?page=1", {
       headers: { "Accept": "application/json" },
       signal: AbortSignal.timeout(10000)
     });
     if (!response.ok) {
-      lastScannerError = `Market scanner HTTP ${response.status}`;
+      lastScannerError = `GeckoTerminal HTTP ${response.status}`;
       if (response.status === 429) scanRetryAfter = Date.now() + 120000;
       if (cachedPools.length) return cachedPools;
-      throw new Error(lastScannerError);
+      const fallback = await fetchDexScreenerDiscoveryPools();
+      if (fallback.length) {
+        cachedPools = fallback;
+        cacheUpdatedAt = Date.now();
+        scannerProvider = "DexScreener fallback";
+        scannerFallbackReason = lastScannerError;
+        return fallback;
+      }
+      throw new Error(`${lastScannerError}; DexScreener fallback returned no qualifying Solana pools.`);
     }
     const payload = await response.json();
     const rows = Array.isArray(payload?.data) ? payload.data : [];
@@ -106,6 +160,8 @@ async function fetchTrendingPools(): Promise<MarketPool[]> {
     cacheUpdatedAt = Date.now();
     scanRetryAfter = 0;
     lastScannerError = "";
+    scannerProvider = "GeckoTerminal";
+    scannerFallbackReason = "";
     return parsed;
   })();
 
@@ -265,7 +321,8 @@ export async function getMultiBotSnapshot(manualTokenAddresses: string[] = []) {
     bots,
     consensus,
     scanner: {
-      provider: "GeckoTerminal + DexScreener",
+      provider: scannerProvider,
+      warning: scannerFallbackReason || null,
       available: !scannerError && pools.length > 0,
       error: scannerError,
       marketPools: pools.length,
