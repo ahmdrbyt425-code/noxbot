@@ -963,6 +963,12 @@ const knownBotIds = ["volatility","momentum","scalper","breakout","meme"];
 if (!selectedClientBots.size) selectedClientBots = new Set(knownBotIds);
 
 function walletSessionToken() { return sessionStorage.getItem("noxbot_wallet_session") || ""; }
+function currentAdminEnabledBots() {
+  if (multiBotsAdminButtons.children.length) {
+    return [...multiBotsAdminButtons.querySelectorAll("button.active")].map(button=>button.dataset.botId).filter(Boolean);
+  }
+  return [...(multiBotSnapshot?.settings?.enabledBots || knownBotIds)];
+}
 
 async function saveClientBotPreferences() {
   const token = walletSessionToken();
@@ -1145,7 +1151,7 @@ async function refreshMultiBots() {
 }
 multiBotsAdminSave.onclick=async()=>{
   if(!adminPass) return alert("افتح منطقة المالك أولاً.");
-  const enabled=[...multiBotsAdminButtons.querySelectorAll("button.active")].map(button=>button.dataset.botId).filter(Boolean);
+  const enabled=currentAdminEnabledBots();
   multiBotsAdminSave.disabled=true;
   try{
     const response=await fetch("/api/bots/admin/settings",{
