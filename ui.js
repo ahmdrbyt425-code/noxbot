@@ -502,10 +502,10 @@ for (const [code, label] of languageOptions) {
   option.textContent = label;
   languageSelect.append(option);
 }
-languageSelect.value = localStorage.getItem("noxbot-language") || "ar";
+languageSelect.value = localStorage.getItem("noxbot-language-v2") || "ar";
 languageSelect.addEventListener("change", async () => {
   const selectedLanguage = languageSelect.value;
-  try { localStorage.setItem("noxbot-language", selectedLanguage); } catch {}
+  try { localStorage.setItem("noxbot-language-v2", selectedLanguage); } catch {}
   try {
     if (!window.NoxI18n || typeof window.NoxI18n.setLanguage !== "function") {
       await new Promise((resolve, reject) => {
@@ -548,7 +548,48 @@ terminalRail.addEventListener("keydown", event => {
   }
 });
 const railContent = el("div", "nox-terminal-rail-content");
-railContent.append(brand, navActions);
+const pageGuideButton = el("button", "pro-btn", "📘 دليل المنصة");
+pageGuideButton.type = "button";
+pageGuideButton.setAttribute("aria-expanded", "false");
+const pageGuide = el("section", "nox-page-guide hidden");
+pageGuide.setAttribute("role", "dialog");
+pageGuide.setAttribute("aria-modal", "true");
+pageGuide.setAttribute("aria-labelledby", "noxPageGuideTitle");
+pageGuide.style.cssText = "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:10000;width:min(620px,calc(100vw - 28px));max-height:84vh;overflow:auto;padding:22px;border:1px solid rgba(125,211,252,.38);border-radius:20px;background:linear-gradient(145deg,#132640,#081321);color:#edf7ff;box-shadow:0 24px 90px rgba(0,0,0,.72);";
+const guideTitle = el("h2", "", "دليل منصة Noxbot");
+guideTitle.id = "noxPageGuideTitle";
+const guideIntro = el("p", "", "استخدم هذا الدليل لفهم أدوات السوق ولوحة التحكم. البيانات السوقية قد تتغير بسرعة ولا تمثل ضمانًا للنتائج.");
+const guideList = el("ol", "");
+for (const item of [
+  "اختر اللغة من زر العالم في القائمة الجانبية؛ يتم حفظ اختيارك ومزامنته بين صفحات الموقع.",
+  "راقب السعر والشموع والمؤشرات ومصدر البيانات. إذا انقطع المصدر أو ظهرت بيانات قديمة، لا تعتبر السعر صالحًا لتنفيذ صفقة.",
+  "البوتات الخمسة تحلل السوق وتعرض فرصًا للمراقبة؛ توافقها لا يضمن الربح ولا يعني أن صفقة حقيقية نُفذت.",
+  "راجع حدود المخاطر والإعدادات وسجل الأحداث قبل أي تغيير. تحفظ الإعدادات الدائمة في قاعدة البيانات عند توفر التخزين.",
+  "استخدم صفحة حساب العميل للتداول الافتراضي، وصفحة الصندوق لعرض الرصيد وسجل العمليات. لا ترسل أموالًا ما لم تظهر حالة التفعيل الرسمية.",
+  "لا تشارك كلمة المرور أو المفاتيح الخاصة أو عبارات الاسترداد مع أي شخص، بما في ذلك الدعم أو مساعد الذكاء الاصطناعي."
+]) guideList.append(el("li", "", item));
+const guideClose = el("button", "pro-btn", "إغلاق الدليل");
+guideClose.type = "button";
+pageGuide.append(guideTitle, guideIntro, guideList, guideClose);
+pageGuideButton.addEventListener("click", () => {
+  pageGuide.classList.remove("hidden");
+  pageGuideButton.setAttribute("aria-expanded", "true");
+  guideClose.focus();
+});
+guideClose.addEventListener("click", () => {
+  pageGuide.classList.add("hidden");
+  pageGuideButton.setAttribute("aria-expanded", "false");
+  pageGuideButton.focus();
+});
+pageGuide.addEventListener("keydown", event => {
+  if (event.key === "Escape") {
+    pageGuide.classList.add("hidden");
+    pageGuideButton.setAttribute("aria-expanded", "false");
+    pageGuideButton.focus();
+  }
+});
+document.body.append(pageGuide);
+railContent.append(brand, navActions, pageGuideButton);
 terminalRail.append(languageWrap, railHandle, railContent);
 navbar.classList.add("nox-terminal-navbar-shell");
 navbar.append(terminalRail);
@@ -2392,7 +2433,7 @@ document.addEventListener("pointerdown", event => {
 (() => {
   if (document.getElementById("nox-ai-support-launcher")) return;
   const options=[["auto","🌐 Auto detect"],["ar","🇸🇦 العربية"],["en","🇺🇸 English"],["fr","🇫🇷 Français"],["es","🇪🇸 Español"],["de","🇩🇪 Deutsch"],["tr","🇹🇷 Türkçe"],["pt","🇧🇷 Português"],["ru","🇷🇺 Русский"],["zh","🇨🇳 中文"],["ja","🇯🇵 日本語"],["hi","🇮🇳 हिन्दी"]];
-  let lang=(()=>{try{return localStorage.getItem("noxbot-language")||document.documentElement.lang||"auto"}catch{return "auto"}})();
+  let lang=(()=>{try{return localStorage.getItem("noxbot-language-v2")||document.documentElement.lang||"auto"}catch{return "auto"}})();
   if(!options.some(x=>x[0]===lang)) lang="auto";
   const locale=()=>lang==="auto"?(document.documentElement.lang||"en").slice(0,2):lang;
   const dict={ar:{open:"الدعم الذكي",sub:"مساعدك متاح دائمًا",welcome:"أهلًا بك! 👋 أنا مساعد Noxbot الذكي. أخبرني بما تحتاج وسأرشدك خطوة بخطوة.",placeholder:"اكتب رسالتك أو سؤالك...",send:"إرسال",safe:"🔒 لا تشارك العبارة السرية أو المفتاح الخاص أو كلمة مرور محفظتك.",thinking:"⏳ أراجع سؤالك...",error:"تعذر الاتصال بالمساعد. حاول مجددًا.",close:"إغلاق",clear:"محادثة جديدة",voice:"استمع إلى الرد"},en:{open:"AI Support",sub:"Here to help, anytime",welcome:"Hello! 👋 I’m Noxbot’s AI assistant. Tell me what you need and I’ll guide you step by step.",placeholder:"Type your message or question...",send:"Send",safe:"🔒 Never share your recovery phrase, private key, or wallet password.",thinking:"⏳ Thinking through your question...",error:"The assistant is unavailable. Please try again.",close:"Close",clear:"New chat",voice:"Read reply aloud"}};
