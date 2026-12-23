@@ -949,13 +949,15 @@ document.body.append(navbar, topRow, bottomRow, collectivePanel, multiBotsPanel)
 
 /* Persistent site navigation: available on the homepage as it is on account, wallet and owner pages. */
 const globalMenuStyle = el("style");
-globalMenuStyle.textContent = ".nox-home-global-menu{position:fixed;z-index:99999;left:18px;bottom:22px;top:auto;display:flex;align-items:flex-end;gap:10px;direction:ltr}
+globalMenuStyle.textContent = `
+.nox-home-global-menu{position:fixed;z-index:99999;left:18px;bottom:22px;top:auto;display:flex;align-items:flex-end;gap:10px;direction:ltr}
 .nox-home-global-menu>button{width:60px;height:60px;padding:0;border:1px solid rgba(125,211,252,.8);border-radius:50%;background:linear-gradient(145deg,#0ecb81,#087eaa 58%,#102b50);color:#f2ffff;font-size:25px;box-shadow:0 0 12px rgba(56,189,248,.62),0 0 30px rgba(14,203,129,.34),inset 0 0 12px rgba(255,255,255,.18);cursor:pointer;animation:noxNeonBreath 3s ease-in-out infinite}
 .nox-home-global-menu-panel{display:none;min-width:min(360px,calc(100vw - 96px));max-width:calc(100vw - 96px);padding:10px;border:1px solid rgba(125,211,252,.45);border-radius:16px;background:rgba(5,17,32,.94);box-shadow:0 18px 45px #000b;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
 .nox-home-global-menu.is-open .nox-home-global-menu-panel{display:grid;gap:7px}
 .nox-home-global-menu-panel a{display:none}
 .nox-home-global-menu-panel .nox-public-tools{max-width:100%;margin:0}
-@media(max-width:600px){.nox-home-global-menu{left:12px;bottom:14px}.nox-home-global-menu>button{width:56px;height:56px}.nox-home-global-menu-panel{min-width:min(330px,calc(100vw - 84px));max-width:calc(100vw - 84px)}}";
+@media(max-width:600px){.nox-home-global-menu{left:12px;bottom:14px}.nox-home-global-menu>button{width:56px;height:56px}.nox-home-global-menu-panel{min-width:min(330px,calc(100vw - 84px));max-width:calc(100vw - 84px)}}
+`;
 document.head.append(globalMenuStyle);
 const globalMenu = el("aside","nox-home-global-menu");
 globalMenu.setAttribute("aria-label","التنقل الرئيسي");
@@ -966,9 +968,6 @@ globalMenuButton.setAttribute("aria-label","فتح أدوات الأسواق ا�
 globalMenuButton.setAttribute("aria-expanded","false");
 const globalMenuPanel = el("nav","nox-home-global-menu-panel");
 globalMenuPanel.setAttribute("aria-label","التنقل الرئيسي");
-for (const [label,href] of [["⌂ الرئيسية","/"],["👤 بوابة العميل","/account"],["🔗 مركز ربط المحفظة","/collective"]]) {
-  const link = el("a","",label); link.href = href; globalMenuPanel.append(link);
-}
 globalMenuButton.addEventListener("click",()=>{const open=globalMenu.classList.toggle("is-open");globalMenuButton.setAttribute("aria-expanded",String(open));});
 document.addEventListener("keydown",event=>{if(event.key==="Escape"){globalMenu.classList.remove("is-open");globalMenuButton.setAttribute("aria-expanded","false");}});
 globalMenu.append(globalMenuButton,globalMenuPanel);
