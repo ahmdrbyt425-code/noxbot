@@ -13,11 +13,62 @@ h1{font-size:25px;margin:0 0 5px}h2{font-size:17px;margin:0 0 12px}.grid{display
 button{border:1px solid #2d6383;border-radius:11px;padding:12px 16px;background:var(--accent);color:#03111b;font:inherit;font-weight:800;cursor:pointer}button.secondary{background:#172a42;color:var(--text);border-color:var(--line)}button:disabled{opacity:.5;cursor:not-allowed}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.status{padding:12px;border:1px solid var(--line);border-radius:11px;background:#091423;color:var(--muted);margin-top:12px;white-space:pre-wrap}.status.error{border-color:#7d3445;color:#ffb6c2}.status.success{border-color:#176b58;color:#9df2d5}
 .bot-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.bot{background:#091423;border:1px solid #1e3048;border-radius:12px;padding:13px}.bot strong{display:block}.bot small{color:var(--muted)}.row{display:flex;justify-content:space-between;gap:10px;padding:10px 2px;border-bottom:1px solid #203149;overflow-wrap:anywhere}.row:last-child{border-bottom:0}.empty{padding:16px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);text-align:center}.hidden{display:none!important}.warning{border-color:#77552b;background:#211a12;color:#ffdfbd}.language-control{display:flex;align-items:center;gap:8px}.social-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.social-list{display:grid;gap:8px}.social-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;background:#091423;border:1px solid #1e3048;border-radius:10px}.social-item button{padding:7px 10px;font-size:13px}.social-input{width:100%;padding:11px;border:1px solid var(--line);border-radius:10px;background:#091423;color:var(--text);font:inherit;margin:5px 0 10px}.chat-log{height:230px;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:10px;background:#091423;border:1px solid var(--line);border-radius:12px}.chat-bubble{max-width:85%;padding:9px 12px;border-radius:12px;background:#172a42;overflow-wrap:anywhere}.chat-bubble.mine{align-self:flex-end;background:#12425a}.social-actions{display:flex;gap:7px;flex-wrap:wrap}@media(max-width:700px){.social-grid{grid-template-columns:1fr}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}.language-select{background:#10243a;color:#f3f7ff;border:1px solid #2d6383;border-radius:10px;padding:9px 12px;font:inherit;max-width:180px}.badge{font-size:11px;border:1px solid #27664f;border-radius:99px;padding:3px 8px;color:#9df2d5}
 @media(max-width:700px){body{padding:13px 9px}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.bot-grid{grid-template-columns:1fr}.card{padding:15px}}
+
+/* Customer workspace */
+.language-control{gap:0}
+.language-orb{width:46px;height:46px;min-width:46px;padding:0;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#153b59,#0b1c30);border:1px solid #35b9ee;color:#eafaff;font-size:21px;box-shadow:0 0 0 4px rgba(40,181,238,.09),0 8px 22px rgba(0,0,0,.22)}
+.language-orb:hover{transform:translateY(-1px);box-shadow:0 0 0 5px rgba(40,181,238,.14),0 10px 24px rgba(0,0,0,.28)}
+.language-select-hidden{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important;overflow:hidden!important}
+main.account-ready{width:min(1480px,100%);display:grid;grid-template-columns:248px minmax(0,1fr);gap:18px;align-items:start}
+main.account-ready>.top{grid-column:1/-1;margin-bottom:0;padding:4px 2px 12px;border-bottom:1px solid rgba(71,111,150,.25)}
+main.account-ready>#dashboard{grid-column:2;min-width:0}
+.customer-sidebar{display:none}
+main.account-ready>.customer-sidebar{display:flex;grid-column:1;grid-row:2;position:sticky;top:14px;min-height:calc(100vh - 110px);flex-direction:column;gap:8px;padding:17px 13px;background:linear-gradient(165deg,rgba(17,38,61,.98),rgba(8,19,33,.98));border:1px solid #29425e;border-radius:20px;box-shadow:0 18px 48px rgba(0,0,0,.22)}
+.sidebar-heading{padding:5px 10px;color:#7895b4;font-size:10px;font-weight:900;letter-spacing:1.5px}
+.sidebar-link{display:flex;align-items:center;gap:12px;width:100%;padding:12px 13px;text-align:start;border:1px solid transparent;border-radius:12px;background:transparent;color:#c8d8ea;font-size:13px;font-weight:700}
+.sidebar-link span{width:25px;height:25px;display:grid;place-items:center;border-radius:8px;background:#102b45;color:#59cafa;font-size:17px}
+.sidebar-link:hover,.sidebar-link.active{background:linear-gradient(100deg,rgba(35,153,207,.2),rgba(24,54,83,.45));border-color:#285579;color:#fff}
+.sidebar-divider{height:1px;background:#263c55;margin:8px 4px}
+.referral-card{padding:14px 12px;border:1px solid #284661;border-radius:14px;background:linear-gradient(145deg,#102d47,#0a1b2d)}
+.referral-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:11px;background:#164b68;color:#7ce0ff;font-size:20px;margin-bottom:9px}
+.referral-card strong{font-size:14px}.referral-card p{font-size:12px;line-height:1.5;color:#9db2c9;margin:5px 0 12px}
+.referral-button{width:100%;padding:10px 8px;border-radius:10px;font-size:12px}
+.referral-card small{display:block;margin-top:8px;color:#8fa8c1;font-size:10px;overflow-wrap:anywhere}
+.sidebar-foot{margin-top:auto;padding:12px 8px 2px;color:#59728e;font-size:9px;letter-spacing:1.2px;text-align:center}
+#dashboard>.card{scroll-margin-top:18px}
+html[dir=rtl] .sidebar-link{text-align:right}
+@media(max-width:850px){
+ main.account-ready{grid-template-columns:1fr;gap:10px}
+ main.account-ready>.top{grid-column:1}
+ main.account-ready>.customer-sidebar{grid-column:1;grid-row:2;position:sticky;top:0;z-index:20;min-height:0;display:flex;flex-direction:row;align-items:center;gap:5px;padding:8px;border-radius:14px;overflow-x:auto}
+ .sidebar-heading,.sidebar-divider,.sidebar-foot,.referral-card{display:none}
+ .sidebar-link{width:auto;min-width:max-content;justify-content:center;padding:9px 12px;font-size:11px}
+ .sidebar-link span{width:22px;height:22px}
+ main.account-ready>#dashboard{grid-column:1;grid-row:3}
+}
+@media(max-width:480px){main.account-ready>.top{align-items:flex-start}.brand{font-size:18px}.language-orb{width:42px;height:42px;min-width:42px}}
+
 </style>
 </head>
 <body>
 <main>
-<header class="top"><div class="brand">⚡ NOXBOT <span class="muted">/ MY DASHBOARD</span></div><div class="language-control"><label for="accountLanguage">🌐 Language / اللغة</label><select id="accountLanguage" class="language-select"><option value="ar">🇪🇬 العربية</option><option value="en">🇺🇸 English</option><option value="fr">🇫🇷 Français</option><option value="es">🇪🇸 Español</option><option value="de">🇩🇪 Deutsch</option><option value="pt">🇧🇷 Português</option><option value="tr">🇹🇷 Türkçe</option><option value="ru">🇷🇺 Русский</option><option value="zh">🇨🇳 简体中文</option><option value="ja">🇯🇵 日本語</option><option value="ko">🇰🇷 한국어</option><option value="hi">🇮🇳 हिन्दी</option><option value="id">🇮🇩 Bahasa Indonesia</option></select><a href="/" style="color:#9ddfff;text-decoration:none">Trading terminal ↗</a></div></header>
+<header class="top"><div class="brand">⚡ NOXBOT <span class="muted">/ MY DASHBOARD</span></div><div class="language-control"><button id="accountLanguageButton" class="language-orb" type="button" aria-label="Change language" title="Change language">🌐</button><select id="accountLanguage" class="language-select language-select-hidden" aria-label="Language"><option value="ar">🇪🇬 العربية</option><option value="en">🇺🇸 English</option><option value="fr">🇫🇷 Français</option><option value="es">🇪🇸 Español</option><option value="de">🇩🇪 Deutsch</option><option value="pt">🇧🇷 Português</option><option value="tr">🇹🇷 Türkçe</option><option value="ru">🇷🇺 Русский</option><option value="zh">🇨🇳 简体中文</option><option value="ja">🇯🇵 日本語</option><option value="ko">🇰🇷 한국어</option><option value="hi">🇮🇳 हिन्दी</option><option value="id">🇮🇩 Bahasa Indonesia</option></select><a href="/" style="color:#9ddfff;text-decoration:none">Trading terminal ↗</a></div></header>
+<aside id="customerSidebar" class="customer-sidebar" aria-label="Customer navigation">
+  <div class="sidebar-heading">MY SPACE</div>
+  <button class="sidebar-link active" type="button" data-account-target="dashboard"><span>⌂</span><b>Overview</b></button>
+  <button class="sidebar-link" type="button" data-account-target="socialNetwork"><span>✉</span><b>Messages & friends</b></button>
+  <button class="sidebar-link" type="button" id="sidebarVideoCall"><span>◉</span><b>Video calls</b></button>
+  <div class="sidebar-divider"></div>
+  <div class="sidebar-heading">INVITE</div>
+  <div class="referral-card">
+    <div class="referral-icon">↗</div>
+    <strong>Invite friends</strong>
+    <p>Share your personal Noxbot link.</p>
+    <button id="copyReferralLink" type="button" class="referral-button">Copy referral link</button>
+    <small id="referralStatus" aria-live="polite">Your profile link will appear after sign-in.</small>
+  </div>
+  <div class="sidebar-foot">NOXBOT · CUSTOMER SPACE</div>
+</aside>
 <section class="card" id="loginPanel">
 <h1>Your personal Noxbot account</h1>
 <p class="muted">Create your Noxbot account with your name, email address, and password. No email code or Gmail verification is required. After registration, your private profile opens automatically.</p>
@@ -241,7 +292,7 @@ async function loadDashboard(){
   renderList("openPositions",data.openPositions,(p)=>p.token_name+" · "+p.bot_id+" · invested "+money(p.invested_usdc),"No open paper positions.");
   renderList("history",data.recentTrades,(p)=>p.token_name+" · "+p.bot_id+" · P/L "+money(p.realized_pnl_usdc)+" · "+(p.close_reason||"closed"),"No closed paper trades yet.");
   renderList("events",data.riskEvents,(e)=>e.event_type+" · "+e.bot_id+" · "+new Date(e.created_at).toLocaleString(),"No recent events.");
-  $("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");
+  $("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");$("customerSidebar").classList.remove("hidden");document.querySelector("main").classList.add("account-ready");
   showStatus("Your private dashboard is up to date.","success");
   loadWalletLink().catch(error=>walletLinkStatus(error.message,"error"));
   loadSocial().catch(error=>socialStatus(error.message,"error"));
@@ -306,6 +357,38 @@ $("socialSendMessage").addEventListener("click",async()=>{try{if(!socialPeer)ret
 $("socialMessageInput").addEventListener("keydown",event=>{if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();$("socialSendMessage").click();}});
 $("socialBlockUser").addEventListener("click",async()=>{if(!socialPeer||!confirm("Block this member? They will be removed from your friends and messaging will stop."))return;try{await api("/api/social/block",{method:"POST",body:JSON.stringify({userId:socialPeer.user_id})});socialPeer=null;clearSocialChat();await loadSocial();socialStatus("Member blocked.","success");}catch(error){socialStatus(error.message,"error");}});
 $("socialReportUser").addEventListener("click",async()=>{if(!socialPeer)return;const reason=prompt("Why are you reporting this member?");if(!reason)return;try{await api("/api/social/report",{method:"POST",body:JSON.stringify({userId:socialPeer.user_id,reason})});socialStatus("Report submitted for review.","success");}catch(error){socialStatus(error.message,"error");}});
+
+function accountSidebarTarget(id){
+ const target=$(id);if(!target)return;
+ target.scrollIntoView({behavior:"smooth",block:"start"});
+ document.querySelectorAll(".sidebar-link[data-account-target]").forEach(button=>button.classList.toggle("active",button.dataset.accountTarget===id));
+}
+document.querySelectorAll(".sidebar-link[data-account-target]").forEach(button=>button.addEventListener("click",()=>accountSidebarTarget(button.dataset.accountTarget)));
+$("sidebarVideoCall").addEventListener("click",()=>{
+ const room="noxbot-"+crypto.randomUUID().replaceAll("-","").slice(0,20);
+ const url="https://sfu.mirotalk.com/join/?room="+encodeURIComponent(room)+"&name="+encodeURIComponent($("socialDisplayName").value.trim()||"Noxbot member")+"&audio=1&video=1&chat=1&notify=1";
+ window.open(url,"_blank","noopener,noreferrer");
+});
+async function copyTextToClipboard(value){
+ if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);return;}
+ const input=document.createElement("textarea");input.value=value;input.style.position="fixed";input.style.opacity="0";document.body.append(input);input.select();const ok=document.execCommand("copy");input.remove();if(!ok)throw new Error("Clipboard access is unavailable.");
+}
+$("copyReferralLink").addEventListener("click",async()=>{
+ const status=$("referralStatus");
+ try{
+  const handle=$("socialHandle").textContent.trim().split(" · ")[0].replace(/^@/,"");
+  if(!handle)throw new Error("Sign in and load your social profile first.");
+  const link=new URL("/",location.origin);link.searchParams.set("ref",handle);
+  await copyTextToClipboard(link.toString());
+  status.textContent="Link copied: "+link.toString();
+ }catch(error){status.textContent=error.message||"Could not copy the link.";}
+});
+$("accountLanguageButton").addEventListener("click",()=>{
+ const select=$("accountLanguage");
+ if(typeof select.showPicker==="function"){try{select.showPicker();return;}catch{}}
+ const langs=["ar","en","fr","es","de","pt","tr","ru","zh","ja","ko","hi","id"];
+ const next=(langs.indexOf(select.value)+1)%langs.length;select.value=langs[next];apply(select.value);
+});
 async function restoreSession(){
   try{
     const result=await auth.getSession();
