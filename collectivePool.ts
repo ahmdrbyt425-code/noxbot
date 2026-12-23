@@ -502,7 +502,9 @@ async function saveGlobalBotSettings(req: Request, body: Record<string, unknown>
       }
       const bounds = riskBounds[key];
       const number = Number(value);
-      if (!bounds || !Number.isFinite(number) || number < bounds[0] || number > bounds[1]) {
+      const integerKeys = new Set(["maxOpenPositionsPerWallet", "cooldownMinutes"]);
+      if (!bounds || !Number.isFinite(number) || number < bounds[0] || number > bounds[1] ||
+          (integerKeys.has(key) && !Number.isInteger(number))) {
         throw new Error(`قيمة إعداد المخاطر ${key} خارج الحدود المسموحة.`);
       }
       (riskConfig as any)[key] = number;
