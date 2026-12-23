@@ -453,18 +453,24 @@ function accountSidebarTarget(id){
 }
 document.querySelectorAll(".sidebar-link[data-account-target]").forEach(button=>button.addEventListener("click",()=>accountSidebarTarget(button.dataset.accountTarget)));
 async function startCustomerCall(callType){
- accountSidebarTarget("socialNetwork");
- if(!socialPeer){socialStatus("Choose a friend first, then start a private audio or video call.","error");return;}
+ const privateStatus=$("privateCallsStatus");
+ const setPrivateStatus=(message,type="")=>{if(privateStatus){privateStatus.textContent=message;privateStatus.className="status call-status "+type;}};
+ if(!socialPeer){
+  accountSidebarTarget("socialNetwork");
+  const message="Choose an accepted friend first, then start a private audio or video call.";
+  socialStatus(message,"error");setPrivateStatus(message,"error");return;
+ }
  const popup=window.open("about:blank","_blank");
- if(!popup){socialStatus("Allow pop-ups for Noxbot to open your private call.","error");return;}
+ if(!popup){const message="Allow pop-ups for Noxbot to open your private call.";socialStatus(message,"error");setPrivateStatus(message,"error");return;}
  try{
   const call=await api("/api/social/calls",{method:"POST",body:JSON.stringify({peerId:socialPeer.user_id,callType})});
   const kind=callType==="audio"?"audio":"video";
   await api("/api/social/messages",{method:"POST",body:JSON.stringify({recipientId:socialPeer.user_id,content:"Noxbot private "+kind+" call: "+call.joinUrl})});
   popup.location.href=call.joinUrl;
   await loadSocialMessages();
-  socialStatus("Private "+kind+" call started. Your friend received an invitation in this private chat; the secure room expires in 15 minutes.","success");
- }catch(error){popup.close();socialStatus(error.message||"Could not start the private call.","error");}
+  const message="Private "+kind+" call started. Your friend received a private invitation; the room expires in 15 minutes.";
+  socialStatus(message,"success");setPrivateStatus(message,"success");
+ }catch(error){popup.close();const message=error.message||"Could not start the private call.";socialStatus(message,"error");setPrivateStatus(message,"error");}
 }
 async function joinIncomingCall(callId){
  const popup=window.open("about:blank","_blank");
