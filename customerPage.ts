@@ -149,6 +149,7 @@ html[dir=rtl] .sidebar-link{text-align:right}
   <div class="social-actions" style="margin-top:10px">
     <input id="socialMessageInput" class="social-input" style="flex:1;min-width:180px;margin:0" maxlength="2000" placeholder="Write a message…" disabled>
     <button id="socialSendMessage" type="button" disabled>Send</button>
+    <button id="socialVideoCall" class="secondary" type="button" disabled>Video call</button>
     <button id="socialBlockUser" class="secondary" type="button" disabled>Block</button>
     <button id="socialReportUser" class="secondary" type="button" disabled>Report</button>
   </div>
@@ -331,11 +332,11 @@ async function loadSocial(){
 function clearSocialChat(){
  $("socialChatTitle").textContent="Private chat";
  $("socialChatLog").replaceChildren();const hint=document.createElement("div");hint.className="muted";hint.textContent="Choose a friend to open a private conversation.";$("socialChatLog").append(hint);
- $("socialMessageInput").disabled=true;$("socialSendMessage").disabled=true;$("socialBlockUser").disabled=true;$("socialReportUser").disabled=true;
+ $("socialMessageInput").disabled=true;$("socialSendMessage").disabled=true;$("socialVideoCall").disabled=true;$("socialBlockUser").disabled=true;$("socialReportUser").disabled=true;
 }
 async function openSocialChat(friend){
  socialPeer=friend;$("socialChatTitle").textContent="Chat with "+friend.display_name+" (@"+friend.username+")";
- $("socialMessageInput").disabled=false;$("socialSendMessage").disabled=false;$("socialBlockUser").disabled=false;$("socialReportUser").disabled=false;
+ $("socialMessageInput").disabled=false;$("socialSendMessage").disabled=false;$("socialVideoCall").disabled=false;$("socialBlockUser").disabled=false;$("socialReportUser").disabled=false;
  await loadSocialMessages();
 }
 async function loadSocialMessages(){
@@ -364,11 +365,18 @@ function accountSidebarTarget(id){
  document.querySelectorAll(".sidebar-link[data-account-target]").forEach(button=>button.classList.toggle("active",button.dataset.accountTarget===id));
 }
 document.querySelectorAll(".sidebar-link[data-account-target]").forEach(button=>button.addEventListener("click",()=>accountSidebarTarget(button.dataset.accountTarget)));
-$("sidebarVideoCall").addEventListener("click",()=>{
+function createCustomerVideoUrl(){
  const room="noxbot-"+crypto.randomUUID().replaceAll("-","").slice(0,20);
- const url="https://sfu.mirotalk.com/join/?room="+encodeURIComponent(room)+"&name="+encodeURIComponent($("socialDisplayName").value.trim()||"Noxbot member")+"&audio=1&video=1&chat=1&notify=1";
+ return "https://sfu.mirotalk.com/join/?room="+encodeURIComponent(room)+"&name="+encodeURIComponent($("socialDisplayName").value.trim()||"Noxbot member")+"&audio=1&video=1&chat=1&notify=1";
+}
+async function startCustomerVideoCall(){
+ const url=createCustomerVideoUrl();
  window.open(url,"_blank","noopener,noreferrer");
-});
+ try{await copyTextToClipboard(url);$("socialMessageInput").value=url;socialStatus("Video room opened. Its invitation link was copied and placed in the chat box; send it to your friend to invite them.","success");}
+ catch{$("socialMessageInput").value=url;socialStatus("Video room opened. Copy the invitation link from the chat box and send it to your friend.","success");}
+}
+$("sidebarVideoCall").addEventListener("click",startCustomerVideoCall);
+$("socialVideoCall").addEventListener("click",startCustomerVideoCall);
 async function copyTextToClipboard(value){
  if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);return;}
  const input=document.createElement("textarea");input.value=value;input.style.position="fixed";input.style.opacity="0";document.body.append(input);input.select();const ok=document.execCommand("copy");input.remove();if(!ok)throw new Error("Clipboard access is unavailable.");
@@ -387,7 +395,7 @@ $("accountLanguageButton").addEventListener("click",()=>{
  const select=$("accountLanguage");
  if(typeof select.showPicker==="function"){try{select.showPicker();return;}catch{}}
  const langs=["ar","en","fr","es","de","pt","tr","ru","zh","ja","ko","hi","id"];
- const next=(langs.indexOf(select.value)+1)%langs.length;select.value=langs[next];apply(select.value);
+ const next=(langs.indexOf(select.value)+1)%langs.length;select.value=langs[next];window.NoxAccountI18n?.setLanguage(select.value);
 });
 async function restoreSession(){
   try{
@@ -576,6 +584,19 @@ Object.assign(phrases,{
 "Connect Phantom":["ربط Phantom","Connect Phantom"],
 "Connect Solflare":["ربط Solflare","Connect Solflare"],
 "Connect Backpack":["ربط Backpack","Connect Backpack"]
+});
+Object.assign(phrases,{
+"MY SPACE":["مساحتي","MY SPACE","MON ESPACE","MI ESPACIO","MEIN BEREICH","MEU ESPAÇO","ALANIM","МОЁ ПРОСТРАНСТВО","我的空间","マイスペース","내 공간","मेरा स्थान","RUANG SAYA"],
+"Overview":["نظرة عامة","Overview","Aperçu","Resumen","Übersicht","Visão geral","Genel bakış","Обзор","概览","概要","개요","अवलोकन","Ringkasan"],
+"Messages & friends":["الرسائل والأصدقاء","Messages & friends","Messages et amis","Mensajes y amigos","Nachrichten & Freunde","Mensagens e amigos","Mesajlar ve arkadaşlar","Сообщения и друзья","消息与好友","メッセージと友達","메시지 및 친구","संदेश और मित्र","Pesan & teman"],
+"Video calls":["مكالمات الفيديو","Video calls","Appels vidéo","Videollamadas","Videoanrufe","Chamadas de vídeo","Görüntülü aramalar","Видеозвонки","视频通话","ビデオ通話","영상 통화","वीडियो कॉल","Panggilan video"],
+"INVITE":["دعوة","INVITE","INVITER","INVITAR","EINLADEN","CONVIDAR","DAVET ET","ПРИГЛАСИТЬ","邀请","招待","초대","आमंत्रित करें","UNDANG"],
+"Invite friends":["ادعُ أصدقاءك","Invite friends","Inviter des amis","Invitar amigos","Freunde einladen","Convidar amigos","Arkadaşlarını davet et","Пригласить друзей","邀请好友","友達を招待","친구 초대","मित्रों को आमंत्रित करें","Undang teman"],
+"Share your personal Noxbot link.":["شارك رابط Noxbot الشخصي الخاص بك.","Share your personal Noxbot link.","Partagez votre lien Noxbot personnel.","Comparte tu enlace personal de Noxbot.","Teile deinen persönlichen Noxbot-Link.","Compartilhe seu link pessoal do Noxbot.","Kişisel Noxbot bağlantını paylaş.","Поделитесь личной ссылкой Noxbot.","分享你的 Noxbot 个人链接。","自分専用のNoxbotリンクを共有しましょう。","나만의 Noxbot 링크를 공유하세요.","अपना निजी Noxbot लिंक साझा करें।","Bagikan tautan Noxbot pribadi Anda."],
+"Copy referral link":["نسخ رابط الإحالة","Copy referral link","Copier le lien de parrainage","Copiar enlace de referido","Empfehlungslink kopieren","Copiar link de indicação","Davet bağlantısını kopyala","Скопировать реферальную ссылку","复制推荐链接","紹介リンクをコピー","추천 링크 복사","रेफ़रल लिंक कॉपी करें","Salin tautan referral"],
+"Your profile link will appear after sign-in.":["سيظهر رابط ملفك بعد تسجيل الدخول.","Your profile link will appear after sign-in."],
+"Video call":["مكالمة فيديو","Video call","Appel vidéo","Videollamada","Videoanruf","Chamada de vídeo","Görüntülü ara","Видеозвонок","视频通话","ビデオ通話","영상 통화","वीडियो कॉल","Panggilan video"],
+"NOXBOT · CUSTOMER SPACE":["NOXBOT · مساحة العميل","NOXBOT · CUSTOMER SPACE"]
 });
 const select=document.getElementById("accountLanguage");
 let current="en";
