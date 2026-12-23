@@ -662,12 +662,12 @@ const bottomRow = el("div", "pro-bottom-row");
 const ctrlPanel = el("section", "pro-panel");
 ctrlPanel.id = "quick-execution-panel";
 const ctrlHead = el("div", "pro-panel-header");
-const lockInfo = el("span", "pro-mini-label", "🔒 أدخل كلمة المرور لتفعيل التداول");
-ctrlHead.append(el("span", "pro-panel-title", "لوحة التنفيذ السريع"), lockInfo);
+const lockInfo = el("span", "pro-mini-label", "🔒 أوامر المحرك الحقيقي للمالك فقط • المحاكاة في منطقة العميل");
+ctrlHead.append(el("span", "pro-panel-title", "لوحة تحكم المالك"), lockInfo);
 
 const tradePills = el("div", "pro-trade-pills");
-const buyBtn = el("button", "btn-mint", "شراء فوري (BUY)");
-const sellBtn = el("button", "btn-coral", "بيع طارئ (SELL)");
+const buyBtn = el("button", "btn-mint", "شراء حقيقي (المالك)");
+const sellBtn = el("button", "btn-coral", "بيع حقيقي (المالك)");
 tradePills.append(buyBtn, sellBtn);
 
 const quickTools = el("div", "pro-nav-actions");
@@ -677,7 +677,9 @@ const settingsToggleBtn = el("button", "pro-btn", "⚙️ الإعدادات ا�
 const reclaimBtn = el("button", "pro-btn", "♻️ استرداد الإيجار");
 const resetBtn = el("button", "pro-btn", "🧹 مسح السجل");
 const walletCheckBtn = el("button", "pro-btn", "🔍 فحص المحفظة");
-quickTools.append(pauseBtn, settingsToggleBtn, reclaimBtn, resetBtn, walletCheckBtn);
+const demoAccountBtn = el("a", "pro-btn", "🎮 فتح التداول التجريبي");
+demoAccountBtn.href = "/account";
+quickTools.append(pauseBtn, settingsToggleBtn, reclaimBtn, resetBtn, walletCheckBtn, demoAccountBtn);
 
 const walletStatus = el("div", "pro-mini-label", "حالة المحفظة: لم يتم الفحص بعد");
 walletStatus.style.cssText = "margin-top:10px;line-height:1.8;direction:rtl;overflow-wrap:anywhere";
@@ -2149,9 +2151,21 @@ async function ref() {
   try {
     const headers = adminPass ? { "x-admin-pass": adminPass } : {};
     const tfParam = selectedTimeframe === 0 ? 1 : selectedTimeframe;
-    const r = await fetch(`/api/status?tf=${tfParam}`, { headers });
+    const r = await fetch(`/api/status?tf=${tfParam}`, { headers, cache: "no-store", signal: AbortSignal.timeout(5000) });
+    if (!r.ok) throw new Error("API status HTTP " + r.status);
     const d = await r.json();
     latestData = d;
+    if (Number(d.lastPrice) > 0) pV.innerText = "$" + Number(d.lastPrice).toFixed(3);
+    if (Number.isFinite(Number(d.rsi))) {
+      rsiV.innerText = Number(d.rsi).toFixed(1);
+      rsiV.style.color = Number(d.rsi) <= 32 ? "#0ecb81" : Number(d.rsi) >= 68 ? "#f6465d" : "#fbbf24";
+    }
+    const closes = Array.isArray(d.candles) ? d.candles.map(c => Number(c.close)).filter(v => Number.isFinite(v) && v > 0) : [];
+    if (closes.length >= 21) {
+      const e9 = calcEMA(closes, 9).at(-1), e21 = calcEMA(closes, 21).at(-1);
+      trendV.innerText = e9 >= e21 ? "صاعد ▲" : "هابط ▼";
+      trendV.style.color = e9 >= e21 ? "#0ecb81" : "#f6465d";
+    }
 
     // Restore 0s Candles & Live Ticks from Server RAM immediately upon page reload
     if (Array.isArray(d.zeroSecCandles) && d.zeroSecCandles.length > zeroSecCandles.length) {
@@ -2165,7 +2179,8 @@ async function ref() {
     if (!liveTickHistory.length && d.lastPrice > 0) pushLiveTick(Number(d.lastPrice));
     chartDirty = true;
 
-    bdg.innerText = d.paused ? "⏸️ متوقف" : "🟢 يعمل الآن";
+    bdg.innerText = d.liveTradingEnabled === true && !d.paused ? "🟢 المحرك الحقيقي يعمل" : "🎮 التداول التجريبي في منطقة العميل";
+    bdg.title = d.liveTradingEnabled === true ? "حالة المحرك الحقيقي" : "التداول التجريبي متاح من منطقة العميل؛ المحرك الحقيقي متوقف.";
     posV.innerText = d.position || "USDC";
     pnlV.innerText = (d.netPnl >= 0 ? "+" : "") + "$" + Number(d.netPnl || 0).toFixed(2);
     pnlV.style.color = (d.netPnl || 0) >= 0 ? "#0ecb81" : "#f6465d";
@@ -2176,7 +2191,10 @@ async function ref() {
     if (Array.isArray(d.logs)) {
       lLst.innerHTML = d.logs.map(l => `<div class="pro-log-row"><span>${l}</span></div>`).join("");
     }
-  } catch {} finally {
+  } catch (error) {
+    bdg.innerText = "⚠️ تعذر تحديث بيانات السوق";
+    bdg.title = error?.message || "تعذر الاتصال بواجهة حالة السوق.";
+  } finally {
     isFetching = false;
   }
 }
