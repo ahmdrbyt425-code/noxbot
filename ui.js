@@ -818,6 +818,24 @@ const inRsi = mkField("حد RSI", "number", "1");
 const inTp = mkField("جني الربح (%)");
 const inTrail = mkField("التتبع (%)");
 const inSl = mkField("وقف الخسارة (%)");
+const inSizePct = mkField("حجم الصفقة من الرصيد (%)");
+const inCancelBounce = mkField("إلغاء الشراء عند الارتداد (%)");
+const inRsiPeriod = mkField("فترة RSI", "number", "1");
+const inMaxLossStreak = mkField("أقصى خسائر متتالية", "number", "1");
+const inCooldown = mkField("فترة التهدئة (دقيقة)", "number", "1");
+const inDailyLoss = mkField("حد الخسارة اليومية (USDC)");
+const inEmaGap = mkField("فجوة EMA المطلوبة (%)");
+const inMinNetProfit = mkField("أقل ربح صافٍ (%)");
+const inDynamicSize = document.createElement("input");
+inDynamicSize.type = "checkbox";
+const dynamicSizeLabel = el("label", "pro-mini-label", "تفعيل حجم الصفقة الديناميكي");
+dynamicSizeLabel.append(inDynamicSize);
+spGrid.append(dynamicSizeLabel);
+const inRequireUptrend = document.createElement("input");
+inRequireUptrend.type = "checkbox";
+const requireUptrendLabel = el("label", "pro-mini-label", "اشتراط اتجاه صاعد");
+requireUptrendLabel.append(inRequireUptrend);
+spGrid.append(requireUptrendLabel);
 
 const saveCfgBtn = el("button", "btn-mint", "💾 حفظ وتطبيق الإعدادات");
 saveCfgBtn.style.width = "100%";
@@ -1315,6 +1333,16 @@ settingsToggleBtn.onclick = () => {
     inTp.value = c.profitTrigger;
     inTrail.value = c.trailDrop;
     inSl.value = c.stopLoss;
+    inSizePct.value = c.sizePctOfBalance;
+    inCancelBounce.value = c.cancelDipBounce;
+    inRsiPeriod.value = c.rsiPeriod;
+    inMaxLossStreak.value = c.maxConsecutiveLoss;
+    inCooldown.value = c.cooldownMinutes;
+    inDailyLoss.value = c.maxDailyLoss;
+    inEmaGap.value = c.emaTrendGapPct;
+    inMinNetProfit.value = c.minNetProfitPct;
+    inDynamicSize.checked = c.useDynamicSize === true;
+    inRequireUptrend.checked = c.requireUptrend === true;
   }
 };
 
@@ -1548,7 +1576,17 @@ saveCfgBtn.onclick = () => sendCmd("UPDATE_CFG", {
   rsiMaxBuy: Number(inRsi.value),
   profitTrigger: Number(inTp.value),
   trailDrop: Number(inTrail.value),
-  stopLoss: Number(inSl.value)
+  stopLoss: Number(inSl.value),
+  sizePctOfBalance: Number(inSizePct.value),
+  useDynamicSize: inDynamicSize.checked,
+  cancelDipBounce: Number(inCancelBounce.value),
+  rsiPeriod: Number(inRsiPeriod.value),
+  maxConsecutiveLoss: Number(inMaxLossStreak.value),
+  cooldownMinutes: Number(inCooldown.value),
+  maxDailyLoss: Number(inDailyLoss.value),
+  requireUptrend: inRequireUptrend.checked,
+  emaTrendGapPct: Number(inEmaGap.value),
+  minNetProfitPct: Number(inMinNetProfit.value)
 });
 
 /* 5. ULTRA-FAST COINBASE WEBSOCKET + SERVER RAM SYNC RENDERER */
