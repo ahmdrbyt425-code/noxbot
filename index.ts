@@ -711,6 +711,7 @@ async function executeSwapSmart(inMint: string, outMint: string, amt: number) {
 
 async function executeBuy(p: number, reason: string) {
   if (p <= 0 || !Number.isFinite(p)) throw new Error("السعر غير متاح حالياً");
+  if (isPaused) throw new Error("التداول متوقف حاليًا؛ لا يمكن فتح مركز جديد.");
   if (!wallet) throw new Error("لا يمكن الشراء: لم يتم تحميل محفظة صالحة من PRIVATE_KEY.");
   if (!LIVE_TRADING_ENABLED) throw new Error("التداول الحقيقي معطّل للحماية. فعّل LIVE_TRADING_ENABLED بعد الاختبارات.");
   ensureDailyReset();
@@ -765,7 +766,8 @@ async function executeBuy(p: number, reason: string) {
 async function executeSell(p: number, reason: string) {
   if (p <= 0 || !Number.isFinite(p)) throw new Error("السعر غير متاح حالياً");
   if (!wallet) throw new Error("لا يمكن البيع: لم يتم تحميل محفظة صالحة من PRIVATE_KEY.");
-  if (!LIVE_TRADING_ENABLED) throw new Error("التداول الحقيقي معطّل للحماية.");
+  // Exit-only path: disabling new entries must not prevent an authorized admin
+  // from closing an already tracked position.
   if (pos !== "SOL" || heldSolAmount <= 0) throw new Error("لا توجد صفقة SOL مفتوحة للبيع");
 
   const sellAmt = heldSolAmount;
@@ -1388,6 +1390,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
         return Response.json({ ok: true });
       }
       if (action === "BUY") {
+        if (isPaused) return Response.json({ error: "التداول متوقف؛ لا يمكن تنفيذ شراء يدوي." }, { status: 403 });
         if (pos === "SOL") return Response.json({ error: "توجد صفقة SOL مفتوحة بالفعل" }, { status: 400 });
         const p = lastPrice || await getLivePrice();
         await executeBuy(p, "شراء يدوي من اللوحة");
