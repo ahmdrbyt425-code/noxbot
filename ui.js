@@ -563,8 +563,9 @@ const ownerPortalLink = el("a", "pro-btn", "🛡️ صفحة المالك");
 ownerPortalLink.href = "/owner"; ownerPortalLink.style.textDecoration = "none"; ownerPortalLink.style.display = "inline-flex"; ownerPortalLink.style.alignItems = "center";
 const walletPortalLink = el("a", "pro-btn", "🔗 ربط المحفظة");
 walletPortalLink.href = "/collective"; walletPortalLink.style.textDecoration = "none"; walletPortalLink.style.display = "inline-flex"; walletPortalLink.style.alignItems = "center";
-navActions.append(walletPortalLink, ownerPortalLink);
-railContent.append(ownerAccessBar);
+navActions.append(walletPortalLink);
+ownerPortalLink.remove();
+ownerAccessBar.remove();
 terminalRail.append(languageWrap, railHandle, railContent);
 navbar.classList.add("nox-terminal-navbar-shell");
 navbar.append(terminalRail);
@@ -958,13 +959,73 @@ globalMenuButton.setAttribute("aria-label","فتح القائمة");
 globalMenuButton.setAttribute("aria-expanded","false");
 const globalMenuPanel = el("nav","nox-home-global-menu-panel");
 globalMenuPanel.setAttribute("aria-label","التنقل الرئيسي");
-for (const [label,href] of [["⌂ القائمة الرئيسية","/"],["👤 منطقة العميل","/account"],["🔗 ربط المحفظة","/collective"],["🛡️ صفحة المالك","/owner"]]) {
+for (const [label,href] of [["⌂ القائمة الرئيسية","/"],["👤 منطقة العميل","/account"],["🔗 ربط المحفظة","/collective"],["📈 ساعة الأسواق","/#market-hours"],["🫧 فقاعات العملات","/#crypto-bubbles"]]) {
   const link = el("a","",label); link.href = href; globalMenuPanel.append(link);
 }
 globalMenuButton.addEventListener("click",()=>{const open=globalMenu.classList.toggle("is-open");globalMenuButton.setAttribute("aria-expanded",String(open));});
 document.addEventListener("keydown",event=>{if(event.key==="Escape"){globalMenu.classList.remove("is-open");globalMenuButton.setAttribute("aria-expanded","false");}});
 globalMenu.append(globalMenuButton,globalMenuPanel);
 document.body.append(globalMenu);
+/* Public floating tools: market sessions clock and live crypto bubbles. No owner controls are exposed here. */
+const publicToolsStyle=el("style");
+publicToolsStyle.textContent=`
+.nox-public-tools{display:grid;gap:9px;width:100%;max-width:360px}
+.nox-public-tool{border:1px solid rgba(56,189,248,.22);border-radius:13px;padding:10px;background:rgba(8,24,42,.82);color:#e8f7ff}
+.nox-public-tool h4{margin:0 0 8px;font-size:12px;color:#9edcff}
+.nox-market-sessions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.nox-market-session{padding:7px;border-radius:9px;background:#102b43;font-size:11px;display:flex;justify-content:space-between;gap:5px}
+.nox-market-session strong{font-variant-numeric:tabular-nums}
+.nox-market-session.open strong{color:#86efac}.nox-market-session.closed strong{color:#fda4af}
+.nox-crypto-bubbles{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.nox-crypto-bubble{display:grid;gap:3px;min-width:88px;flex:1;padding:9px;border-radius:12px;background:radial-gradient(circle at 20% 10%,rgba(56,189,248,.2),rgba(12,32,53,.95));border:1px solid rgba(56,189,248,.2);font-size:11px}
+.nox-crypto-bubble strong{font-size:12px}.nox-crypto-bubble em{font-style:normal;font-weight:800}.nox-crypto-bubble .up{color:#86efac}.nox-crypto-bubble .down{color:#fda4af}
+.nox-public-tool small{color:#91a9bf;font-size:10px}
+`;
+document.head.append(publicToolsStyle);
+const publicTools=el("section","nox-public-tools");
+const clockCard=el("section","nox-public-tool");clockCard.id="market-hours";
+const clockTitle=el("h4","","🕒 ساعات الأسواق العالمية — UTC");
+const clockNow=el("div","","--:--:-- UTC");clockNow.style.cssText="font-size:19px;font-weight:850;text-align:center;margin:4px 0 8px;font-variant-numeric:tabular-nums";
+const sessionGrid=el("div","nox-market-sessions");
+const sessions=[["سيدني",22,7],["طوكيو",0,9],["لندن",8,17],["نيويورك",13,22]];
+function updateMarketClock(){
+ const now=new Date(),h=now.getUTCHours(),m=now.getUTCMinutes(),sec=now.getUTCSeconds();
+ clockNow.textContent=[h,m,sec].map(v=>String(v).padStart(2,"0")).join(":")+" UTC";
+ sessionGrid.replaceChildren();
+ for(const [name,start,end] of sessions){
+  const open=start<end?(h>=start&&h<end):(h>=start||h<end);
+  const item=el("div","nox-market-session "+(open?"open":"closed"));
+  const label=el("span","",name),state=el("strong","",open?"مفتوح":"مغلق");
+  item.append(label,state);sessionGrid.append(item);
+ }
+}
+clockCard.append(clockTitle,clockNow,sessionGrid,el("small","","مواعيد الجلسات تقريبية بتوقيت UTC؛ قد تتغير مع التوقيت الصيفي والعطلات."));
+const bubblesCard=el("section","nox-public-tool");bubblesCard.id="crypto-bubbles";
+const bubblesTitle=el("h4","","🫧 Crypto Bubbles — حركة العملات خلال 24 ساعة");
+const bubbles=el("div","nox-crypto-bubbles");
+const bubblesFoot=el("small","","جاري تحميل أسعار السوق…");
+bubblesCard.append(bubblesTitle,bubbles,bubblesFoot);
+publicTools.append(clockCard,bubblesCard);
+railContent.append(publicTools);
+async function refreshCryptoBubbles(){
+ try{
+  const response=await fetch("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=bitcoin,ethereum,solana,binancecoin,ripple,dogecoin,cardano,chainlink&price_change_percentage=24h",{cache:"no-store"});
+  if(!response.ok)throw new Error("market feed unavailable");
+  const rows=await response.json();
+  bubbles.replaceChildren();
+  for(const coin of rows){
+   const bubble=el("div","nox-crypto-bubble");
+   const change=Number(coin.price_change_percentage_24h||0);
+   bubble.append(el("strong","",String(coin.symbol||"").toUpperCase()),el("span","",Number(coin.current_price).toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:coin.current_price<1?5:2})));
+   const move=el("em",change>=0?"up":"down",(change>=0?"+":"")+change.toFixed(2)+"%");
+   bubble.append(move);bubbles.append(bubble);
+  }
+  bubblesFoot.textContent="تحديث دوري كل 60 ثانية • تغير السعر خلال 24 ساعة";
+ }catch{
+  bubblesFoot.textContent="تعذر تحميل بيانات العملات حاليًا؛ أعد المحاولة لاحقًا.";
+ }
+}
+updateMarketClock();setInterval(updateMarketClock,1000);refreshCryptoBubbles();setInterval(refreshCryptoBubbles,60000);
 const startupFallback = document.getElementById("nox-startup-fallback");
 if (startupFallback) startupFallback.remove();
 
@@ -1256,9 +1317,11 @@ function updateLockUI() {
   ownerAccessHint.style.color = unlocked ? "#86efac" : "#9bb0c9";
   terminalRail.style.setProperty("display", "flex", "important");
   terminalRail.classList.toggle("nox-admin-unlocked", unlocked);
+  ownerAccessBar.style.display = "none";
   adminEls.forEach(e => e.style.display = unlocked ? "grid" : "none");
   multiBotsAdminControls.style.display = unlocked ? "grid" : "none";
   walletStatus.style.display = unlocked ? "block" : "none";
+  ctrlPanel.style.display = unlocked ? "block" : "none";
   if (unlocked) quickTools.style.display = "flex";
   if (!unlocked) settingsPanel.style.display = "none";
 }
