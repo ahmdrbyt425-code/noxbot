@@ -313,9 +313,10 @@ function walk(node,lang){
  }
 }
 function apply(lang){current=langs.includes(lang)?lang:"en";try{localStorage.setItem("noxbot-language-v2",current);}catch{};document.documentElement.lang=current;document.documentElement.dir=current==="ar"?"rtl":"ltr";document.body.dataset.language=current;walk(document.body,current);select.value=current;}
-select.value=localStorage.getItem("noxbot-language-v2")||"ar";apply(select.value);select.addEventListener("change",()=>apply(select.value));
+select.value=localStorage.getItem("noxbot-language-v2")||localStorage.getItem("noxbot-language")||"ar";apply(select.value);select.addEventListener("change",()=>apply(select.value));
 const observer=new MutationObserver(records=>{for(const record of records){if(record.type==="characterData"){const node=record.target;const original=originals.get(node);if(original!==undefined){const translated=translateText(original.trim(),current);if(node.nodeValue!==original.replace(original.trim(),translated))node.nodeValue=original.replace(original.trim(),translated);}}else for(const node of record.addedNodes)walk(node,current);}});
 observer.observe(document.body,{subtree:true,childList:true,characterData:true});
+window.addEventListener("storage",event=>{if(event.key==="noxbot-language-v2"&&langs.includes(event.newValue))apply(event.newValue);});
 window.NoxAccountI18n={setLanguage:apply,getLanguage:()=>current};
 })();
 </script>
