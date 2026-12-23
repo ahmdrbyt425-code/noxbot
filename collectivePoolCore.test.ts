@@ -60,6 +60,35 @@ Deno.test("losses are allocated proportionally and cannot debit more than invest
   assert(result.shares.every(x => x.returnedLamports >= 0n), "no negative user balances");
 });
 
+Deno.test("platform-owned bonus shares participate in trade PnL without becoming customer principal", () => {
+  const { snapshot } = createTradeSnapshot("trade-bonus", "mint", 500, [
+    { wallet: "A", availableLamports: 800n, allocatedLamports: 0n, joinedAt: 1 },
+  ], 10_000);
+  snapshot.bonusShares = [
+    { contributionId: "bonus-lot-1", customerWallet: "A", investedLamports: 200n },
+  ];
+  snapshot.totalInvestedLamports += 200n;
+  const result = settleTrade(snapshot, 100n, 0n);
+  equal(result.shares[0].pnlLamports, 80n, "customer capital receives its proportional profit");
+  equal(result.bonusShares[0].pnlLamports, 20n, "bonus capital receives its proportional profit attribution");
+  equal(result.bonusShares[0].returnedLamports, 220n, "trade result preserves bonus lot accounting before principal/profit split");
+  equal(result.distributedPnlLamports, 100n, "all net profit is attributed exactly once");
+});
+
+Deno.test("bonus losses reduce platform bonus principal and never create negative customer balances", () => {
+  const { snapshot } = createTradeSnapshot("trade-bonus-loss", "mint", 500, [
+    { wallet: "A", availableLamports: 800n, allocatedLamports: 0n, joinedAt: 1 },
+  ], 10_000);
+  snapshot.bonusShares = [
+    { contributionId: "bonus-lot-loss", customerWallet: "A", investedLamports: 200n },
+  ];
+  snapshot.totalInvestedLamports += 200n;
+  const result = settleTrade(snapshot, -500n, 0n);
+  equal(result.bonusShares[0].pnlLamports, -100n, "bonus lot absorbs its pro-rata loss");
+  equal(result.bonusShares[0].returnedLamports, 100n, "remaining platform principal is preserved");
+  equal(result.shares[0].returnedLamports, 400n, "customer balance cannot be debited by bonus losses");
+});
+
 Deno.test("withdrawal fee is 3 percent and network fee is separate", () => {
   const result = calculateWithdrawal(1_000_000_000n, 5_000n);
   equal(result.platformFeeLamports, 30_000_000n, "3 percent fee");
