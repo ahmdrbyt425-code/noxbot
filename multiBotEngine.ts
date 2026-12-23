@@ -60,27 +60,34 @@ async function fetchDexScreenerDiscoveryPools(): Promise<MarketPool[]> {
   if (Date.now() < fallbackRetryAfter && cachedPools.length) return cachedPools;
   const endpoints = [
     "https://api.dexscreener.com/token-boosts/top/v1",
-    "https://api.dexscreener.com/token-boosts/latest/v1"
+    "https://api.dexscreener.com/token-boosts/latest/v1",
+    "https://api.dexscreener.com/token-profiles/latest/v1"
   ];
   let addresses: string[] = [];
+  let lastError = "";
   for (const endpoint of endpoints) {
-    const response = await fetch(endpoint, {
-      headers: { "Accept": "application/json" },
-      signal: AbortSignal.timeout(10000)
-    });
-    if (!response.ok) {
-      fallbackRetryAfter = Date.now() + 60000;
-      throw new Error(`DexScreener discovery HTTP ${response.status}`);
+    try {
+      const response = await fetch(endpoint, {
+        headers: { "Accept": "application/json" },
+        signal: AbortSignal.timeout(10000)
+      });
+      if (!response.ok) {
+        lastError = `DexScreener HTTP ${response.status}`;
+        continue;
+      }
+      const rows = await response.json();
+      addresses = [...new Set((Array.isArray(rows) ? rows : [])
+        .filter((row: any) => row?.chainId === "solana" && typeof row?.tokenAddress === "string")
+        .map((row: any) => String(row.tokenAddress))
+        .filter((address: string) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)))].slice(0, 30);
+      if (addresses.length) break;
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : "DexScreener discovery failed";
     }
-    const rows = await response.json();
-    addresses = [...new Set((Array.isArray(rows) ? rows : [])
-      .filter((row: any) => row?.chainId === "solana" && typeof row?.tokenAddress === "string")
-      .map((row: any) => String(row.tokenAddress))
-      .filter((address: string) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)))].slice(0, 30);
-    if (addresses.length) break;
   }
   if (!addresses.length) {
     fallbackRetryAfter = Date.now() + 60000;
+    if (lastError) throw new Error(lastError);
     return [];
   }
   const pools = await fetchManualPools(addresses);
@@ -90,7 +97,6 @@ async function fetchDexScreenerDiscoveryPools(): Promise<MarketPool[]> {
   fallbackRetryAfter = Date.now() + 60000;
   return qualified;
 }
-
 async function fetchTrendingPools(): Promise<MarketPool[]> {
   if (Date.now() - cacheUpdatedAt < 60000 && cachedPools.length) return cachedPools;
   if (scanInFlight) return await scanInFlight;
