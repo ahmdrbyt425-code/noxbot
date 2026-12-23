@@ -23,6 +23,22 @@ button{border:1px solid #2d6383;border-radius:11px;padding:12px 16px;background:
 .call-center-card .call-status{margin-top:12px}
 .call-center-card .call-lock{display:inline-flex;align-items:center;gap:6px;color:#f4cf8a;font-size:12px;border:1px solid #6c5835;border-radius:99px;padding:4px 9px}
 
+/* Account feature pop-out */
+.top-feature-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-inline-start:auto;margin-inline-end:12px}
+.top-feature-nav button{padding:9px 12px;border-radius:11px;font-size:12px;white-space:nowrap}
+.account-feature-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:18px;background:rgba(2,8,16,.82);backdrop-filter:blur(9px)}
+.account-feature-dialog{width:min(1040px,100%);max-height:min(90vh,900px);display:flex;flex-direction:column;overflow:hidden;border:1px solid #2c6387;border-radius:20px;background:linear-gradient(155deg,#0d2034,#071321);box-shadow:0 28px 90px rgba(0,0,0,.55)}
+.account-feature-header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 20px;border-bottom:1px solid #243d56}
+.account-feature-header h2{margin:4px 0 0;font-size:20px}
+.account-feature-close{min-width:40px;padding:8px 12px}
+.account-feature-tabs{display:flex;gap:8px;padding:12px 18px;border-bottom:1px solid #243d56}
+.account-feature-tabs button{padding:10px 14px;border:1px solid #29445e;border-radius:11px;background:#0c1b2c;color:#b9cde0}
+.account-feature-tabs button.active{background:linear-gradient(110deg,#164a69,#12334e);border-color:#35b9ee;color:#fff}
+.account-feature-content{overflow:auto;padding:16px;overscroll-behavior:contain}
+#modalMessagesSlot>#socialNetwork,#modalCallsSlot>#privateCallsPanel{margin:0}
+#modalCallsSlot .call-center-card{width:100%}
+@media(max-width:850px){.top-feature-nav{order:3;width:100%;margin:8px 0 0}.top-feature-nav button{flex:1}.account-feature-backdrop{padding:8px}.account-feature-dialog{max-height:94dvh;border-radius:15px}.account-feature-content{padding:10px}.account-feature-tabs{padding:9px;display:grid;grid-template-columns:1fr 1fr}.account-feature-tabs button{padding:10px 7px;font-size:12px}}
+
 /* Customer workspace */
 .language-control{gap:0}
 .language-orb{width:46px;height:46px;min-width:46px;padding:0;border-radius:50%;display:grid;place-items:center;background:linear-gradient(145deg,#153b59,#0b1c30);border:1px solid #35b9ee;color:#eafaff;font-size:21px;box-shadow:0 0 0 4px rgba(40,181,238,.09),0 8px 22px rgba(0,0,0,.22)}
@@ -62,7 +78,7 @@ html[dir=rtl] .sidebar-link{text-align:right}
 </head>
 <body>
 <main>
-<header class="top"><div class="brand">⚡ NOXBOT <span class="muted">/ MY DASHBOARD</span></div><div class="language-control"><button id="accountLanguageButton" class="language-orb" type="button" aria-label="Change language" title="Change language">🌐</button><select id="accountLanguage" class="language-select language-select-hidden" aria-label="Language"><option value="ar">🇪🇬 العربية</option><option value="en">🇺🇸 English</option><option value="fr">🇫🇷 Français</option><option value="es">🇪🇸 Español</option><option value="de">🇩🇪 Deutsch</option><option value="pt">🇧🇷 Português</option><option value="tr">🇹🇷 Türkçe</option><option value="ru">🇷🇺 Русский</option><option value="zh">🇨🇳 简体中文</option><option value="ja">🇯🇵 日本語</option><option value="ko">🇰🇷 한국어</option><option value="hi">🇮🇳 हिन्दी</option><option value="id">🇮🇩 Bahasa Indonesia</option></select><a href="/" style="color:#9ddfff;text-decoration:none">Trading terminal ↗</a></div></header>
+<header class="top"><div class="brand">⚡ NOXBOT <span class="muted">/ MY DASHBOARD</span></div><nav class="top-feature-nav" aria-label="Account features"><button id="topMessagesButton" class="secondary hidden" type="button">✉ Messages & friends</button><button id="topCallsButton" class="secondary hidden" type="button">◉ Private calls</button></nav><div class="language-control"><button id="accountLanguageButton" class="language-orb" type="button" aria-label="Change language" title="Change language">🌐</button><select id="accountLanguage" class="language-select language-select-hidden" aria-label="Language"><option value="ar">🇪🇬 العربية</option><option value="en">🇺🇸 English</option><option value="fr">🇫🇷 Français</option><option value="es">🇪🇸 Español</option><option value="de">🇩🇪 Deutsch</option><option value="pt">🇧🇷 Português</option><option value="tr">🇹🇷 Türkçe</option><option value="ru">🇷🇺 Русский</option><option value="zh">🇨🇳 简体中文</option><option value="ja">🇯🇵 日本語</option><option value="ko">🇰🇷 한국어</option><option value="hi">🇮🇳 हिन्दी</option><option value="id">🇮🇩 Bahasa Indonesia</option></select><a href="/" style="color:#9ddfff;text-decoration:none">Trading terminal ↗</a></div></header>
 <section class="card call-center-card" id="publicCallsPanel">
   <h2>🌐 Public community calls</h2>
   <p class="muted">Join the shared Noxbot public room by audio or video. Visitors can join without creating an account. Public room conversations are visible to everyone inside; do not share private or sensitive information.</p>
@@ -111,17 +127,7 @@ html[dir=rtl] .sidebar-link{text-align:right}
 <div class="status" id="loginStatus" role="status" aria-live="polite">Create an account or sign in to open your private profile.</div>
 </section>
 <section class="hidden" id="dashboard">
-<div class="card call-center-card" id="privateCallsPanel">
-  <h2>🔒 Private calls</h2>
-  <div class="call-lock">Members only · Sign-in required</div>
-  <p class="call-description">Start a private audio or video call with an accepted Noxbot friend. Invitations are delivered privately, and only the invited account can join. Private call access is checked by the server.</p>
-  <div class="call-actions">
-    <button id="privateVideoCall" type="button">Start private video call</button>
-    <button id="privateAudioCall" class="secondary" type="button">Start private audio call</button>
-    <button id="privateCallsFriends" class="secondary" type="button">Find a friend</button>
-  </div>
-  <div id="privateCallsStatus" class="status call-status" role="status" aria-live="polite">Choose an accepted friend in Messages & friends to start a private call.</div>
-</div>
+
 <div class="card">
 <div class="top"><div><h1>My trading dashboard</h1><div class="muted" id="profile">Signed in</div></div><div class="actions"><span class="badge">PRIVATE ACCOUNT</span><button class="secondary" id="refresh" type="button">Refresh</button><button class="secondary" id="logout" type="button">Sign out</button></div></div>
 <div class="grid">
@@ -149,7 +155,15 @@ html[dir=rtl] .sidebar-link{text-align:right}
 <div class="card"><h2>Trade history</h2><div id="history" class="empty">No closed paper trades yet.</div></div>
 <div class="card"><h2>Recent risk events</h2><div id="events" class="empty">No recent events.</div></div>
 
-<div class="card" id="socialNetwork">
+
+</section>
+</main>
+
+<div id="accountFeatureModal" class="account-feature-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="accountFeatureTitle">
+ <section class="account-feature-dialog">
+  <header class="account-feature-header"><div><div class="muted">NOXBOT · ACCOUNT</div><h2 id="accountFeatureTitle">Messages & friends</h2></div><button id="closeAccountFeatureModal" class="secondary account-feature-close" type="button" aria-label="Close">✕</button></header>
+  <nav class="account-feature-tabs" aria-label="Account sections"><button id="modalMessagesTab" class="active" type="button">✉ Messages & friends</button><button id="modalCallsTab" type="button">◉ Private calls</button></nav>
+  <div class="account-feature-content"><div id="modalMessagesSlot"><div class="card" id="socialNetwork">
 <h2>Community & private messages</h2>
 <div class="muted">Find Noxbot members, manage friend requests, and message accepted friends. Any signed-in Noxbot account can use this area.</div>
 <div class="social-grid" style="margin-top:14px">
@@ -188,9 +202,20 @@ html[dir=rtl] .sidebar-link{text-align:right}
   </div>
   <div id="socialStatus" class="status" role="status" aria-live="polite">Social features are ready after sign-in.</div>
 </div>
+</div></div><div id="modalCallsSlot" class="hidden"><div class="card call-center-card" id="privateCallsPanel">
+  <h2>🔒 Private calls</h2>
+  <div class="call-lock">Members only · Sign-in required</div>
+  <p class="call-description">Start a private audio or video call with an accepted Noxbot friend. Invitations are delivered privately, and only the invited account can join. Private call access is checked by the server.</p>
+  <div class="call-actions">
+    <button id="privateVideoCall" type="button">Start private video call</button>
+    <button id="privateAudioCall" class="secondary" type="button">Start private audio call</button>
+    <button id="privateCallsFriends" class="secondary" type="button">Find a friend</button>
+  </div>
+  <div id="privateCallsStatus" class="status call-status" role="status" aria-live="polite">Choose an accepted friend in Messages & friends to start a private call.</div>
+</div></div></div>
+ </section>
 </div>
-</section>
-</main>
+
 <script type="module">
 import { createAuthClient } from "https://esm.sh/@neon/auth@0.9.0";
 const AUTH_URL = "https://ep-curly-shape-bghamplj.neonauth.c-9.eu-central-1.aws.neon.tech/noxbot/auth";
@@ -372,7 +397,7 @@ async function loadDashboard(){
   renderList("openPositions",data.openPositions,(p)=>p.token_name+" · "+p.bot_id+" · invested "+money(p.invested_usdc),"No open paper positions.");
   renderList("history",data.recentTrades,(p)=>p.token_name+" · "+p.bot_id+" · P/L "+money(p.realized_pnl_usdc)+" · "+(p.close_reason||"closed"),"No closed paper trades yet.");
   renderList("events",data.riskEvents,(e)=>e.event_type+" · "+e.bot_id+" · "+new Date(e.created_at).toLocaleString(),"No recent events.");
-  $("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");$("customerSidebar").classList.remove("hidden");document.querySelector("main").classList.add("account-ready");
+  $("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");$("customerSidebar").classList.remove("hidden");$("topMessagesButton").classList.remove("hidden");$("topCallsButton").classList.remove("hidden");document.querySelector("main").classList.add("account-ready");
   showStatus("Your private dashboard is up to date.","success");
   loadWalletLink().catch(error=>walletLinkStatus(error.message,"error"));
   loadSocial().catch(error=>socialStatus(error.message,"error"));
@@ -446,12 +471,27 @@ $("socialMessageInput").addEventListener("keydown",event=>{if(event.key==="Enter
 $("socialBlockUser").addEventListener("click",async()=>{if(!socialPeer||!confirm("Block this member? They will be removed from your friends and messaging will stop."))return;try{await api("/api/social/block",{method:"POST",body:JSON.stringify({userId:socialPeer.user_id})});socialPeer=null;clearSocialChat();await loadSocial();socialStatus("Member blocked.","success");}catch(error){socialStatus(error.message,"error");}});
 $("socialReportUser").addEventListener("click",async()=>{if(!socialPeer)return;const reason=prompt("Why are you reporting this member?");if(!reason)return;try{await api("/api/social/report",{method:"POST",body:JSON.stringify({userId:socialPeer.user_id,reason})});socialStatus("Report submitted for review.","success");}catch(error){socialStatus(error.message,"error");}});
 
-function accountSidebarTarget(id){
- const target=$(id);if(!target)return;
- target.scrollIntoView({behavior:"smooth",block:"start"});
- document.querySelectorAll(".sidebar-link[data-account-target]").forEach(button=>button.classList.toggle("active",button.dataset.accountTarget===id));
+function openAccountFeature(id){
+ if($("dashboard").classList.contains("hidden")){showStatus("Sign in to use messages and private calls.","error");return;}
+ const messages=id==="socialNetwork"||id==="messages";
+ $("modalMessagesSlot").classList.toggle("hidden",!messages);
+ $("modalCallsSlot").classList.toggle("hidden",messages);
+ $("modalMessagesTab").classList.toggle("active",messages);
+ $("modalCallsTab").classList.toggle("active",!messages);
+ $("accountFeatureTitle").textContent=messages?"Messages & friends":"Private calls";
+ $("accountFeatureModal").classList.remove("hidden");
+ document.body.style.overflow="hidden";
+ if(messages)loadSocial().catch(error=>socialStatus(error.message,"error"));
 }
-document.querySelectorAll(".sidebar-link[data-account-target]").forEach(button=>button.addEventListener("click",()=>accountSidebarTarget(button.dataset.accountTarget)));
+function closeAccountFeature(){$("accountFeatureModal").classList.add("hidden");document.body.style.overflow="";}
+$("topMessagesButton").addEventListener("click",()=>openAccountFeature("socialNetwork"));
+$("topCallsButton").addEventListener("click",()=>openAccountFeature("privateCalls"));
+$("modalMessagesTab").addEventListener("click",()=>openAccountFeature("socialNetwork"));
+$("modalCallsTab").addEventListener("click",()=>openAccountFeature("privateCalls"));
+$("closeAccountFeatureModal").addEventListener("click",closeAccountFeature);
+$("accountFeatureModal").addEventListener("click",event=>{if(event.target===$("accountFeatureModal"))closeAccountFeature();});
+document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!$("accountFeatureModal").classList.contains("hidden"))closeAccountFeature();});
+document.querySelectorAll(".sidebar-link[data-account-target]").forEach(button=>button.addEventListener("click",()=>openAccountFeature(button.dataset.accountTarget)));
 async function startCustomerCall(callType){
  const privateStatus=$("privateCallsStatus");
  const setPrivateStatus=(message,type="")=>{if(privateStatus){privateStatus.textContent=message;privateStatus.className="status call-status "+type;}};
@@ -478,10 +518,10 @@ async function joinIncomingCall(callId){
  try{const call=await api("/api/social/calls/join",{method:"POST",body:JSON.stringify({callId})});popup.location.href=call.joinUrl;socialStatus("Joining private "+call.callType+" call…","success");await loadSocial();}
  catch(error){popup.close();socialStatus(error.message||"This call invitation is no longer available.","error");}
 }
-$("sidebarVideoCall").addEventListener("click",()=>startCustomerCall("video"));
+$("sidebarVideoCall").addEventListener("click",()=>openAccountFeature("privateCalls"));
 $("privateVideoCall").addEventListener("click",()=>startCustomerCall("video"));
 $("privateAudioCall").addEventListener("click",()=>startCustomerCall("audio"));
-$("privateCallsFriends").addEventListener("click",()=>accountSidebarTarget("socialNetwork"));
+$("privateCallsFriends").addEventListener("click",()=>openAccountFeature("socialNetwork"));
 $("socialVideoCall").addEventListener("click",()=>startCustomerCall("video"));
 $("socialAudioCall").addEventListener("click",()=>startCustomerCall("audio"));
 async function copyTextToClipboard(value){
@@ -605,6 +645,7 @@ $("logout").addEventListener("click",async()=>{
     $("dashboard").classList.add("hidden");
     $("loginPanel").classList.remove("hidden");
     $("customerSidebar").classList.add("hidden");
+    $("topMessagesButton").classList.add("hidden");$("topCallsButton").classList.add("hidden");closeAccountFeature();
     document.querySelector("main").classList.remove("account-ready");
     showStatus("You have signed out.","success");
   }catch(error){
@@ -708,6 +749,19 @@ Object.assign(phrases,{
 "Accept":["قبول","Accept","Accepter","Aceptar","Annehmen","Aceitar","Kabul et","Принять","接受","承認","수락","स्वीकार करें","Terima"],
 "Decline":["رفض","Decline","Refuser","Rechazar","Ablehnen","Recusar","Reddet","Отклонить","拒绝","拒否","거절","अस्वीकार करें","Tolak"]
 });
+Object.assign(phrases,{
+"✉ Messages & friends":["✉ الرسائل والأصدقاء","✉ Messages & friends","✉ Messages et amis","✉ Mensajes y amigos","✉ Nachrichten & Freunde","✉ Mensagens e amigos","✉ Mesajlar ve arkadaşlar","✉ Сообщения и друзья","✉ 消息与好友","✉ メッセージと友達","✉ 메시지 및 친구","✉ संदेश और मित्र","✉ Pesan & teman"],
+"◉ Private calls":["◉ المكالمات الخاصة","◉ Private calls","◉ Appels privés","◉ Llamadas privadas","◉ Private Anrufe","◉ Chamadas privadas","◉ Özel aramalar","◉ Частные звонки","◉ 私人通话","◉ プライベート通話","◉ 비공개 통화","◉ निजी कॉल","◉ Panggilan pribadi"],
+"Private calls":["المكالمات الخاصة","Private calls","Appels privés","Llamadas privadas","Private Anrufe","Chamadas privadas","Özel aramalar","Частные звонки","私人通话","プライベート通話","비공개 통화","निजी कॉल","Panggilan pribadi"],
+"Members only · Sign-in required":["للمشتركين المسجلين فقط · يتطلب تسجيل الدخول","Members only · Sign-in required","Membres uniquement · Connexion requise","Solo miembros · Se requiere iniciar sesión","Nur Mitglieder · Anmeldung erforderlich","Somente membros · É necessário entrar","Yalnızca üyeler · Giriş gerekli","Только участники · Требуется вход","仅限成员 · 需要登录","メンバー限定 · ログインが必要","회원 전용 · 로그인 필요","केवल सदस्य · साइन इन आवश्यक","Khusus anggota · Harus masuk"],
+"Start a private audio or video call with an accepted Noxbot friend. Invitations are delivered privately, and only the invited account can join. Private call access is checked by the server.":["ابدأ مكالمة صوتية أو مرئية خاصة مع صديق مقبول في Noxbot. تُرسل الدعوات بشكل خاص ولا يمكن الانضمام إلا للحساب المدعو. يتحقق الخادم من صلاحية الدخول.","Start a private audio or video call with an accepted Noxbot friend. Invitations are delivered privately, and only the invited account can join. Private call access is checked by the server.","Lancez un appel audio ou vidéo privé avec un ami Noxbot accepté. Les invitations sont envoyées en privé et seul le compte invité peut rejoindre. L’accès est vérifié par le serveur.","Inicia una llamada privada de audio o vídeo con un amigo aceptado de Noxbot. Las invitaciones se envían en privado y solo puede entrar la cuenta invitada. El servidor verifica el acceso.","Starte einen privaten Audio- oder Videoanruf mit einem bestätigten Noxbot-Freund. Einladungen werden privat gesendet; nur das eingeladene Konto kann teilnehmen. Der Server prüft den Zugriff.","Inicie uma chamada privada de áudio ou vídeo com um amigo aceito no Noxbot. Os convites são enviados em privado e apenas a conta convidada pode entrar. O servidor verifica o acesso.","Kabul edilmiş bir Noxbot arkadaşınla özel sesli veya görüntülü arama başlat. Davetler özel gönderilir ve yalnızca davet edilen hesap katılabilir. Erişimi sunucu denetler.","Начните частный аудио- или видеозвонок с принятым другом Noxbot. Приглашения отправляются лично, присоединиться может только приглашённый аккаунт. Доступ проверяет сервер.","与已接受的 Noxbot 好友发起私人语音或视频通话。邀请将私下发送，只有受邀账户可以加入。服务器会验证访问权限。","承認済みのNoxbotの友達と音声またはビデオのプライベート通話を開始します。招待は非公開で送信され、招待されたアカウントのみ参加できます。アクセスはサーバーで確認されます。","수락한 Noxbot 친구와 비공개 음성 또는 영상 통화를 시작하세요. 초대는 비공개로 전송되며 초대된 계정만 참여할 수 있습니다. 서버가 접근 권한을 확인합니다.","स्वीकृत Noxbot मित्र के साथ निजी ऑडियो या वीडियो कॉल शुरू करें। आमंत्रण निजी रूप से भेजे जाते हैं और केवल आमंत्रित खाता ही जुड़ सकता है। सर्वर पहुंच की जांच करता है।","Mulai panggilan audio atau video pribadi dengan teman Noxbot yang diterima. Undangan dikirim secara pribadi dan hanya akun yang diundang yang dapat bergabung. Akses diperiksa oleh server."],
+"Start private video call":["بدء مكالمة فيديو خاصة","Start private video call","Démarrer un appel vidéo privé","Iniciar videollamada privada","Privaten Videoanruf starten","Iniciar chamada de vídeo privada","Özel görüntülü arama başlat","Начать частный видеозвонок","开始私人视频通话","プライベートビデオ通話を開始","비공개 영상 통화 시작","निजी वीडियो कॉल शुरू करें","Mulai panggilan video pribadi"],
+"Start private audio call":["بدء مكالمة صوتية خاصة","Start private audio call","Démarrer un appel audio privé","Iniciar llamada de audio privada","Privaten Audioanruf starten","Iniciar chamada de áudio privada","Özel sesli arama başlat","Начать частный аудиозвонок","开始私人语音通话","プライベート音声通話を開始","비공개 음성 통화 시작","निजी ऑडियो कॉल शुरू करें","Mulai panggilan audio pribadi"],
+"Find a friend":["البحث عن صديق","Find a friend","Trouver un ami","Buscar un amigo","Freund finden","Encontrar um amigo","Arkadaş bul","Найти друга","查找好友","友達を探す","친구 찾기","मित्र खोजें","Cari teman"],
+"Choose an accepted friend in Messages & friends to start a private call.":["اختر صديقًا مقبولًا من قسم الرسائل والأصدقاء لبدء مكالمة خاصة.","Choose an accepted friend in Messages & friends to start a private call.","Choisissez un ami accepté dans Messages et amis pour démarrer un appel privé.","Elige un amigo aceptado en Mensajes y amigos para iniciar una llamada privada.","Wähle unter Nachrichten & Freunde einen bestätigten Freund für einen privaten Anruf.","Escolha um amigo aceito em Mensagens e amigos para iniciar uma chamada privada.","Özel arama başlatmak için Mesajlar ve arkadaşlar bölümünden kabul edilmiş bir arkadaş seçin.","Выберите принятого друга в разделе «Сообщения и друзья», чтобы начать частный звонок.","在“消息与好友”中选择已接受的好友以开始私人通话。","「メッセージと友達」で承認済みの友達を選択してプライベート通話を開始してください。","메시지 및 친구에서 수락한 친구를 선택해 비공개 통화를 시작하세요.","निजी कॉल शुरू करने के लिए संदेश और मित्रों में स्वीकृत मित्र चुनें।","Pilih teman yang diterima di Pesan & teman untuk memulai panggilan pribadi."],
+"Close":["إغلاق","Close","Fermer","Cerrar","Schließen","Fechar","Kapat","Закрыть","关闭","閉じる","닫기","बंद करें","Tutup"]
+});
+
 Object.assign(phrases,{
 "Email & Solana wallet":["البريد الإلكتروني ومحفظة Solana","Email & Solana wallet"],
 "Connect a wallet to this verified email profile. Both the email session and a wallet signature are required. Linking does not move funds or enable live trading.":["اربط محفظة بهذا الملف الشخصي بعد توثيق البريد. يتطلب الربط جلسة البريد وتوقيع المحفظة معًا. الربط لا ينقل الأموال ولا يفعّل التداول الحقيقي.","Connect a wallet to this verified email profile. Both the email session and a wallet signature are required. Linking does not move funds or enable live trading."],
