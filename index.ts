@@ -1,5 +1,6 @@
 import { getMultiBotSnapshot, updateMultiBotSettings } from "./multiBotEngine.ts";
 import { marketReconnectDelayMs } from "./marketReconnect.ts";
+import { OWNER_PAGE } from "./ownerPage.ts";
 import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction, clusterApiUrl } from "npm:@solana/web3.js@1.95.8";
 import { Buffer } from "node:buffer";
 
@@ -954,6 +955,10 @@ async function auditAdminAction(action: string, details: Record<string, unknown>
 
 Deno.serve({ port: PORT }, async (req: Request) => {
   const url = new URL(req.url);
+
+  if (url.pathname === "/owner" || url.pathname === "/owner/") {
+    return new Response(OWNER_PAGE, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+  }
 
   // Same-origin reverse proxy for the separately deployed collective service.
   const collectiveApiPaths = new Set([
