@@ -31,10 +31,14 @@ button{border:1px solid #2d6383;border-radius:11px;padding:12px 16px;background:
 <label>Email verification code<input id="emailOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Enter code from your email" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #2d6383;background:#091423;color:#f3f7ff;font:inherit"></label>
 <button id="verifyEmailOtp" class="secondary" type="button" style="margin-top:10px">Verify email</button>
 </div>
+<div id="emailOtpPanel" class="hidden" style="margin-top:12px">
+<label>Email verification code<input id="emailOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Enter code from your email" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #2d6383;background:#091423;color:#f3f7ff;font:inherit"></label>
+<button id="verifyEmailOtp" class="secondary" type="button" style="margin-top:10px">Verify email</button>
+</div>
 <div class="actions">
 <button id="emailLogin" type="button">Sign in</button>
 <button id="emailRegister" class="secondary" type="button">Create account</button>
-<button id="forgotPassword" class="secondary" type="button">Forgot password?</button>
+
 </div>
 <div class="status" id="loginStatus" role="status" aria-live="polite">Enter your email and password to continue.</div>
 </section>
@@ -69,15 +73,14 @@ const showStatus = (message, type="") => { $("loginStatus").textContent=message;
 function setMode(mode){
   authMode=mode;
   $("nameField").classList.toggle("hidden",mode!=="signup");
-  $("emailLogin").classList.toggle("hidden",mode==="signup");
+  $("emailLogin").classList.remove("hidden");
   $("emailRegister").classList.toggle("hidden",mode==="signup");
   $("accountPassword").setAttribute("autocomplete",mode==="signup"?"new-password":"current-password");
   $("emailLogin").textContent=mode==="signup"?"Create account":"Sign in";
   $("emailRegister").textContent=mode==="signup"?"Back to sign in":"Create account";
-  $("forgotPassword").classList.toggle("hidden",mode==="signup");
 }
 function validateStrongPassword(value){
-  return value.length>=12 && /[a-z]/.test(value) && /[A-Z]/.test(value) && /\\d/.test(value) && /[^A-Za-z0-9]/.test(value);
+  return value.length>=12 && /[a-z]/.test(value) && /[A-Z]/.test(value) && /[0-9]/.test(value) && /[^A-Za-z0-9]/.test(value);
 }
 async function getBearer(){
   const result = await auth.token();
@@ -134,8 +137,8 @@ $("emailLogin").addEventListener("click",async()=>{
       const name=$("accountName").value.trim();
       const result=await auth.signUp.email({email,password,name:name||email.split("@")[0]});
       if(result.error) throw result.error;
-      showStatus("Account created. Check your email for the verification code, then sign in.","success");
-      setMode("signin");
+      $("emailOtpPanel").classList.remove("hidden");
+      showStatus("Account created. Enter the verification code sent to your email.","success");
       return;
     }
     const result=await auth.signIn.email({email,password});
@@ -145,8 +148,22 @@ $("emailLogin").addEventListener("click",async()=>{
   finally{$("emailLogin").disabled=false;}
 });
 $("emailRegister").addEventListener("click",()=>{
-  if(authMode==="signup"){setMode("signin");showStatus("Enter your email and password to sign in.");}
-  else {setMode("signup");showStatus("Create an account with a strong password. Email verification is required.");}
+  setMode("signup");
+  showStatus("Create an account with a strong password. Email verification is required.");
+});
+$("verifyEmailOtp").addEventListener("click",async()=>{
+  const email=$("accountEmail").value.trim(),otp=$("emailOtp").value.trim();
+  if(!email||!otp){showStatus("Enter your email and verification code.","error");return;}
+  $("verifyEmailOtp").disabled=true;
+  try{
+    const result=await auth.emailOtp.verifyEmail({email,otp});
+    if(result.error) throw result.error;
+    $("emailOtpPanel").classList.add("hidden");
+    const login=await auth.signIn.email({email,password:$("accountPassword").value});
+    if(login.error) throw login.error;
+    await getBearer();await loadDashboard();
+  }catch(error){showStatus(error.message||"Email verification failed.","error");}
+  finally{$("verifyEmailOtp").disabled=false;}
 });
 $("refresh").addEventListener("click",async()=>{try{await loadDashboard();}catch(error){showStatus(error.message,"error");}});
 $("logout").addEventListener("click",async()=>{await auth.signOut();bearer="";$("dashboard").classList.add("hidden");$("loginPanel").classList.remove("hidden");showStatus("You have signed out.");});
