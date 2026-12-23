@@ -20,10 +20,19 @@ button{border:1px solid #2d6383;border-radius:11px;padding:12px 16px;background:
 <header class="top"><div class="brand">⚡ NOXBOT <span class="muted">/ MY DASHBOARD</span></div><div class="language-control"><label for="accountLanguage">🌐 Language / اللغة</label><select id="accountLanguage" class="language-select"><option value="ar">🇪🇬 العربية</option><option value="en">🇺🇸 English</option><option value="fr">🇫🇷 Français</option><option value="es">🇪🇸 Español</option><option value="de">🇩🇪 Deutsch</option><option value="pt">🇧🇷 Português</option><option value="tr">🇹🇷 Türkçe</option><option value="ru">🇷🇺 Русский</option><option value="zh">🇨🇳 简体中文</option><option value="ja">🇯🇵 日本語</option><option value="ko">🇰🇷 한국어</option><option value="hi">🇮🇳 हिन्दी</option><option value="id">🇮🇩 Bahasa Indonesia</option></select><a href="/" style="color:#9ddfff;text-decoration:none">Trading terminal ↗</a></div></header>
 <section class="card" id="loginPanel">
 <h1>Your personal Noxbot account</h1>
-<p class="muted">Create a private dashboard with Google. No deposit or wallet connection is required to explore market analysis and paper trading.</p>
-<div class="actions"><button id="googleLogin" type="button">Continue with Google</button></div>
-<div class="status warning" id="oauthNotice">Google sign-in is enabled. For reliable public production use, configure your own Google OAuth Client ID and Client Secret in Neon Auth; Neon shared credentials are for development and pre-production only.</div>
-<div class="status" id="loginStatus" role="status" aria-live="polite">You are signed out.</div>
+<p class="muted">Create a private dashboard using your email address and a strong password. No deposit or wallet connection is required to explore market analysis and paper trading.</p>
+<div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
+<label>Email address<input id="accountEmail" type="email" autocomplete="email" required placeholder="you@gmail.com" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #2d6383;background:#091423;color:#f3f7ff;font:inherit"></label>
+<label id="nameField" class="hidden">Your name<input id="accountName" type="text" autocomplete="name" placeholder="Your name" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #2d6383;background:#091423;color:#f3f7ff;font:inherit"></label>
+<label>Password<input id="accountPassword" type="password" autocomplete="current-password" required minlength="12" placeholder="At least 12 characters" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #2d6383;background:#091423;color:#f3f7ff;font:inherit"></label>
+</div>
+<p class="muted" id="passwordRules">Use 12+ characters with uppercase, lowercase, a number, and a symbol.</p>
+<div class="actions">
+<button id="emailLogin" type="button">Sign in</button>
+<button id="emailRegister" class="secondary" type="button">Create account</button>
+<button id="forgotPassword" class="secondary" type="button">Forgot password?</button>
+</div>
+<div class="status" id="loginStatus" role="status" aria-live="polite">Enter your email and password to continue.</div>
 </section>
 <section class="hidden" id="dashboard">
 <div class="card">
@@ -36,7 +45,7 @@ button{border:1px solid #2d6383;border-radius:11px;padding:12px 16px;background:
 <div class="stat"><span>Closed trades</span><b id="closedCount">0</b></div>
 <div class="stat"><span>Account type</span><b style="font-size:16px">Paper only</b></div>
 </div>
-<div class="status warning">This account uses simulated funds only. Google sign-in does not create a wallet, accept deposits, authorize withdrawals, or enable real-money trading.</div>
+<div class="status warning">This account uses simulated funds only. Email sign-in does not create a wallet, accept deposits, authorize withdrawals, or enable real-money trading.</div>
 </div>
 <div class="card"><h2>Five strategy bots</h2><div class="muted" style="margin-bottom:12px">The five bots analyze the same Solana market in parallel. Their paper accounts and results remain isolated to your account.</div><div class="bot-grid" id="bots"></div></div>
 <div class="card"><h2>Open positions</h2><div id="openPositions" class="empty">No open paper positions.</div></div>
@@ -46,15 +55,26 @@ button{border:1px solid #2d6383;border-radius:11px;padding:12px 16px;background:
 </main>
 <script type="module">
 import { createAuthClient } from "https://esm.sh/@neon/auth";
-const GOOGLE_OAUTH_PRODUCTION_READY = true;
 const AUTH_URL = "https://ep-curly-shape-bghamplj.neonauth.c-9.eu-central-1.aws.neon.tech/noxbot/auth";
 const auth = createAuthClient(AUTH_URL);
 const $ = id => document.getElementById(id);
 let bearer = "";
+let authMode = "signin";
 const money = value => "$" + Number(value || 0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 const showStatus = (message, type="") => { $("loginStatus").textContent=message; $("loginStatus").className="status "+type; };
-$("googleLogin").disabled = !GOOGLE_OAUTH_PRODUCTION_READY;
-if (!GOOGLE_OAUTH_PRODUCTION_READY) showStatus("Google sign-in is available. If Google rejects this production sign-in, Noxbot must be configured with its own Google OAuth Client ID and Client Secret in Neon Auth.");
+function setMode(mode){
+  authMode=mode;
+  $("nameField").classList.toggle("hidden",mode!=="signup");
+  $("emailLogin").classList.toggle("hidden",mode==="signup");
+  $("emailRegister").classList.toggle("hidden",mode==="signup");
+  $("accountPassword").setAttribute("autocomplete",mode==="signup"?"new-password":"current-password");
+  $("emailLogin").textContent=mode==="signup"?"Create account":"Sign in";
+  $("emailRegister").textContent=mode==="signup"?"Back to sign in":"Create account";
+  $("forgotPassword").classList.toggle("hidden",mode==="signup");
+}
+function validateStrongPassword(value){
+  return value.length>=12 && /[a-z]/.test(value) && /[A-Z]/.test(value) && /\\d/.test(value) && /[^A-Za-z0-9]/.test(value);
+}
 async function getBearer(){
   const result = await auth.token();
   if(result.error || !result.data?.token) throw new Error(result.error?.message || "Could not obtain a secure account token.");
@@ -83,13 +103,13 @@ async function loadDashboard(){
   $("pnl").textContent=money(accounts.reduce((s,a)=>s+Number(a.realizedPnlUsdc||0),0));
   $("openCount").textContent=String(data.openPositions?.length||0);
   $("closedCount").textContent=String(data.recentTrades?.length||0);
-  $("profile").textContent="Private Google account · "+(data.accountType||"Paper trading");
+  $("profile").textContent="Private email account · "+(data.accountType||"Paper trading");
   const botNames={volatility:"Volatility Hunter",momentum:"Momentum",scalper:"Scalper",breakout:"Breakout",meme:"Meme Scanner"};
   const bots=$("bots");bots.replaceChildren();
   for(const account of accounts){const card=document.createElement("div");card.className="bot";const name=document.createElement("strong");name.textContent=botNames[account.botId]||account.botId;const details=document.createElement("small");details.textContent="Cash "+money(account.cashBalanceUsdc)+" · P/L "+money(account.realizedPnlUsdc);card.append(name,details);bots.append(card);}
   renderList("openPositions",data.openPositions,(p)=>p.token_name+" · "+p.bot_id+" · invested "+money(p.invested_usdc),"No open paper positions.");
   renderList("history",data.recentTrades,(p)=>p.token_name+" · "+p.bot_id+" · P/L "+money(p.realized_pnl_usdc)+" · "+(p.close_reason||"closed"),"No closed paper trades yet.");
-  renderList("events",data.riskEvents,(e)=>e.event_type+" · "+e.bot_id+" · "+new Date(e.created_at).toLocaleString(),"No recent risk events.");
+  renderList("events",data.riskEvents,(e)=>e.event_type+" · "+e.bot_id+" · "+new Date(e.created_at).toLocaleString(),"No recent events.");
   $("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");
   showStatus("Your private dashboard is up to date.","success");
 }
@@ -100,16 +120,44 @@ async function restoreSession(){
     if(result.data?.user){await getBearer();await loadDashboard();}
   }catch(error){showStatus(error.message||"Sign in to load your dashboard.","error");}
 }
-$("googleLogin").addEventListener("click",async()=>{
-  $("googleLogin").disabled=true;showStatus("Connecting securely to Google…");
+$("emailLogin").addEventListener("click",async()=>{
+  const email=$("accountEmail").value.trim(),password=$("accountPassword").value;
+  if(!email||!password){showStatus("Enter your email address and password.","error");return;}
+  $("emailLogin").disabled=true;showStatus("Signing in securely…");
   try{
-    const result=await auth.signIn.social({provider:"google",callbackURL:location.origin+"/account"});
+    if(authMode==="signup"){
+      if(!validateStrongPassword(password)) throw new Error("Use at least 12 characters, including uppercase, lowercase, a number, and a symbol.");
+      const name=$("accountName").value.trim();
+      const result=await auth.signUp.email({email,password,name:name||email.split("@")[0]});
+      if(result.error) throw result.error;
+      showStatus("Account created. Check your email for the verification code, then sign in.","success");
+      setMode("signin");
+      return;
+    }
+    const result=await auth.signIn.email({email,password});
     if(result.error) throw result.error;
-  }catch(error){showStatus(error.message||"Google sign-in is not configured yet.","error");}
-  finally{$("googleLogin").disabled=false;}
+    await getBearer();await loadDashboard();
+  }catch(error){showStatus(error.message||"Email sign-in failed.","error");}
+  finally{$("emailLogin").disabled=false;}
+});
+$("emailRegister").addEventListener("click",()=>{
+  if(authMode==="signup"){setMode("signin");showStatus("Enter your email and password to sign in.");}
+  else {setMode("signup");showStatus("Create an account with a strong password. Email verification is required.");}
+});
+$("forgotPassword").addEventListener("click",async()=>{
+  const email=$("accountEmail").value.trim();
+  if(!email){showStatus("Enter your email address first.","error");return;}
+  $("forgotPassword").disabled=true;
+  try{
+    const result=await auth.requestPasswordReset({email,redirectTo:location.origin+"/account"});
+    if(result.error) throw result.error;
+    showStatus("If the account exists, a password-reset email has been sent.","success");
+  }catch(error){showStatus(error.message||"Could not request a password reset.","error");}
+  finally{$("forgotPassword").disabled=false;}
 });
 $("refresh").addEventListener("click",async()=>{try{await loadDashboard();}catch(error){showStatus(error.message,"error");}});
 $("logout").addEventListener("click",async()=>{await auth.signOut();bearer="";$("dashboard").classList.add("hidden");$("loginPanel").classList.remove("hidden");showStatus("You have signed out.");});
+setMode("signin");
 restoreSession();
 </script>
 
@@ -120,8 +168,15 @@ const phrases={
 "MY DASHBOARD":["لوحة التحكم","MY DASHBOARD","MON TABLEAU DE BORD","MI PANEL","MEIN DASHBOARD","MEU PAINEL","PANELİM","МОЯ ПАНЕЛЬ","我的仪表板","マイダッシュボード","내 대시보드","मेरा डैशबोर्ड","DASHBOARD SAYA"],
 "Trading terminal ↗":["منصة التداول ↗","Trading terminal ↗","Terminal de trading ↗","Terminal de trading ↗","Trading-Terminal ↗","Terminal de negociação ↗","İşlem terminali ↗","Торговый терминал ↗","交易终端 ↗","取引ターミナル ↗","거래 터미널 ↗","ट्रेडिंग टर्मिनल ↗","Terminal trading ↗"],
 "Your personal Noxbot account":["حسابك الشخصي في Noxbot","Your personal Noxbot account","Votre compte Noxbot personnel","Tu cuenta personal de Noxbot","Dein persönliches Noxbot-Konto","Sua conta pessoal Noxbot","Kişisel Noxbot hesabınız","Ваш личный аккаунт Noxbot","您的 Noxbot 个人账户","Noxbot個人アカウント","Noxbot 개인 계정","आपका व्यक्तिगत Noxbot खाता","Akun Noxbot pribadi Anda"],
-"Create a private dashboard with Google. No deposit or wallet connection is required to explore market analysis and paper trading.":["أنشئ لوحة تحكم خاصة باستخدام Google. لا يلزم إيداع أو ربط محفظة لاستكشاف تحليل السوق والتداول الورقي.","Create a private dashboard with Google. No deposit or wallet connection is required to explore market analysis and paper trading.","Créez un tableau de bord privé avec Google. Aucun dépôt ni portefeuille n’est requis pour explorer l’analyse du marché et le trading simulé.","Crea un panel privado con Google. No se requiere depósito ni conexión de billetera para explorar el análisis y el trading simulado.","Erstelle ein privates Dashboard mit Google. Für Marktanalysen und Paper-Trading sind weder Einzahlung noch Wallet-Verbindung nötig.","Crie um painel privado com o Google. Não é necessário depósito nem conexão de carteira para explorar análises e operações simuladas.","Google ile özel bir panel oluşturun. Piyasa analizi ve sanal işlemler için para yatırmanız veya cüzdan bağlamanız gerekmez.","Создайте личную панель через Google. Для анализа рынка и бумажной торговли не нужны депозит или подключение кошелька.","使用 Google 创建私人仪表板。查看市场分析和模拟交易无需存款或连接钱包。","Googleでプライベートダッシュボードを作成。市場分析やペーパートレードに入金やウォレット接続は不要です。","Google로 개인 대시보드를 만드세요. 시장 분석과 모의 거래에는 입금이나 지갑 연결이 필요하지 않습니다.","Google से निजी डैशबोर्ड बनाएँ। बाज़ार विश्लेषण और पेपर ट्रेडिंग के लिए जमा या वॉलेट कनेक्शन आवश्यक नहीं है。","Buat dashboard pribadi dengan Google. Tidak perlu deposit atau menghubungkan dompet untuk analisis pasar dan paper trading."],
-"Continue with Google":["المتابعة باستخدام Google","Continue with Google","Continuer avec Google","Continuar con Google","Mit Google fortfahren","Continuar com o Google","Google ile devam et","Продолжить с Google","使用 Google 继续","Googleで続行","Google로 계속","Google से जारी रखें","Lanjutkan dengan Google"],
+"Create a private dashboard using your email address and a strong password. No deposit or wallet connection is required to explore market analysis and paper trading.":["أنشئ لوحة تحكم خاصة باستخدام Google. لا يلزم إيداع أو ربط محفظة لاستكشاف تحليل السوق والتداول الورقي.","Create a private dashboard using your email address and a strong password. No deposit or wallet connection is required to explore market analysis and paper trading.","Créez un tableau de bord privé avec Google. Aucun dépôt ni portefeuille n’est requis pour explorer l’analyse du marché et le trading simulé.","Crea un panel privado con Google. No se requiere depósito ni conexión de billetera para explorar el análisis y el trading simulado.","Erstelle ein privates Dashboard mit Google. Für Marktanalysen und Paper-Trading sind weder Einzahlung noch Wallet-Verbindung nötig.","Crie um painel privado com o Google. Não é necessário depósito nem conexão de carteira para explorar análises e operações simuladas.","Google ile özel bir panel oluşturun. Piyasa analizi ve sanal işlemler için para yatırmanız veya cüzdan bağlamanız gerekmez.","Создайте личную панель через Google. Для анализа рынка и бумажной торговли не нужны депозит или подключение кошелька.","使用 Google 创建私人仪表板。查看市场分析和模拟交易无需存款或连接钱包。","Googleでプライベートダッシュボードを作成。市場分析やペーパートレードに入金やウォレット接続は不要です。","Google로 개인 대시보드를 만드세요. 시장 분석과 모의 거래에는 입금이나 지갑 연결이 필요하지 않습니다.","Google से निजी डैशबोर्ड बनाएँ। बाज़ार विश्लेषण और पेपर ट्रेडिंग के लिए जमा या वॉलेट कनेक्शन आवश्यक नहीं है。","Buat dashboard pribadi dengan Google. Tidak perlu deposit atau menghubungkan dompet untuk analisis pasar dan paper trading."],
+"Sign in": ["تسجيل الدخول","Sign in"],
+ "Create account": ["إنشاء حساب","Create account"],
+ "Forgot password?": ["نسيت كلمة المرور؟","Forgot password?"],
+ "Email address": ["البريد الإلكتروني","Email address"],
+ "Password": ["كلمة المرور","Password"],
+ "Your name": ["اسمك","Your name"],
+ "Use 12+ characters with uppercase, lowercase, a number, and a symbol.": ["استخدم 12 حرفًا على الأقل مع حرف كبير وصغير ورقم ورمز.","Use 12+ characters with uppercase, lowercase, a number, and a symbol."],
+ "Continue with Google":["المتابعة باستخدام Google","Continue with Google","Continuer avec Google","Continuar con Google","Mit Google fortfahren","Continuar com o Google","Google ile devam et","Продолжить с Google","使用 Google 继续","Googleで続行","Google로 계속","Google से जारी रखें","Lanjutkan dengan Google"],
 "You are signed out.":["لم تسجل الدخول بعد.","You are signed out.","Vous êtes déconnecté.","Has cerrado sesión.","Sie sind abgemeldet.","Você saiu da conta.","Oturumunuz kapalı.","Вы вышли из системы.","您已退出登录。","ログアウトしています。","로그아웃되었습니다.","आप लॉग आउट हैं।","Anda telah keluar."],
 "My trading dashboard":["لوحة التداول الخاصة بي","My trading dashboard","Mon tableau de trading","Mi panel de trading","Mein Trading-Dashboard","Meu painel de negociação","İşlem panelim","Моя торговая панель","我的交易仪表板","マイトレードダッシュボード","내 거래 대시보드","मेरा ट्रेडिंग डैशबोर्ड","Dashboard trading saya"],
 "PRIVATE ACCOUNT":["حساب خاص","PRIVATE ACCOUNT","COMPTE PRIVÉ","CUENTA PRIVADA","PRIVATES KONTO","CONTA PRIVADA","ÖZEL HESAP","ЛИЧНЫЙ АККАУНТ","私人账户","プライベートアカウント","개인 계정","निजी खाता","AKUN PRIBADI"],
@@ -144,11 +199,12 @@ const phrases={
 "No recent events.":["لا توجد أحداث حديثة.","No recent events.","Aucun événement récent.","No hay eventos recientes.","Keine aktuellen Ereignisse.","Nenhum evento recente.","Yakın zamanda olay yok.","Нет недавних событий.","没有近期事件。","最近のイベントはありません。","최근 이벤트가 없습니다.","हाल की कोई घटना नहीं है।","Tidak ada peristiwa terbaru."],
 "Loading your private account…":["جارٍ تحميل حسابك الخاص…","Loading your private account…","Chargement de votre compte privé…","Cargando tu cuenta privada…","Ihr privates Konto wird geladen…","Carregando sua conta privada…","Özel hesabınız yükleniyor…","Загрузка личного аккаунта…","正在加载您的私人账户…","個人アカウントを読み込み中…","개인 계정을 불러오는 중…","आपका निजी खाता लोड हो रहा है…","Memuat akun pribadi Anda…"],
 "Your private dashboard is up to date.":["تم تحديث لوحة تحكمك الخاصة.","Your private dashboard is up to date.","Votre tableau de bord privé est à jour.","Tu panel privado está actualizado.","Dein privates Dashboard ist aktuell.","Seu painel privado está atualizado.","Özel paneliniz güncel.","Личная панель обновлена.","您的私人仪表板已更新。","個人ダッシュボードは最新です。","개인 대시보드가 최신 상태입니다.","आपका निजी डैशबोर्ड अद्यतित है।","Dashboard pribadi Anda sudah diperbarui."],
-"Connecting securely to Google…":["جارٍ الاتصال الآمن بـ Google…","Connecting securely to Google…","Connexion sécurisée à Google…","Conectando de forma segura con Google…","Sichere Verbindung zu Google…","Conectando com segurança ao Google…","Google'a güvenli bağlantı kuruluyor…","Безопасное подключение к Google…","正在安全连接 Google…","Googleに安全に接続中…","Google에 안전하게 연결 중…","Google से सुरक्षित रूप से कनेक्ट हो रहा है…","Menghubungkan ke Google dengan aman…"],
+"Signing in securely…": ["جارٍ تسجيل الدخول بأمان…","Signing in securely…"],
+ "Connecting securely to Google…":["جارٍ الاتصال الآمن بـ Google…","Connecting securely to Google…","Connexion sécurisée à Google…","Conectando de forma segura con Google…","Sichere Verbindung zu Google…","Conectando com segurança ao Google…","Google'a güvenli bağlantı kuruluyor…","Безопасное подключение к Google…","正在安全连接 Google…","Googleに安全に接続中…","Google에 안전하게 연결 중…","Google से सुरक्षित रूप से कनेक्ट हो रहा है…","Menghubungkan ke Google dengan aman…"],
 "Google sign-in is enabled. For reliable public production use, configure your own Google OAuth Client ID and Client Secret in Neon Auth; Neon shared credentials are for development and pre-production only.":["تسجيل Google متاح برمجيًا. لاستخدامه الفعلي في الإنتاج، يجب إعداد Client ID وClient Secret خاصين بالموقع في Neon Auth؛ بيانات Neon المشتركة للتطوير والاختبار فقط.","Google sign-in is enabled. For reliable public production use, configure your own Google OAuth Client ID and Client Secret in Neon Auth; Neon shared credentials are for development and pre-production only."],
-"This account uses simulated funds only. Google sign-in does not create a wallet, accept deposits, authorize withdrawals, or enable real-money trading.":["يستخدم هذا الحساب أموالًا افتراضية فقط. تسجيل Google لا ينشئ محفظة ولا يقبل الإيداعات ولا يصرّح بالسحب أو التداول بأموال حقيقية.","This account uses simulated funds only. Google sign-in does not create a wallet, accept deposits, authorize withdrawals, or enable real-money trading."],
+"This account uses simulated funds only. Email sign-in does not create a wallet, accept deposits, authorize withdrawals, or enable real-money trading.":["يستخدم هذا الحساب أموالًا افتراضية فقط. تسجيل Google لا ينشئ محفظة ولا يقبل الإيداعات ولا يصرّح بالسحب أو التداول بأموال حقيقية.","This account uses simulated funds only. Email sign-in does not create a wallet, accept deposits, authorize withdrawals, or enable real-money trading."],
 "The five bots analyze the same Solana market in parallel. Their paper accounts and results remain isolated to your account.":["تحلل البوتات الخمسة سوق Solana نفسه بالتوازي. وتظل حساباتها الافتراضية ونتائجها معزولة داخل حسابك.","The five bots analyze the same Solana market in parallel. Their paper accounts and results remain isolated to your account."],
-"Private Google account · " : ["حساب Google خاص · ","Private Google account · "],
+"Private email account · " : ["حساب Google خاص · ","Private email account · "],
 "Cash ":"نقد افتراضي ","Cash ","Liquidités ","Efectivo ","Guthaben ","Saldo ","Nakit ","Средства ","现金 ","現金 ","현금 ","नकद ","Saldo ",
 " · P/L ":" · ربح/خسارة "," · P/L "," · P/L "," · P/G "," · G/V "," · P/L "," · K/Z "," · P/L "," · 盈亏 "," · 損益 "," · 손익 "," · लाभ/हानि "," · P/L "
 };
