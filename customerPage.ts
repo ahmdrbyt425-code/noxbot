@@ -245,9 +245,21 @@ async function connectAndLinkWallet(name){
   buttons.forEach(button=>button.disabled=true);
   walletLinkStatus(walletLinkIsArabic()?"جارٍ الاتصال بـ "+name+" وطلب توقيع دخول لمرة واحدة…":"Connecting to "+name+" and requesting a one-time login signature…");
   try{
-    const provider=walletProvider(name);
+    let provider=walletProvider(name);
+    if(!provider && name==="Backpack" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent)){
+      const currentPage=window.location.href;
+      const backpackBrowse="https://backpack.app/ul/v1/browse/"+encodeURIComponent(currentPage)+"?ref="+encodeURIComponent(window.location.origin);
+      walletLinkStatus(walletLinkIsArabic()
+        ?"جارٍ فتح صفحة Noxbot داخل متصفح Backpack. أكمل الربط من هناك."
+        :"Opening Noxbot inside Backpack. Complete wallet linking in its in-app browser.");
+      window.location.assign(backpackBrowse);
+      return;
+    }
     if(!provider || typeof provider.connect!=="function" || typeof provider.signMessage!=="function"){
-      throw new Error(name+" wallet was not found in this browser. Open this page in the wallet's built-in browser or install its extension.");
+      const help=name==="Backpack"
+        ? "Backpack was not detected. On mobile, open Noxbot from Backpack's built-in browser; on desktop, install and enable the Backpack browser extension."
+        : name+" wallet was not found in this browser. Open this page in the wallet's built-in browser or install its extension.";
+      throw new Error(help);
     }
     const connected=await provider.connect();
     const publicKey=connected?.publicKey || provider.publicKey;
