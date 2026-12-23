@@ -1,5 +1,6 @@
 import { getMultiBotSnapshot, updateMultiBotSettings } from "./multiBotEngine.ts";
 import { marketReconnectDelayMs } from "./marketReconnect.ts";
+import { initializeNoxbotStore, isNoxbotStoreReady, loadAdminSettings, loadCandles, loadRuntimeEvents, loadRuntimeState, saveAdminSettings, saveCandles, saveRuntimeEvent, saveRuntimeState } from "./noxbotStore.ts";
 import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction, clusterApiUrl } from "npm:@solana/web3.js@1.95.8";
 import { Buffer } from "node:buffer";
 
@@ -17,6 +18,11 @@ const GEMINI_MODEL = (Deno.env.get("GEMINI_MODEL") || "gemini-3.5-flash-lite").t
 const GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 const aiSupportRateLimits = new Map<string, number[]>();
 const aiAdminRateLimits = new Map<string, number[]>();
+let persistenceReady = false;
+let persistenceError: string | null = null;
+let lastPersistenceAt = 0;
+let persistenceWriteInFlight = false;
+const adminAuthFailures = new Map<string, number[]>();
 const COLLECTIVE_SERVICE_HOSTPORT = (Deno.env.get("COLLECTIVE_SERVICE_HOSTPORT") || "").trim();
 
 const SOL_MINT = "So11111111111111111111111111111111111111112";
@@ -133,6 +139,10 @@ const addLog = (m: string) => {
   logs.unshift(`[${t}] ${m}`);
   while (logs.length > MAX_LOGS) logs.pop();
   console.log(m);
+  if (isNoxbotStoreReady()) {
+    void saveRuntimeEvent({ eventType: "runtime_log", message: `[${new Date().toISOString()}] ${m}` })
+      .catch(error => { persistenceError = error instanceof Error ? error.message : String(error); isPaused = true; console.error("Noxbot log persistence failed:", error); });
+  }
 };
 
 const notify = async (m: string) => {
@@ -211,7 +221,7 @@ function startMarketWebSocket() {
         product_ids: ["SOL-USD"],
         channels: ["ticker"]
       }));
-      addLog("⚡ تم ربط البث المباشر للأسعار وحفظه في RAM (Coinbase WS - 0ms)");
+      addLog("⚡ تم ربط البث المباشر للأسعار؛ تُحفظ الشموع المجمعة دوريًا في قاعدة البيانات.");
     };
     ws.onmessage = (event) => {
       try {
@@ -257,7 +267,7 @@ function clearHourlyChartMemory() {
   rebuildEMA();
   currentRSI = calcRSI(candles, cfg.rsiPeriod);
   lastChartResetAt = Date.now();
-  addLog(`🧹 تمت صيانة ذاكرة الرسم؛ الاحتفاظ بآخر ${candles.length} شمعة والأسهم في RAM.`);
+  addLog(`🧹 تمت صيانة ذاكرة الرسم؛ الاحتفاظ بآخر ${candles.length} شمعة في الذاكرة المؤقتة مع حفظها في قاعدة البيانات.`);
 }
 
 /* Wilder's RSI */
@@ -358,7 +368,7 @@ async function loadHistory() {
         chartSeries[timeframe].length = 0;
         chartSeries[timeframe].push(...history);
         loaded++;
-        addLog(`📊 تم تحميل ${history.length} شمعة تاريخية (${timeframe}m) إلى RAM`);
+        addLog(`📊 تم تحميل ${history.length} شمعة تاريخية (${timeframe}m) إلى الذاكرة المؤقتة.`);
       }
     } catch (error) {
       addLog(`⚠️ تعذر تحميل تاريخ ${timeframe}m: ${error}`);
@@ -376,7 +386,7 @@ async function loadHistory() {
   rebuildEMA();
   currentRSI = calcRSI(candles, cfg.rsiPeriod);
   if (loaded > 0) {
-    addLog(`✅ اكتملت بيانات الاستراتيجية (${candles.length} شمعة جاهزة في RAM)`);
+    addLog(`✅ اكتملت بيانات الاستراتيجية (${candles.length} شمعة جاهزة).`);
   }
 }
 
@@ -402,8 +412,146 @@ function recordCandle(price: number) {
 }
 
 function recordMarker(type: "BUY" | "SELL", price: number) {
-  markers.push({ time: Math.floor(Date.now() / 1000), type, price });
+  const marker = { time: Math.floor(Date.now() / 1000), type, price };
+  markers.push(marker);
   cleanupOldData();
+  if (isNoxbotStoreReady()) {
+    void saveRuntimeEvent({ eventType: "trade_marker", message: type, payload: marker })
+      .catch(error => { persistenceError = error instanceof Error ? error.message : String(error); isPaused = true; });
+  }
+}
+
+function runtimeSnapshot() {
+  return {
+    schemaVersion: 1,
+    savedAt: new Date().toISOString(),
+    paused: isPaused,
+    position: pos,
+    lastPrice, highPrice, lowPrice, entryPrice, entryCostUsdc, peakProfitPrice,
+    heldSolAmount, dipActive, profitTrailActive, cooldownUntil,
+    usdcBalance: usdcBal, solBalance: solBal, totalPnL, winCount, lossCount,
+    consecutiveLosses, dailyPnL, dailyResetAt, activeSource
+  };
+}
+
+async function persistRuntimeSnapshot(force = false) {
+  if (!persistenceReady || !isNoxbotStoreReady() || persistenceWriteInFlight) return;
+  const now = Date.now();
+  if (!force && now - lastPersistenceAt < 10_000) return;
+  persistenceWriteInFlight = true;
+  try {
+    await saveRuntimeState("main-engine", runtimeSnapshot());
+    for (const timeframe of CHART_TIMEFRAMES) {
+      const series = chartSeries[timeframe];
+      const current = series[series.length - 1];
+      if (current) await saveCandles(timeframe, [current]);
+    }
+    lastPersistenceAt = now;
+    persistenceError = null;
+  } catch (error) {
+    persistenceError = error instanceof Error ? error.message : String(error);
+    isPaused = true;
+    console.error("Noxbot persistent state write failed; trading paused:", error);
+  } finally {
+    persistenceWriteInFlight = false;
+  }
+}
+
+async function restorePersistentState() {
+  await initializeNoxbotStore();
+  persistenceReady = true;
+  persistenceError = null;
+
+  const storedConfig = await loadAdminSettings<Record<string, unknown>>();
+  if (storedConfig) {
+    const numericBounds: Record<string, [number, number]> = {
+      maxFeeMicroLamports: [1000, 1000000], slippageBps: [1, 500], tradeSol: [0.001, 10],
+      sizePctOfBalance: [1, 100], dipTrigger: [0.1, 20], buyBounce: [0.05, 5],
+      cancelDipBounce: [0.05, 20], rsiMaxBuy: [5, 50], rsiPeriod: [5, 50],
+      profitTrigger: [0.1, 50], trailDrop: [0.05, 10], stopLoss: [0.1, 20],
+      maxConsecutiveLoss: [1, 20], cooldownMinutes: [1, 1440], maxDailyLoss: [0.1, 1000],
+      emaTrendGapPct: [0, 10], minNetProfitPct: [0, 10]
+    };
+    for (const [key, value] of Object.entries(storedConfig)) {
+      if (key === "dexEngine" && (value === "JUPITER" || value === "RAYDIUM")) cfg.dexEngine = value;
+      else if (key in numericBounds && typeof value === "number") {
+        const [min, max] = numericBounds[key];
+        if (Number.isFinite(value) && value >= min && value <= max) (cfg as any)[key] = value;
+      } else if ((key === "useDynamicSize" || key === "requireUptrend") && typeof value === "boolean") {
+        (cfg as any)[key] = value;
+      }
+    }
+  }
+
+  for (const timeframe of CHART_TIMEFRAMES) {
+    const restored = await loadCandles(timeframe, MAX_CANDLES);
+    chartSeries[timeframe].length = 0;
+    chartSeries[timeframe].push(...restored);
+  }
+  rebuildEMA();
+  currentRSI = calcRSI(candles, cfg.rsiPeriod);
+
+  const [storedState, storedLogs, storedMarkers] = await Promise.all([
+    loadRuntimeState<Record<string, unknown>>("main-engine"),
+    loadRuntimeEvents("runtime_log", MAX_LOGS),
+    loadRuntimeEvents("trade_marker", MAX_MARKERS)
+  ]);
+  logs.length = 0;
+  for (const entry of storedLogs) logs.unshift(entry.message);
+  markers.length = 0;
+  for (const entry of storedMarkers) {
+    const value = entry.payload || {};
+    if ((value.type === "BUY" || value.type === "SELL") &&
+        Number.isFinite(Number(value.time)) && Number.isFinite(Number(value.price))) {
+      markers.push({ time: Number(value.time), type: value.type, price: Number(value.price) });
+    }
+  }
+
+  if (storedState && storedState.schemaVersion === 1) {
+    const state = storedState as Record<string, any>;
+    if (state.position === "SOL" || state.position === "USDC") pos = state.position;
+    const numericFields: Record<string, string> = {
+      lastPrice:"lastPrice", highPrice:"highPrice", lowPrice:"lowPrice", entryPrice:"entryPrice",
+      entryCostUsdc:"entryCostUsdc", peakProfitPrice:"peakProfitPrice", heldSolAmount:"heldSolAmount",
+      cooldownUntil:"cooldownUntil", usdcBalance:"usdcBal", solBalance:"solBal", totalPnL:"totalPnL",
+      winCount:"winCount", lossCount:"lossCount", consecutiveLosses:"consecutiveLosses",
+      dailyPnL:"dailyPnL", dailyResetAt:"dailyResetAt"
+    };
+    const target: Record<string, string> = {
+      lastPrice:"lastPrice", highPrice:"highPrice", lowPrice:"lowPrice", entryPrice:"entryPrice",
+      entryCostUsdc:"entryCostUsdc", peakProfitPrice:"peakProfitPrice", heldSolAmount:"heldSolAmount",
+      cooldownUntil:"cooldownUntil", usdcBalance:"usdcBal", solBalance:"solBal", totalPnL:"totalPnL",
+      winCount:"winCount", lossCount:"lossCount", consecutiveLosses:"consecutiveLosses",
+      dailyPnL:"dailyPnL", dailyResetAt:"dailyResetAt"
+    };
+    for (const [source, destination] of Object.entries(target)) {
+      if (Number.isFinite(Number(state[source]))) (globalThis as any)[destination] = Number(state[source]);
+    }
+    lastPrice = Number.isFinite(Number(state.lastPrice)) ? Number(state.lastPrice) : lastPrice;
+    highPrice = Number.isFinite(Number(state.highPrice)) ? Number(state.highPrice) : highPrice;
+    lowPrice = Number.isFinite(Number(state.lowPrice)) ? Number(state.lowPrice) : lowPrice;
+    entryPrice = Number.isFinite(Number(state.entryPrice)) ? Number(state.entryPrice) : entryPrice;
+    entryCostUsdc = Number.isFinite(Number(state.entryCostUsdc)) ? Number(state.entryCostUsdc) : entryCostUsdc;
+    peakProfitPrice = Number.isFinite(Number(state.peakProfitPrice)) ? Number(state.peakProfitPrice) : peakProfitPrice;
+    heldSolAmount = Number.isFinite(Number(state.heldSolAmount)) ? Number(state.heldSolAmount) : heldSolAmount;
+    cooldownUntil = Number.isFinite(Number(state.cooldownUntil)) ? Number(state.cooldownUntil) : cooldownUntil;
+    usdcBal = Number.isFinite(Number(state.usdcBalance)) ? Number(state.usdcBalance) : usdcBal;
+    solBal = Number.isFinite(Number(state.solBalance)) ? Number(state.solBalance) : solBal;
+    totalPnL = Number.isFinite(Number(state.totalPnL)) ? Number(state.totalPnL) : totalPnL;
+    winCount = Number.isFinite(Number(state.winCount)) ? Number(state.winCount) : winCount;
+    lossCount = Number.isFinite(Number(state.lossCount)) ? Number(state.lossCount) : lossCount;
+    consecutiveLosses = Number.isFinite(Number(state.consecutiveLosses)) ? Number(state.consecutiveLosses) : consecutiveLosses;
+    dailyPnL = Number.isFinite(Number(state.dailyPnL)) ? Number(state.dailyPnL) : dailyPnL;
+    dailyResetAt = Number.isFinite(Number(state.dailyResetAt)) ? Number(state.dailyResetAt) : dailyResetAt;
+    dipActive = state.dipActive === true;
+    profitTrailActive = state.profitTrailActive === true;
+    if (pos === "SOL") {
+      isPaused = true;
+      addLog("🛑 تمت استعادة مركز محفوظ من قاعدة البيانات؛ أوقفنا التداول تلقائيًا حتى مطابقة المركز مع رصيد المحفظة.");
+    } else if (state.paused === true) isPaused = true;
+  }
+  if (!AUTO_START || !PRIVATE_KEY || !LIVE_TRADING_ENABLED) isPaused = true;
+  addLog("💾 تم تحميل الإعدادات وحالة التشغيل والشموع والسجل من قاعدة البيانات.");
 }
 
 function decodeB58(s: string): Uint8Array {
@@ -710,6 +858,7 @@ async function executeSwapSmart(inMint: string, outMint: string, amt: number) {
 
 async function executeBuy(p: number, reason: string) {
   if (p <= 0 || !Number.isFinite(p)) throw new Error("السعر غير متاح حالياً");
+  if (!persistenceReady) throw new Error("التخزين الدائم غير متاح؛ تم منع الشراء لحماية حالة الحساب.");
   if (!wallet) throw new Error("لا يمكن الشراء: لم يتم تحميل محفظة صالحة من PRIVATE_KEY.");
   if (!LIVE_TRADING_ENABLED) throw new Error("التداول الحقيقي معطّل للحماية. فعّل LIVE_TRADING_ENABLED بعد الاختبارات.");
   ensureDailyReset();
@@ -758,6 +907,7 @@ async function executeBuy(p: number, reason: string) {
   dipActive = false;
   profitTrailActive = false;
   recordMarker("BUY", p);
+  await persistRuntimeSnapshot(true);
   await notify(`🟢 شراء ${heldSolAmount.toFixed(4)} SOL بسعر $${p.toFixed(3)} | السبب: ${reason}`);
 }
 
@@ -832,6 +982,7 @@ async function executeSell(p: number, reason: string) {
     profitTrailActive = false;
   }
   recordMarker("SELL", p);
+  await persistRuntimeSnapshot(true);
   await notify(`🔴 بيع ${actualSell.toFixed(4)} SOL بسعر سوق مرجعي ${p.toFixed(3)} | حصيلة USDC: ${actualProceedsUsdc.toFixed(3)} | الصافي المحسوب: ${netTradePnL >= 0 ? "+" : ""}${netTradePnL.toFixed(3)} | السبب: ${reason}`);
 }
 
@@ -932,7 +1083,26 @@ async function tick() {
 /* Built-in HTTP & API Server */
 function isAuthorized(req: Request): boolean {
   if (!ADMIN_PASS) return false;
-  return (req.headers.get("x-admin-pass") || "").trim() === ADMIN_PASS;
+  const ip = (req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim().slice(0, 80);
+  const now = Date.now();
+  const recent = (adminAuthFailures.get(ip) || []).filter(time => now - time < 5 * 60_000);
+  if (recent.length >= 20) return false;
+  const supplied = (req.headers.get("x-admin-pass") || "").trim();
+  const left = new TextEncoder().encode(supplied);
+  const right = new TextEncoder().encode(ADMIN_PASS);
+  let difference = left.length ^ right.length;
+  const length = Math.max(left.length, right.length);
+  for (let i = 0; i < length; i++) difference |= (left[i] || 0) ^ (right[i] || 0);
+  const valid = difference === 0;
+  if (valid) adminAuthFailures.delete(ip);
+  else {
+    recent.push(now);
+    adminAuthFailures.set(ip, recent);
+    if (adminAuthFailures.size > 2000) {
+      for (const [key, times] of adminAuthFailures) if (!times.some(time => now - time < 5 * 60_000)) adminAuthFailures.delete(key);
+    }
+  }
+  return valid;
 }
 
 Deno.serve({ port: PORT }, async (req: Request) => {
@@ -1262,6 +1432,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
 
     return Response.json({
       paused: isPaused,
+      persistence: { ready: persistenceReady, error: persistenceError },
       position: pos,
       lastPrice,
       entryPrice,
@@ -1381,27 +1552,37 @@ Deno.serve({ port: PORT }, async (req: Request) => {
         return Response.json({ ok: true, msg: "تم تنفيذ البيع الطارئ" });
       }
       if (action === "UPDATE_CFG") {
-        const allowed = new Set(["dexEngine", "maxFeeMicroLamports", "tradeSol", "slippageBps", "dipTrigger", "buyBounce", "rsiMaxBuy", "profitTrigger", "trailDrop", "stopLoss"]);
+        const allowed = new Set(["dexEngine", "maxFeeMicroLamports", "tradeSol", "slippageBps", "sizePctOfBalance", "useDynamicSize", "dipTrigger", "buyBounce", "cancelDipBounce", "rsiMaxBuy", "rsiPeriod", "profitTrigger", "trailDrop", "stopLoss", "maxConsecutiveLoss", "cooldownMinutes", "maxDailyLoss", "requireUptrend", "emaTrendGapPct", "minNetProfitPct"]);
         const keys = Object.keys(body).filter((key) => key !== "action");
         if (keys.length === 0 || keys.some((key) => !allowed.has(key))) return Response.json({ error: "توجد إعدادات غير مسموح بها." }, { status: 400 });
         const bounds: Record<string, [number, number]> = {
           maxFeeMicroLamports: [1000, 1000000], tradeSol: [0.001, 10], slippageBps: [1, 500],
-          dipTrigger: [0.1, 20], buyBounce: [0.05, 5], rsiMaxBuy: [5, 50],
-          profitTrigger: [0.1, 50], trailDrop: [0.05, 10], stopLoss: [0.1, 20]
+          sizePctOfBalance: [1, 100], dipTrigger: [0.1, 20], buyBounce: [0.05, 5],
+          cancelDipBounce: [0.05, 20], rsiMaxBuy: [5, 50], rsiPeriod: [5, 50],
+          profitTrigger: [0.1, 50], trailDrop: [0.05, 10], stopLoss: [0.1, 20],
+          maxConsecutiveLoss: [1, 20], cooldownMinutes: [1, 1440], maxDailyLoss: [0.1, 1000],
+          emaTrendGapPct: [0, 10], minNetProfitPct: [0, 10]
         };
+        const nextCfg = { ...cfg };
         for (const key of keys) {
           if (key === "dexEngine") {
             if (body[key] !== "JUPITER" && body[key] !== "RAYDIUM") return Response.json({ error: "محرك DEX غير صالح." }, { status: 400 });
+            nextCfg.dexEngine = body[key];
+          } else if (key === "useDynamicSize" || key === "requireUptrend") {
+            if (typeof body[key] !== "boolean") return Response.json({ error: `قيمة الإعداد ${key} يجب أن تكون منطقية.` }, { status: 400 });
+            (nextCfg as any)[key] = body[key];
           } else {
             const value = Number(body[key]);
             const range = bounds[key];
             if (!Number.isFinite(value) || !range || value < range[0] || value > range[1]) return Response.json({ error: `قيمة الإعداد ${key} خارج الحدود المسموحة.` }, { status: 400 });
-            (cfg as any)[key] = value;
+            (nextCfg as any)[key] = value;
           }
         }
-        if (Object.hasOwn(body, "dexEngine")) cfg.dexEngine = body.dexEngine;
-        addLog("⚙️ تم تحديث الإعدادات بعد التحقق من الحدود");
-        return Response.json({ ok: true, msg: "تم التحقق من الإعدادات وتطبيقها في الذاكرة (RAM)" });
+        if (!persistenceReady) return Response.json({ error: "قاعدة البيانات غير متاحة؛ لم يتم تغيير الإعدادات." }, { status: 503 });
+        await saveAdminSettings(nextCfg as unknown as Record<string, unknown>);
+        Object.assign(cfg, nextCfg);
+        addLog("⚙️ تم التحقق من إعدادات الاستراتيجية وحفظها في قاعدة البيانات.");
+        return Response.json({ ok: true, msg: "تم حفظ الإعدادات الدائمة وتطبيقها." });
       }
       if (action === "RECLAIM_RENT") {
         const res = await reclaimRent();
@@ -1492,13 +1673,30 @@ Deno.serve({ port: PORT }, async (req: Request) => {
 
 /* Bootstrap */
 (async () => {
+  try {
+    await restorePersistentState();
+  } catch (error) {
+    persistenceReady = false;
+    persistenceError = error instanceof Error ? error.message : String(error);
+    isPaused = true;
+    console.error("Noxbot persistent storage initialization failed:", error);
+    addLog("⛔ قاعدة البيانات غير متاحة؛ سيظل التداول متوقفًا ولن يُستخدم تخزين RAM بديلًا.");
+  }
   startMarketWebSocket();
   await loadHistory();
+  if (persistenceReady) {
+    for (const timeframe of CHART_TIMEFRAMES) {
+      try { await saveCandles(timeframe, chartSeries[timeframe]); }
+      catch (error) { persistenceError = error instanceof Error ? error.message : String(error); isPaused = true; }
+    }
+    await persistRuntimeSnapshot(true);
+  }
   try {
     const initialPrice = await getLivePrice();
     await syncState(initialPrice);
   } catch (e) {
     addLog(`⚠️ تعذر جلب السعر الابتدائي: ${e}`);
   }
+  setInterval(() => { void persistRuntimeSnapshot(); }, 5000);
   setInterval(tick, 1000);
 })();
