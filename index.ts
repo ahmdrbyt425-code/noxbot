@@ -964,7 +964,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     "/api/social/me", "/api/social/search", "/api/social/profile", "/api/social/notifications", "/api/social/notifications/read",
     "/api/social/friend-request", "/api/social/friend-request/respond",
     "/api/social/messages", "/api/social/block", "/api/social/report",
-    "/api/social/calls", "/api/social/calls/join"
+    "/api/social/calls", "/api/social/calls/join", "/api/social/calls/signals", "/api/social/calls/end"
   ]);
   if (COLLECTIVE_SERVICE_HOSTPORT &&
       (url.pathname === "/collective" || url.pathname === "/collective/" || url.pathname === "/account" || collectiveApiPaths.has(url.pathname))) {
