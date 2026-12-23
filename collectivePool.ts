@@ -38,10 +38,10 @@ const DATABASE_URL = env("DATABASE_URL");
 const PRIVATE_KEY = env("COLLECTIVE_PRIVATE_KEY");
 const ADMIN_PASS = env("ADMIN_PASS");
 const POOL_ENABLED = env("COLLECTIVE_POOL_ENABLED") === "true";
-// Explicit source-code release gate: environment switches alone cannot move customer funds.
-const FINANCIAL_OPERATIONS_RELEASE_APPROVED = false;
-const DEPOSITS_ENABLED = FINANCIAL_OPERATIONS_RELEASE_APPROVED && env("COLLECTIVE_DEPOSITS_ENABLED") === "true";
-const WITHDRAWALS_ENABLED = FINANCIAL_OPERATIONS_RELEASE_APPROVED && env("COLLECTIVE_WITHDRAWALS_ENABLED") === "true";
+// Deposit and withdrawal controls are managed exclusively through Render environment variables.
+// Keep both variables set to "false" by default; enable each independently in Render when ready.
+const DEPOSITS_ENABLED = env("COLLECTIVE_DEPOSITS_ENABLED") === "true";
+const WITHDRAWALS_ENABLED = env("COLLECTIVE_WITHDRAWALS_ENABLED") === "true";
 const TRADING_ENABLED =
   FINANCIAL_OPERATIONS_RELEASE_APPROVED &&
   env("COLLECTIVE_TRADING_ENABLED") === "true" &&
