@@ -374,6 +374,31 @@ async function initializeDatabase() {
     content TEXT NOT NULL CHECK(char_length(content) BETWEEN 1 AND 2000),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), read_at TIMESTAMPTZ, CHECK(sender_id <> recipient_id)
   )`;
+  await sql`ALTER TABLE social_profiles ADD COLUMN IF NOT EXISTS referral_code TEXT`;
+  await sql`CREATE UNIQUE INDEX IF NOT EXISTS social_profiles_referral_code_idx ON social_profiles(referral_code) WHERE referral_code IS NOT NULL`;
+  await sql`CREATE TABLE IF NOT EXISTS social_referrals (
+    referral_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    referrer_id UUID NOT NULL REFERENCES neon_auth."user"(id) ON DELETE CASCADE,
+    referred_id UUID NOT NULL UNIQUE REFERENCES neon_auth."user"(id) ON DELETE CASCADE,
+    referral_code TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'registered' CHECK(status IN ('registered','qualified','rejected')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CHECK(referrer_id <> referred_id)
+  )`;
+  await sql`CREATE INDEX IF NOT EXISTS social_referrals_referrer_created_idx ON social_referrals(referrer_id,created_at DESC)`;
+  await sql`CREATE TABLE IF NOT EXISTS social_calls (
+    call_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    caller_id UUID NOT NULL REFERENCES neon_auth."user"(id) ON DELETE CASCADE,
+    recipient_id UUID NOT NULL REFERENCES neon_auth."user"(id) ON DELETE CASCADE,
+    room_id TEXT NOT NULL UNIQUE,
+    room_password TEXT NOT NULL,
+    call_type TEXT NOT NULL CHECK(call_type IN ('audio','video')),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','accepted','ended','expired')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL DEFAULT NOW() + INTERVAL '15 minutes',
+    CHECK(caller_id <> recipient_id)
+  )`;
+  await sql`CREATE INDEX IF NOT EXISTS social_calls_recipient_idx ON social_calls(recipient_id,status,created_at DESC)`;
   await sql`CREATE TABLE IF NOT EXISTS social_notifications (
     notification_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES neon_auth."user"(id) ON DELETE CASCADE,
@@ -1783,15 +1808,28 @@ function socialUuid(v:unknown):string {
   if(typeof v!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v)) throw new Error("معرّف المستخدم غير صالح.");
   return v;
 }
+async function ensureSocialReferralCode(id:string):Promise<string> {
+  for(let attempt=0;attempt<4;attempt++){
+    const existing=await sql.unsafe("SELECT referral_code FROM social_profiles WHERE user_id=$1::uuid LIMIT 1",[id]);
+    if(existing[0]?.referral_code)return String(existing[0].referral_code);
+    const code=crypto.randomUUID().replace(/-/g,"").slice(0,12).toUpperCase();
+    try{
+      const rows=await sql.unsafe("UPDATE social_profiles SET referral_code=COALESCE(referral_code,$2) WHERE user_id=$1::uuid RETURNING referral_code",[id,code]);
+      if(rows[0]?.referral_code)return String(rows[0].referral_code);
+    }catch(error){if(attempt===3)throw error;}
+  }
+  throw new Error("تعذر إنشاء رابط الإحالة. حاول مرة أخرى.");
+}
 async function ensureSocialProfile(id:string) {
-  const found=await sql.unsafe("SELECT user_id,username,display_name,bio FROM social_profiles WHERE user_id=$1::uuid LIMIT 1",[id]);
-  if(found.length)return found[0];
+  const found=await sql.unsafe("SELECT user_id,username,display_name,bio,referral_code FROM social_profiles WHERE user_id=$1::uuid LIMIT 1",[id]);
+  if(found.length){const referralCode=await ensureSocialReferralCode(id);return {...found[0],referral_code:referralCode};}
   const users=await sql.unsafe('SELECT name FROM neon_auth."user" WHERE id=$1::uuid AND COALESCE(banned,FALSE)=FALSE LIMIT 1',[id]);
   if(!users.length)throw new Error("الحساب غير موثّق أو غير متاح.");
   const display=String(users[0].name||"Noxbot member").trim().slice(0,60)||"Noxbot member";
   const username="member_"+id.replace(/-/g,"").slice(0,12);
-  const rows=await sql.unsafe("INSERT INTO social_profiles(user_id,username,display_name) VALUES($1::uuid,$2,$3) ON CONFLICT(user_id) DO UPDATE SET user_id=EXCLUDED.user_id RETURNING user_id,username,display_name,bio",[id,username,display]);
-  return rows[0];
+  const rows=await sql.unsafe("INSERT INTO social_profiles(user_id,username,display_name) VALUES($1::uuid,$2,$3) ON CONFLICT(user_id) DO UPDATE SET user_id=EXCLUDED.user_id RETURNING user_id,username,display_name,bio,referral_code",[id,username,display]);
+  const referralCode=await ensureSocialReferralCode(id);
+  return {...rows[0],referral_code:referralCode};
 }
 async function socialMe(id:string) {
   const profile=await ensureSocialProfile(id);
@@ -1802,6 +1840,63 @@ async function socialMe(id:string) {
     sql.unsafe("SELECT COUNT(*)::int AS n FROM social_notifications WHERE user_id=$1::uuid AND read_at IS NULL",[id])
   ]);
   return {profile,friends,incomingRequests:incoming,outgoingRequests:outgoing,unreadNotifications:Number(unread[0]?.n||0)};
+}
+async function socialReferralStats(id:string) {
+  const profile=await ensureSocialProfile(id);
+  const rows=await sql.unsafe("SELECT COUNT(*)::int AS total FROM social_referrals WHERE referrer_id=$1::uuid AND status IN ('registered','qualified')",[id]);
+  return {code:profile.referral_code,registered:Number(rows[0]?.total||0)};
+}
+async function socialClaimReferral(id:string,rawCode:unknown) {
+  const code=typeof rawCode==="string"?rawCode.trim().toUpperCase():"";
+  if(!/^[A-F0-9]{12}$/.test(code))throw new Error("رابط الإحالة غير صالح.");
+  const referrers=await sql.unsafe("SELECT user_id FROM social_profiles WHERE referral_code=$1 LIMIT 1",[code]);
+  if(!referrers.length)throw new Error("رمز الإحالة غير موجود.");
+  const referrer=String(referrers[0].user_id);
+  if(referrer===id)throw new Error("لا يمكنك استخدام رابط الإحالة الخاص بك.");
+  const inserted=await sql.unsafe("INSERT INTO social_referrals(referrer_id,referred_id,referral_code) VALUES($1::uuid,$2::uuid,$3) ON CONFLICT(referred_id) DO NOTHING RETURNING referral_id",[referrer,id,code]);
+  if(!inserted.length)return {claimed:false,alreadyAttributed:true};
+  await sql.unsafe("INSERT INTO social_notifications(user_id,kind,payload) VALUES($1::uuid,'referral_registered',$2::jsonb)",[referrer,JSON.stringify({referredUserId:id})]);
+  return {claimed:true};
+}
+function socialCallUrl(roomId:string,roomPassword:string,name:string,callType:"audio"|"video") {
+  const url=new URL("https://sfu.mirotalk.com/join/");
+  url.searchParams.set("room",roomId);url.searchParams.set("roomPassword",roomPassword);
+  url.searchParams.set("name",name.slice(0,32)||"Noxbot member");
+  url.searchParams.set("audio","1");url.searchParams.set("video",callType==="video"?"1":"0");
+  url.searchParams.set("screen","0");url.searchParams.set("chat","1");url.searchParams.set("notify","1");url.searchParams.set("duration","00:15:00");
+  return url.toString();
+}
+async function socialCreateCall(id:string,peer:string,callType:unknown) {
+  if(callType!=="audio"&&callType!=="video")throw new Error("نوع المكالمة غير صالح.");
+  if(!await socialCanMessage(id,peer))throw new Error("المكالمات الخاصة متاحة للأصدقاء فقط.");
+  const [callerRows,peerRows]=await Promise.all([
+    sql.unsafe("SELECT display_name FROM social_profiles WHERE user_id=$1::uuid LIMIT 1",[id]),
+    sql.unsafe("SELECT display_name FROM social_profiles WHERE user_id=$1::uuid LIMIT 1",[peer])
+  ]);
+  if(!peerRows.length)throw new Error("حساب الصديق غير متاح.");
+  const roomId="nox-"+crypto.randomUUID().replace(/-/g,"").slice(0,24);
+  const roomPassword=crypto.randomUUID().replace(/-/g,"").slice(0,20);
+  const rows=await sql.unsafe("INSERT INTO social_calls(caller_id,recipient_id,room_id,room_password,call_type) VALUES($1::uuid,$2::uuid,$3,$4,$5) RETURNING call_id,call_type,expires_at",[id,peer,roomId,roomPassword,callType]);
+  const call=rows[0];
+  await sql.unsafe("INSERT INTO social_notifications(user_id,kind,payload) VALUES($1::uuid,'video_call',$2::jsonb)",[peer,JSON.stringify({callId:call.call_id,fromUserId:id,callType})]);
+  return {callId:call.call_id,callType:call.call_type,expiresAt:call.expires_at,joinUrl:socialCallUrl(roomId,roomPassword,String(callerRows[0]?.display_name||"Noxbot member"),callType as "audio"|"video")};
+}
+async function socialCallInbox(id:string) {
+  return await sql.unsafe(`SELECT c.call_id,c.call_type,c.status,c.created_at,c.expires_at,p.username AS caller_username,p.display_name AS caller_name
+    FROM social_calls c JOIN social_profiles p ON p.user_id=c.caller_id
+    WHERE c.recipient_id=$1::uuid AND c.status='pending' AND c.expires_at>NOW()
+    ORDER BY c.created_at DESC LIMIT 10`,[id]);
+}
+async function socialJoinCall(id:string,callId:string) {
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(callId))throw new Error("دعوة المكالمة غير صالحة.");
+  const rows=await sql.unsafe(`SELECT c.call_id,c.caller_id,c.recipient_id,c.room_id,c.room_password,c.call_type,c.status,c.expires_at
+    FROM social_calls c WHERE c.call_id=$1::uuid AND (c.caller_id=$2::uuid OR c.recipient_id=$2::uuid)
+    AND c.status IN ('pending','accepted') AND c.expires_at>NOW() LIMIT 1`,[callId,id]);
+  if(!rows.length)throw new Error("انتهت صلاحية دعوة المكالمة أو لم تعد متاحة.");
+  const call=rows[0];
+  if(String(call.recipient_id)===id)await sql.unsafe("UPDATE social_calls SET status='accepted' WHERE call_id=$1::uuid AND status='pending'",[callId]);
+  const nameRows=await sql.unsafe("SELECT display_name FROM social_profiles WHERE user_id=$1::uuid LIMIT 1",[id]);
+  return {joinUrl:socialCallUrl(String(call.room_id),String(call.room_password),String(nameRows[0]?.display_name||"Noxbot member"),call.call_type as "audio"|"video"),callType:call.call_type};
 }
 async function socialNotifications(id:string) {
   const rows=await sql.unsafe("SELECT notification_id,kind,payload,created_at,read_at FROM social_notifications WHERE user_id=$1::uuid ORDER BY created_at DESC LIMIT 30",[id]);
@@ -1997,6 +2092,11 @@ export async function startCollectiveServer(port = PORT) {
       if(url.pathname.startsWith("/api/social/")){
         const userId=await socialAuth(req); await ensureSocialProfile(userId);
         if(req.method==="GET"&&url.pathname==="/api/social/me")return json(await socialMe(userId));
+         if(req.method==="GET"&&url.pathname==="/api/social/referral")return json(await socialReferralStats(userId));
+         if(req.method==="POST"&&url.pathname==="/api/social/referral/claim"){const b=await readJson(req);return json(await socialClaimReferral(userId,b.code));}
+         if(req.method==="GET"&&url.pathname==="/api/social/calls")return json({incomingCalls:await socialCallInbox(userId)});
+         if(req.method==="POST"&&url.pathname==="/api/social/calls"){const b=await readJson(req);return json(await socialCreateCall(userId,socialUuid(b.peerId),b.callType));}
+         if(req.method==="POST"&&url.pathname==="/api/social/calls/join"){const b=await readJson(req);return json(await socialJoinCall(userId,String(b.callId||"")));}
         if(req.method==="GET"&&url.pathname==="/api/social/notifications")return json({notifications:await socialNotifications(userId)});
         if(req.method==="POST"&&url.pathname==="/api/social/notifications/read")return json(await socialMarkNotificationsRead(userId));
         if(req.method==="GET"&&url.pathname==="/api/social/search")return json({users:await socialSearch(userId,url.searchParams.get("q")||"")});
