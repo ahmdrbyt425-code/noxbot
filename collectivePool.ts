@@ -831,7 +831,17 @@ async function verifyNeonAccessToken(token: string): Promise<{ sub: string }> {
       (typeof claims.nbf === "number" && claims.nbf > now)) {
     throw new Error("انتهت جلسة الحساب؛ سجّل الدخول مجددًا.");
   }
-  if (claims.iss !== NEON_AUTH_BASE_URL && claims.iss !== NEON_AUTH_BASE_URL + "/") {
+  // Neon Auth may issue tokens with either its mounted auth base path or
+  // the dedicated Neon Auth origin as the issuer. Accept only these two
+  // canonical forms; the token signature is still verified against this
+  // branch's JWKS endpoint immediately below.
+  const configuredAuthUrl = new URL(NEON_AUTH_BASE_URL);
+  const allowedIssuers = new Set([
+    configuredAuthUrl.href.replace(/\/$/, ""),
+    configuredAuthUrl.origin,
+  ]);
+  const tokenIssuer = typeof claims.iss === "string" ? claims.iss.replace(/\/$/, "") : "";
+  if (!allowedIssuers.has(tokenIssuer)) {
     throw new Error("مصدر جلسة الحساب غير موثوق.");
   }
   if (typeof claims.sub !== "string" || claims.sub.length < 8 || claims.sub.length > 200) {
