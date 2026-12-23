@@ -53,7 +53,7 @@ button{border:1px solid #2d6383;border-radius:11px;padding:12px 16px;background:
 </div>
 <div class="card" id="walletLinkCard">
   <h2>Email & Solana wallet</h2>
-  <p class="muted">Connect a wallet to this verified email profile. Both the email session and a wallet signature are required. Linking does not move funds or enable live trading.</p>
+  <p class="muted">Connect a wallet to this Noxbot email profile. Both the email session and a wallet signature are required. Linking does not move funds or enable live trading.</p>
   <div id="walletLinkStatus" class="status" role="status" aria-live="polite">Checking linked wallet…</div>
   <div class="actions">
     <button id="linkPhantom" type="button">Connect Phantom</button>
@@ -68,7 +68,7 @@ button{border:1px solid #2d6383;border-radius:11px;padding:12px 16px;background:
 
 <div class="card" id="socialNetwork">
 <h2>Community & private messages</h2>
-<div class="muted">Find Noxbot members, manage friend requests, and message accepted friends. Only verified accounts can use this area.</div>
+<div class="muted">Find Noxbot members, manage friend requests, and message accepted friends. Any signed-in Noxbot account can use this area.</div>
 <div class="social-grid" style="margin-top:14px">
   <div>
     <h2>My social profile</h2>
