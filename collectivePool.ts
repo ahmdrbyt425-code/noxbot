@@ -478,11 +478,43 @@ async function saveBotUserPreferences(wallet: string, body: Record<string, unkno
 async function saveGlobalBotSettings(req: Request, body: Record<string, unknown>) {
   if (!isAdminRequest(req)) throw new Error("صلاحية المسؤول مطلوبة.");
   const enabledBots = validateBotIds(body.enabledBots);
+  const current = await readGlobalBotSettings();
+  const riskConfig = { ...current.riskConfig, paperModeOnly: true };
+  if (body.riskConfig !== undefined) {
+    if (!body.riskConfig || typeof body.riskConfig !== "object" || Array.isArray(body.riskConfig)) {
+      throw new Error("إعدادات المخاطر غير صالحة.");
+    }
+    const riskBounds: Record<string, [number, number]> = {
+      maxOpenPositionsPerWallet: [1, 10],
+      maxPositionPct: [0.01, 0.5],
+      riskPerTradePct: [0.001, 0.05],
+      maxDailyLossPct: [0.005, 0.2],
+      stopLossPct: [0.005, 0.2],
+      takeProfitPct: [0.005, 0.5],
+      cooldownMinutes: [1, 1440],
+      simulatedFeePct: [0, 0.01],
+      simulatedSlippagePct: [0, 0.02]
+    };
+    for (const [key, value] of Object.entries(body.riskConfig as Record<string, unknown>)) {
+      if (key === "paperModeOnly") {
+        if (value !== true) throw new Error("وضع التداول الافتراضي فقط إلزامي.");
+        continue;
+      }
+      const bounds = riskBounds[key];
+      const number = Number(value);
+      if (!bounds || !Number.isFinite(number) || number < bounds[0] || number > bounds[1]) {
+        throw new Error(`قيمة إعداد المخاطر ${key} خارج الحدود المسموحة.`);
+      }
+      (riskConfig as any)[key] = number;
+    }
+  }
   await sql`
     INSERT INTO bot_engine_settings(singleton, enabled_bots, risk_config, updated_at)
-    VALUES (TRUE, ${enabledBots}, ${sql.json(DEFAULT_BOT_RISK)}, NOW())
+    VALUES (TRUE, ${enabledBots}, ${sql.json(riskConfig)}, NOW())
     ON CONFLICT(singleton) DO UPDATE
-    SET enabled_bots = EXCLUDED.enabled_bots, updated_at = NOW()
+    SET enabled_bots = EXCLUDED.enabled_bots,
+        risk_config = EXCLUDED.risk_config,
+        updated_at = NOW()
   `;
   updateMultiBotSettings({ operationMode: "hybrid", coinMode: "both", customerChoice: true, enabledBots });
   return await readGlobalBotSettings();
