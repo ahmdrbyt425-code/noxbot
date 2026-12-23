@@ -8,10 +8,9 @@ const RPC_URL = Deno.env.get("SOLANA_RPC_URL") || clusterApiUrl("mainnet-beta");
 const PRIVATE_KEY = (Deno.env.get("PRIVATE_KEY") || "").trim();
 const JUPITER_API_KEY = Deno.env.get("JUPITER_API_KEY") || "";
 const ADMIN_PASS = (Deno.env.get("ADMIN_PASS") || "").trim();
-const AUTO_START = Deno.env.get("AUTO_START") === "true";
-// Real-money execution stays source-gated until the full release and legal review are approved.
-const LIVE_TRADING_RELEASE_APPROVED = false;
-const LIVE_TRADING_ENABLED = LIVE_TRADING_RELEASE_APPROVED && Deno.env.get("LIVE_TRADING_ENABLED") === "true";
+// Render's LIVE_TRADING_ENABLED is the single operator-controlled start/stop gate.
+// Wallet validity, live market data, balances, slippage and risk checks remain mandatory.
+const LIVE_TRADING_ENABLED = Deno.env.get("LIVE_TRADING_ENABLED") === "true";
 const TG_TOKEN = Deno.env.get("TG_BOT_TOKEN");
 const TG_CHAT = Deno.env.get("TG_CHAT_ID");
 const GEMINI_API_KEY = (Deno.env.get("GEMINI_API_KEY") || "").trim();
@@ -71,7 +70,7 @@ const TG_API = ["https://", "api.telegram.org", "/bot"].join("");
 const SCAN_URL = ["https://", "solscan.io", "/tx/"].join("");
 
 let isTrading = false;
-let isPaused: boolean = !AUTO_START || !PRIVATE_KEY || !LIVE_TRADING_ENABLED;
+let isPaused: boolean = !PRIVATE_KEY || !LIVE_TRADING_ENABLED;
 let pos: "SOL" | "USDC" = "USDC";
 let lastPrice = 0;
 let highPrice = 0;
@@ -956,7 +955,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
 
   // Same-origin reverse proxy for the separately deployed collective service.
   const collectiveApiPaths = new Set([
-    "/api/pool-info", "/api/auth/challenge", "/api/auth/verify",
+    "/api/pool-info", "/api/auth/challenge", "/api/auth/verify", "/api/account/wallet-link",
     "/api/balance", "/api/history", "/api/deposit", "/api/withdraw",
     "/api/bots/public-settings", "/api/bots/me", "/api/bots/preferences",
     "/api/bots/admin/settings", "/api/bots/engine-status", "/api/admin/audit", "/api/admin/social-reports",
@@ -1091,7 +1090,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
         capturedAt: new Date().toISOString(),
         app: { paused: isPaused, position: pos, lastPrice, entryPrice, rsi: currentRSI, totalPnL, dailyPnL, winCount, lossCount, consecutiveLosses, activeSource },
         strategyConfig: cfg,
-        switches: { liveTradingEnabled: LIVE_TRADING_ENABLED, autoStart: AUTO_START, walletKeyConfigured: Boolean(PRIVATE_KEY), geminiConfigured: Boolean(GEMINI_API_KEY), geminiModel: GEMINI_MODEL },
+        switches: { liveTradingEnabled: LIVE_TRADING_ENABLED, walletKeyConfigured: Boolean(PRIVATE_KEY), geminiConfigured: Boolean(GEMINI_API_KEY), geminiModel: GEMINI_MODEL },
         collective,
         recentRuntimeLogs: safeLogs
       };
