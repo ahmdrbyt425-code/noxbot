@@ -41,7 +41,8 @@ html[dir=rtl] .sidebar-link{text-align:right}
  main.account-ready{grid-template-columns:1fr;gap:10px}
  main.account-ready>.top{grid-column:1}
  main.account-ready>.customer-sidebar{grid-column:1;grid-row:2;position:sticky;top:0;z-index:20;min-height:0;display:flex;flex-direction:row;align-items:center;gap:5px;padding:8px;border-radius:14px;overflow-x:auto}
- .sidebar-heading,.sidebar-divider,.sidebar-foot,.referral-card{display:none}
+ .sidebar-heading,.sidebar-divider,.sidebar-foot{display:none}
+ .referral-card{display:block;min-width:200px;flex:0 0 200px;padding:8px 10px}.referral-icon,.referral-card p{display:none}.referral-card strong{font-size:12px}.referral-button{padding:6px 8px}.referral-card small{margin-top:4px}
  .sidebar-link{width:auto;min-width:max-content;justify-content:center;padding:9px 12px;font-size:11px}
  .sidebar-link span{width:22px;height:22px}
  main.account-ready>#dashboard{grid-column:1;grid-row:3}
@@ -315,7 +316,8 @@ async function loadSocial(){
  $("socialBio").value=data.profile.bio||"";
  $("socialHandle").textContent="@"+data.profile.username+" · "+(data.unreadNotifications||0)+" unread";
  const referral=await api("/api/social/referral");
- $("referralStatus").textContent="Your code: "+referral.code;
+ const referralUrl=new URL("/account",location.origin);referralUrl.searchParams.set("ref",referral.code);
+  $("referralStatus").textContent=referralUrl.toString();
  $("referralCount").textContent="Registered referrals: "+referral.registered;
  const notificationData=await api("/api/social/notifications");
  const notificationRoot=$("socialNotifications");notificationRoot.replaceChildren();
