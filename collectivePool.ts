@@ -282,15 +282,15 @@ async function initializeDatabase() {
     CREATE OR REPLACE FUNCTION noxbot_reject_append_only_mutation()
     RETURNS trigger
     LANGUAGE plpgsql
-    AS $
+    AS $$
     BEGIN
       RAISE EXCEPTION 'Append-only table % cannot be changed with %', TG_TABLE_NAME, TG_OP;
       RETURN NULL;
     END;
-    $
+    $$
   `;
   await sql`
-    DO $
+    DO $$
     BEGIN
       IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'pool_ledger_no_update_delete') THEN
         CREATE TRIGGER pool_ledger_no_update_delete
@@ -313,7 +313,7 @@ async function initializeDatabase() {
         FOR EACH STATEMENT EXECUTE FUNCTION noxbot_reject_append_only_mutation();
       END IF;
     END
-    $
+    $$
   `;
   await sql`
     CREATE UNIQUE INDEX IF NOT EXISTS bot_paper_one_open_position_idx
