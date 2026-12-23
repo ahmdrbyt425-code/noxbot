@@ -89,6 +89,10 @@ html[dir=rtl] .sidebar-link{text-align:right}
     <button id="joinPublicAudio" class="secondary" type="button">Join public audio room</button>
   </div>
   <div id="publicCallStatus" class="status" role="status" aria-live="polite">Open to visitors and registered members.</div>
+  <div id="publicCallFrameWrap" class="hidden" style="margin-top:14px">
+    <div class="actions"><button id="leavePublicCall" class="secondary" type="button">Leave public room</button></div>
+    <iframe id="publicCallFrame" title="Noxbot public community room" allow="camera; microphone; autoplay; fullscreen; display-capture" referrerpolicy="strict-origin-when-cross-origin" style="display:block;width:100%;height:min(72vh,760px);min-height:420px;border:1px solid #28506b;border-radius:14px;background:#050b13"></iframe>
+  </div>
 </section>
 <aside id="customerSidebar" class="customer-sidebar" aria-label="Customer navigation">
   <div class="sidebar-heading">MY SPACE</div>
@@ -212,6 +216,13 @@ html[dir=rtl] .sidebar-link{text-align:right}
     <button id="privateCallsFriends" class="secondary" type="button">Find a friend</button>
   </div>
   <div id="privateCallsStatus" class="status call-status" role="status" aria-live="polite">Choose an accepted friend in Messages & friends to start a private call.</div>
+  <div id="privateCallStage" class="hidden" style="margin-top:14px">
+    <div class="actions"><button id="endPrivateCall" class="secondary" type="button">End private call</button></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:10px">
+      <div><div class="muted">You</div><video id="privateLocalVideo" autoplay muted playsinline style="width:100%;max-height:280px;background:#050b13;border-radius:12px"></video></div>
+      <div><div class="muted">Friend</div><video id="privateRemoteVideo" autoplay playsinline style="width:100%;max-height:280px;background:#050b13;border-radius:12px"></video></div>
+    </div>
+  </div>
 </div></div></div>
  </section>
 </div>
@@ -222,27 +233,26 @@ const AUTH_URL = "https://ep-curly-shape-bghamplj.neonauth.c-9.eu-central-1.aws.
 const auth = createAuthClient(AUTH_URL);
 const $ = id => document.getElementById(id);
 function openPublicCall(callType){
-  const popup=window.open("about:blank","_blank");
-  if(!popup){
-    const status=$("publicCallStatus");
-    if(status){status.textContent="Allow pop-ups for Noxbot to join the public room.";status.className="status error";}
-    return;
-  }
   const rawName=$("publicCallName")?.value?.trim()||"Noxbot Guest";
   const name=rawName.replace(/[<>\\u0000-\\u001f]/g,"").slice(0,32)||"Noxbot Guest";
   const url=new URL("https://sfu.mirotalk.com/join/");
   url.searchParams.set("room","noxbot-public-community");
-  url.searchParams.set("roomPassword","noxbot-public-lounge");
   url.searchParams.set("name",name);
   url.searchParams.set("audio","1");
   url.searchParams.set("video",callType==="video"?"1":"0");
   url.searchParams.set("screen","0");
   url.searchParams.set("chat","1");
   url.searchParams.set("notify","1");
-  popup.location.href=url.toString();
+  $("publicCallFrame").src=url.toString();
+  $("publicCallFrameWrap").classList.remove("hidden");
   const status=$("publicCallStatus");
-  if(status){status.textContent=callType==="video"?"Opening the shared public video room…":"Opening the shared public audio room…";status.className="status success";}
+  if(status){status.textContent="Connected to the shared public room inside Noxbot. The room is hosted by the external SFU provider.";status.className="status success";}
 }
+$("leavePublicCall")?.addEventListener("click",()=>{
+  $("publicCallFrame").src="about:blank";
+  $("publicCallFrameWrap").classList.add("hidden");
+  const status=$("publicCallStatus");if(status){status.textContent="You left the public room.";status.className="status";}
+});
 $("joinPublicVideo")?.addEventListener("click",()=>openPublicCall("video"));
 $("joinPublicAudio")?.addEventListener("click",()=>openPublicCall("audio"));
 
@@ -492,32 +502,96 @@ $("closeAccountFeatureModal").addEventListener("click",closeAccountFeature);
 $("accountFeatureModal").addEventListener("click",event=>{if(event.target===$("accountFeatureModal"))closeAccountFeature();});
 document.addEventListener("keydown",event=>{if(event.key==="Escape"&&!$("accountFeatureModal").classList.contains("hidden"))closeAccountFeature();});
 document.querySelectorAll(".sidebar-link[data-account-target]").forEach(button=>button.addEventListener("click",()=>openAccountFeature(button.dataset.accountTarget)));
-async function startCustomerCall(callType){
- const privateStatus=$("privateCallsStatus");
- const setPrivateStatus=(message,type="")=>{if(privateStatus){privateStatus.textContent=message;privateStatus.className="status call-status "+type;}};
- if(!socialPeer){
-  openAccountFeature("socialNetwork");
-  const message="Choose an accepted friend first, then start a private audio or video call.";
-  socialStatus(message,"error");setPrivateStatus(message,"error");return;
+let activePrivateCall=null, privatePeerConnection=null, privateLocalStream=null, privateSignalCursor=0, privateSignalTimer=null, privateSignalBusy=false, pendingRemoteCandidates=[];
+function privateCallStatus(message,type=""){const node=$("privateCallsStatus");if(node){node.textContent=message;node.className="status call-status "+type;}}
+async function sendPrivateSignal(signalType,payload){
+ if(!activePrivateCall)return;
+ await api("/api/social/calls/signals",{method:"POST",body:JSON.stringify({callId:activePrivateCall.callId,signalType,payload})});
+}
+async function setupPrivatePeer(callId,callType,isCaller){
+ if(activePrivateCall)await endPrivateCall(false);
+ activePrivateCall={callId,callType,isCaller};
+ privateSignalCursor=0;pendingRemoteCandidates=[];
+ $("privateCallStage").classList.remove("hidden");
+ $("privateLocalVideo").style.display=callType==="video"?"block":"none";
+ privateLocalStream=await navigator.mediaDevices.getUserMedia({audio:true,video:callType==="video"});
+ $("privateLocalVideo").srcObject=privateLocalStream;
+ privatePeerConnection=new RTCPeerConnection({iceServers:[{urls:["stun:stun.l.google.com:19302","stun:stun1.l.google.com:19302"]}]});
+ privateLocalStream.getTracks().forEach(track=>privatePeerConnection.addTrack(track,privateLocalStream));
+ privatePeerConnection.ontrack=event=>{$("privateRemoteVideo").srcObject=event.streams[0];};
+ privatePeerConnection.onicecandidate=event=>{if(event.candidate)sendPrivateSignal("candidate",event.candidate.toJSON()).catch(e=>privateCallStatus(e.message,"error"));};
+ privatePeerConnection.onconnectionstatechange=()=>{
+   const state=privatePeerConnection?.connectionState;
+   if(state==="connected")privateCallStatus("Direct peer-to-peer connection established. Media is not routed through the SFU.","success");
+   if(state==="failed")privateCallStatus("Direct connection failed. This network may require a TURN relay; no TURN service is configured yet.","error");
+   if(state==="disconnected")privateCallStatus("Connection interrupted. Trying to recover…","error");
+ };
+ if(isCaller){
+   const offer=await privatePeerConnection.createOffer();
+   await privatePeerConnection.setLocalDescription(offer);
+   await sendPrivateSignal("offer",privatePeerConnection.localDescription.toJSON());
+   privateCallStatus("Calling your friend directly… waiting for them to join.");
+ }else{
+   privateCallStatus("Joining the direct private call…");
  }
- const popup=window.open("about:blank","_blank");
- if(!popup){const message="Allow pop-ups for Noxbot to open your private call.";socialStatus(message,"error");setPrivateStatus(message,"error");return;}
+ if(privateSignalTimer)clearInterval(privateSignalTimer);
+ privateSignalTimer=setInterval(pollPrivateSignals,2000);
+}
+async function pollPrivateSignals(){
+ if(!activePrivateCall||privateSignalBusy)return;
+ privateSignalBusy=true;
  try{
-  const call=await api("/api/social/calls",{method:"POST",body:JSON.stringify({peerId:socialPeer.user_id,callType})});
-  const kind=callType==="audio"?"audio":"video";
-  await api("/api/social/messages",{method:"POST",body:JSON.stringify({recipientId:socialPeer.user_id,content:"Noxbot private "+kind+" call: "+call.joinUrl})});
-  popup.location.href=call.joinUrl;
-  await loadSocialMessages();
-  const message="Private "+kind+" call started. Your friend received a private invitation; the room expires in 15 minutes.";
-  socialStatus(message,"success");setPrivateStatus(message,"success");
- }catch(error){popup.close();const message=error.message||"Could not start the private call.";socialStatus(message,"error");setPrivateStatus(message,"error");}
+   const data=await api("/api/social/calls/signals?callId="+encodeURIComponent(activePrivateCall.callId)+"&since="+privateSignalCursor);
+   for(const signal of data.signals||[]){
+     privateSignalCursor=Math.max(privateSignalCursor,Number(signal.signal_id)||0);
+     if(signal.signal_type==="offer"&&!activePrivateCall.isCaller){
+       await privatePeerConnection.setRemoteDescription(new RTCSessionDescription(signal.payload));
+       for(const candidate of pendingRemoteCandidates.splice(0))await privatePeerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+       const answer=await privatePeerConnection.createAnswer();
+       await privatePeerConnection.setLocalDescription(answer);
+       await sendPrivateSignal("answer",privatePeerConnection.localDescription.toJSON());
+     }else if(signal.signal_type==="answer"&&activePrivateCall.isCaller&&!privatePeerConnection.currentRemoteDescription){
+       await privatePeerConnection.setRemoteDescription(new RTCSessionDescription(signal.payload));
+       for(const candidate of pendingRemoteCandidates.splice(0))await privatePeerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+     }else if(signal.signal_type==="candidate"){
+       if(privatePeerConnection.remoteDescription)await privatePeerConnection.addIceCandidate(new RTCIceCandidate(signal.payload));
+       else pendingRemoteCandidates.push(signal.payload);
+     }
+   }
+ }catch(error){privateCallStatus(error.message||"Signaling connection interrupted.","error");}
+ finally{privateSignalBusy=false;}
+}
+async function startCustomerCall(callType){
+ if(!socialPeer){openAccountFeature("socialNetwork");const message="Choose an accepted friend first, then start a private audio or video call.";socialStatus(message,"error");privateCallStatus(message,"error");return;}
+ if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection){privateCallStatus("This browser does not support WebRTC private calls.","error");return;}
+ try{
+   const call=await api("/api/social/calls",{method:"POST",body:JSON.stringify({peerId:socialPeer.user_id,callType})});
+   await setupPrivatePeer(call.callId,callType,true);
+   await loadSocialMessages();
+   privateCallStatus("Private "+callType+" call invitation sent. Waiting for your friend…","success");
+ }catch(error){await endPrivateCall(false);privateCallStatus(error.message||"Could not start the private call.","error");}
 }
 async function joinIncomingCall(callId){
- const popup=window.open("about:blank","_blank");
- if(!popup){socialStatus("Allow pop-ups for Noxbot to join the private call.","error");return;}
- try{const call=await api("/api/social/calls/join",{method:"POST",body:JSON.stringify({callId})});popup.location.href=call.joinUrl;socialStatus("Joining private "+call.callType+" call…","success");await loadSocial();}
- catch(error){popup.close();socialStatus(error.message||"This call invitation is no longer available.","error");}
+ if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection){socialStatus("This browser does not support WebRTC private calls.","error");return;}
+ try{
+   const call=await api("/api/social/calls/join",{method:"POST",body:JSON.stringify({callId})});
+   await setupPrivatePeer(call.callId,call.callType,false);
+   socialStatus("Joining private "+call.callType+" call…","success");
+   await loadSocial();
+ }catch(error){socialStatus(error.message||"This call invitation is no longer available.","error");}
 }
+async function endPrivateCall(notifyServer=true){
+ const current=activePrivateCall;
+ activePrivateCall=null;
+ if(privateSignalTimer){clearInterval(privateSignalTimer);privateSignalTimer=null;}
+ if(privatePeerConnection){privatePeerConnection.onicecandidate=null;privatePeerConnection.close();privatePeerConnection=null;}
+ if(privateLocalStream){privateLocalStream.getTracks().forEach(track=>track.stop());privateLocalStream=null;}
+ $("privateLocalVideo").srcObject=null;$("privateRemoteVideo").srcObject=null;
+ $("privateCallStage").classList.add("hidden");
+ if(notifyServer&&current){try{await api("/api/social/calls/end",{method:"POST",body:JSON.stringify({callId:current.callId})});}catch{}}
+ if(current)privateCallStatus("Private call ended.");
+}
+$("endPrivateCall").addEventListener("click",()=>endPrivateCall(true));
 $("sidebarVideoCall").addEventListener("click",()=>openAccountFeature("privateCalls"));
 $("privateVideoCall").addEventListener("click",()=>startCustomerCall("video"));
 $("privateAudioCall").addEventListener("click",()=>startCustomerCall("audio"));
