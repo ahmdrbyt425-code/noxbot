@@ -105,48 +105,65 @@ async function fetchJupiterTrendingPools(): Promise<MarketPool[]> {
 
 async function fetchRaydiumFallbackPools(): Promise<MarketPool[]> {
   const url = new URL(RAYDIUM_POOLS_API);
-  url.searchParams.set("poolType", "all");
-  url.searchParams.set("poolSortField", "liquidity");
+  url.searchParams.set("sortField", "liquidity");
   url.searchParams.set("sortType", "desc");
-  url.searchParams.set("pageSize", "100");
-  url.searchParams.set("page", "1");
+  url.searchParams.set("size", "100");
   const response = await fetch(url, {
     headers: { Accept: "application/json" },
     signal: AbortSignal.timeout(10000)
   });
   if (!response.ok) throw new Error(`Raydium API HTTP ${response.status}`);
   const payload = await response.json();
+  if (payload?.success === false) throw new Error(String(payload?.msg || "Raydium returned an unsuccessful response."));
   const rows = Array.isArray(payload?.data?.data) ? payload.data.data : [];
-  const mints = [...new Set(rows.flatMap((row: any) => {
-    const one = typeof row?.mint1 === "string" ? row.mint1 : row?.mint1?.address;
-    const two = typeof row?.mint2 === "string" ? row.mint2 : row?.mint2?.address;
-    return [one, two].filter((mint: unknown) => typeof mint === "string" && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint));
-  }))].slice(0, 100) as string[];
+  const tokenMeta = new Map<string, any>();
+  for (const row of rows) {
+    for (const mint of [row?.mint1, row?.mint2]) {
+      const address = typeof mint?.address === "string" ? mint.address : typeof mint === "string" ? mint : "";
+      if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) {
+        const previous = tokenMeta.get(address);
+        if (!previous || numeric(row?.tvl) > previous.liquidity) {
+          tokenMeta.set(address, {
+            address,
+            name: String(mint?.symbol || mint?.name || address),
+            liquidity: numeric(row?.tvl),
+            volume24h: numeric(row?.day?.volume)
+          });
+        }
+      }
+    }
+  }
+  const mints = [...tokenMeta.keys()].slice(0, 100);
   if (!mints.length) return [];
-  const tokenResponse = await fetch(`${JUPITER_TOKENS_API}/search?query=${encodeURIComponent(mints.join(","))}`, {
-    headers: jupiterHeaders(),
+  const priceUrl = new URL("https://api-v3.raydium.io/mint/price");
+  priceUrl.searchParams.set("mints", mints.join(","));
+  const priceResponse = await fetch(priceUrl, {
+    headers: { Accept: "application/json" },
     signal: AbortSignal.timeout(10000)
   });
-  if (!tokenResponse.ok) throw new Error(`Jupiter token enrichment HTTP ${tokenResponse.status}`);
-  const tokenRows = await tokenResponse.json();
-  const byMint = new Map<string, any>((Array.isArray(tokenRows) ? tokenRows : []).map((token: any) => [String(token?.id ?? ""), token] as [string, any]));
-  const mapped = rows.flatMap((row: any) => {
-    const candidates = [row?.mint1, row?.mint2].map((mint: any) => typeof mint === "string" ? mint : mint?.address);
-    return candidates.map((mint: string) => {
-      const token = byMint.get(mint);
-      const pool = token ? mapJupiterToken(token) : null;
-      if (!pool) return null;
-      const tvl = numeric(row?.tvl);
-      return { ...pool, liquidity: Math.max(pool.liquidity, tvl) };
+  if (!priceResponse.ok) throw new Error(`Raydium mint price HTTP ${priceResponse.status}`);
+  const pricePayload = await priceResponse.json();
+  const priceData = pricePayload?.data ?? pricePayload;
+  const pools: MarketPool[] = [];
+  for (const [address, meta] of tokenMeta) {
+    const rawPrice = priceData?.[address];
+    const price = numeric(typeof rawPrice === "object" ? rawPrice?.price : rawPrice);
+    if (price <= 0 || meta.liquidity < 25000) continue;
+    pools.push({
+      name: meta.name,
+      address,
+      price,
+      change1h: 0,
+      change6h: 0,
+      change24h: 0,
+      volume1h: 0,
+      volume24h: meta.volume24h,
+      liquidity: meta.liquidity,
+      createdAt: null,
+      ageHours: null
     });
-  }).filter((pool: MarketPool | null): pool is MarketPool => Boolean(pool));
-  const unique = new Map<string, MarketPool>();
-  for (const pool of mapped) {
-    const previous = unique.get(pool.address);
-    if (!previous || pool.liquidity > previous.liquidity) unique.set(pool.address, pool);
   }
-  return [...unique.values()].filter(pool => pool.liquidity >= 25000 && pool.volume1h >= 5000)
-    .sort((a, b) => b.volume1h / Math.max(1, b.liquidity) - a.volume1h / Math.max(1, a.liquidity));
+  return pools.sort((a, b) => b.liquidity - a.liquidity);
 }
 
 async function fetchTrendingPools(): Promise<MarketPool[]> {
