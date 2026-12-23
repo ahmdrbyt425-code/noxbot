@@ -970,7 +970,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     try {
       const body = req.method === "GET" || req.method === "HEAD" ? undefined : await req.arrayBuffer();
       const forwardHeaders = new Headers();
-      for (const name of ["content-type", "authorization", "accept", "x-admin-pass"]) {
+      for (const name of ["content-type", "authorization", "accept", "x-admin-pass", "x-wallet-session"]) {
         const value = req.headers.get(name);
         if (value) forwardHeaders.set(name, value);
       }
