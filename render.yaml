@@ -9,7 +9,7 @@ services:
     branch: master
     dockerfilePath: ./Dockerfile
     dockerContext: .
-    autoDeployTrigger: off
+    autoDeployTrigger: commit
     healthCheckPath: /api/status
     envVars:
       - key: COLLECTIVE_SERVICE_HOSTPORT
