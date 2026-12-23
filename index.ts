@@ -1274,6 +1274,13 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     return Response.json({ error: "استخدم خدمة إعدادات البوتات المرتبطة بقاعدة البيانات." }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
 
+  if (url.pathname === "/api/admin/verify" && req.method === "GET") {
+    if (!isAuthorized(req)) {
+      return Response.json({ error: "كلمة مرور المسؤول غير صحيحة." }, { status: 401, headers: { "Cache-Control": "no-store" } });
+    }
+    return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+  }
+
   if (url.pathname === "/api/status") {
     const tf = Number(url.searchParams.get("tf") || 1);
     const series = chartSeries[tf] || candles;
