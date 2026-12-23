@@ -971,9 +971,11 @@ async function initializeDepositScanner() {
 }
 
 async function scanIncomingDeposits() {
-  if (!DEPOSITS_ENABLED || depositScanInProgress) return;
+  if (depositScanInProgress) return;
   depositScanInProgress = true;
   try {
+    const operational = await readPoolOperationalSettings();
+    if (!operational.effectiveDepositsEnabled) return;
     const state = await sql`
       SELECT last_signature FROM pool_deposit_scan_state
       WHERE scanner = 'pool-wallet' LIMIT 1
@@ -1072,7 +1074,7 @@ async function scanIncomingDeposits() {
 }
 
 export async function allocatePoolForTrade(tokenMint: string): Promise<TradeSnapshot> {
-  if (!TRADING_ENABLED) throw new Error("تخصيص أموال المشتركين متوقف؛ فعّل COLLECTIVE_TRADING_ENABLED وLIVE_TRADING_ENABLED بعد الاختبارات.");
+  if (!(await readPoolOperationalSettings()).effectiveTradingEnabled) throw new Error("تخصيص أموال المشتركين متوقف من إعدادات المسؤول أو بوابة أمان الخادم.");
   new PublicKey(tokenMint);
   const tradeId = crypto.randomUUID();
   return await sql.begin(async db => {
@@ -1213,7 +1215,7 @@ export async function distributeTradeResult(
   actualGasLamports: bigint,
   otherCostsLamports = 0n,
 ) {
-  if (!TRADING_ENABLED) throw new Error("تسوية الصفقات الجماعية متوقفة حتى تفعيل بوابات التداول.");
+  if (!(await readPoolOperationalSettings()).effectiveTradingEnabled) throw new Error("تسوية الصفقات الجماعية متوقفة من إعدادات المسؤول أو بوابة أمان الخادم.");
   return await sql.begin(async db => {
     const rows = await db`SELECT snapshot, status FROM pool_trades WHERE trade_id = ${tradeId} FOR UPDATE`;
     if (!rows.length) throw new Error("الصفقة غير موجودة في سجل الصندوق.");
@@ -1506,7 +1508,7 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
 }
 
 export async function cancelTradeAllocation(tradeId: string, reason = "buy_not_executed") {
-  if (!TRADING_ENABLED) throw new Error("إلغاء تخصيصات التداول متوقف حتى تفعيل بوابات التداول.");
+  if (!(await readPoolOperationalSettings()).effectiveTradingEnabled) throw new Error("إلغاء تخصيصات التداول متوقف من إعدادات المسؤول أو بوابة أمان الخادم.");
   return await sql.begin(async db => {
     const rows = await db`SELECT snapshot, status FROM pool_trades WHERE trade_id = ${tradeId} FOR UPDATE`;
     if (!rows.length) throw new Error("الصفقة غير موجودة.");
@@ -1643,6 +1645,7 @@ async function getHistory(wallet: string) {
 }
 
 async function poolInfo() {
+  const operational = await readPoolOperationalSettings();
   const rows = await sql`
     SELECT COUNT(*)::int AS participants,
       COALESCE(SUM(available_lamports + allocated_lamports),0)::text AS customer_lamports
@@ -1661,12 +1664,13 @@ async function poolInfo() {
     tradesCount: trades[0].count,
     depositFeePercent: 0,
     withdrawalFeePercent: 3,
-    depositsEnabled: DEPOSITS_ENABLED,
-    withdrawalsEnabled: WITHDRAWALS_ENABLED,
-    tradingEnabled: TRADING_ENABLED,
-    autoDepositScanEnabled: DEPOSITS_ENABLED,
+    depositsEnabled: operational.effectiveDepositsEnabled,
+    withdrawalsEnabled: operational.effectiveWithdrawalsEnabled,
+    tradingEnabled: operational.effectiveTradingEnabled,
+    operationalSettings: operational,
+    autoDepositScanEnabled: operational.effectiveDepositsEnabled,
     depositScanIntervalSeconds: DEPOSIT_SCAN_INTERVAL_MS / 1000,
-    depositScanStatus: !DEPOSITS_ENABLED ? "disabled" : lastDepositScanFailed ? "error" : "active",
+    depositScanStatus: !operational.effectiveDepositsEnabled ? "disabled" : lastDepositScanFailed ? "error" : "active",
     lastDepositScanAt,
   };
 }
@@ -1678,7 +1682,7 @@ export async function startCollectiveServer(port = PORT) {
   await initializeDepositScanner();
   void runPaperTradingCycle();
   setInterval(() => { void runPaperTradingCycle(); }, 30_000);
-  if (DEPOSITS_ENABLED) {
+  if (DEPOSITS_ENV_GATE) {
     void scanIncomingDeposits();
     setInterval(() => { void scanIncomingDeposits(); }, DEPOSIT_SCAN_INTERVAL_MS);
   }
@@ -1699,6 +1703,14 @@ export async function startCollectiveServer(port = PORT) {
       if (req.method === "POST" && url.pathname === "/api/bots/admin/settings") {
         const body = await readJson(req);
         return json({ ok: true, settings: await saveGlobalBotSettings(req, body) });
+      }
+      if (req.method === "GET" && url.pathname === "/api/pool/admin/settings") {
+        if (!isAdminRequest(req)) return json({ error: "صلاحية المسؤول مطلوبة." }, 401);
+        return json(await readPoolOperationalSettings());
+      }
+      if (req.method === "POST" && url.pathname === "/api/pool/admin/settings") {
+        const body = await readJson(req);
+        return json({ ok: true, settings: await savePoolOperationalSettings(req, body) });
       }
       if (req.method === "GET" && url.pathname === "/api/bots/engine-status") {
         if (!isAdminRequest(req)) return json({ error: "صلاحية المسؤول مطلوبة." }, 401);
@@ -1754,13 +1766,13 @@ export async function startCollectiveServer(port = PORT) {
         return json({ entries: await getHistory(wallet) });
       }
       if (req.method === "POST" && url.pathname === "/api/deposit") {
-        if (!DEPOSITS_ENABLED) return json({ error: "الإيداعات متوقفة حاليًا حتى اكتمال اختبارات الصندوق." }, 403);
+        if (!(await readPoolOperationalSettings()).effectiveDepositsEnabled) return json({ error: "الإيداعات متوقفة حاليًا من إعدادات المسؤول أو بوابة أمان الخادم." }, 403);
         const wallet = await authenticate(req);
         const body = await readJson(req);
         return json(await verifyAndCreditDeposit(body.signature, wallet));
       }
       if (req.method === "POST" && url.pathname === "/api/withdraw") {
-        if (!WITHDRAWALS_ENABLED) return json({ error: "السحوبات متوقفة حاليًا حتى اكتمال اختبارات الصندوق." }, 403);
+        if (!(await readPoolOperationalSettings()).effectiveWithdrawalsEnabled) return json({ error: "السحوبات متوقفة حاليًا من إعدادات المسؤول أو بوابة أمان الخادم." }, 403);
         const wallet = await authenticate(req);
         const body = await readJson(req);
         if (typeof body.amountSol !== "string" && typeof body.amountSol !== "number") {
