@@ -218,6 +218,18 @@ async function initializeDatabase() {
     )
   `;
 
+  // Global paper-engine controls are persisted in Neon and remain separate from live trading.
+  await sql`
+    CREATE TABLE IF NOT EXISTS bot_engine_settings (
+      singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton = TRUE),
+      enabled_bots TEXT[] NOT NULL DEFAULT ARRAY['volatility','momentum','scalper','breakout','meme']::TEXT[],
+      risk_config JSONB NOT NULL DEFAULT '{}'::JSONB,
+      automation_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  await sql`ALTER TABLE bot_engine_settings ADD COLUMN IF NOT EXISTS automation_enabled BOOLEAN NOT NULL DEFAULT TRUE`;
+
   // Customer paper-trading schema is also tracked in migrations/002 and
   // bootstrapped here so fresh databases are ready on first service start.
   await sql`
@@ -474,12 +486,12 @@ function validateManualTokens(value: unknown): string[] {
 }
 
 async function readGlobalBotSettings() {
-  const rows = await sql`SELECT enabled_bots, risk_config, updated_at FROM bot_engine_settings WHERE singleton = TRUE LIMIT 1`;
+  const rows = await sql`SELECT enabled_bots, risk_config, automation_enabled, updated_at FROM bot_engine_settings WHERE singleton = TRUE LIMIT 1`;
   const row = rows[0] ?? {};
   const enabledBots = Array.isArray(row.enabled_bots) ? row.enabled_bots.filter((id: string) => BOT_IDS.includes(id as BotId)) : [...BOT_IDS];
   const storedRisk = row.risk_config && typeof row.risk_config === "object" ? row.risk_config : {};
   const riskConfig = { ...DEFAULT_BOT_RISK, ...storedRisk, paperModeOnly: true };
-  return { enabledBots, riskConfig, updatedAt: row.updated_at ?? null, operationMode: "hybrid", coinMode: "both", customerChoice: true };
+  return { enabledBots, riskConfig, automationEnabled: row.automation_enabled !== false, updatedAt: row.updated_at ?? null, operationMode: "hybrid", coinMode: "both", customerChoice: true };
 }
 
 async function ensurePaperWallet(wallet: string) {
@@ -546,14 +558,21 @@ async function saveBotUserPreferences(wallet: string, body: Record<string, unkno
 async function saveGlobalBotSettings(req: Request, body: Record<string, unknown>) {
   if (!isAdminRequest(req)) throw new Error("صلاحية المسؤول مطلوبة.");
   const enabledBots = validateBotIds(body.enabledBots);
+  if (body.automationEnabled !== undefined && typeof body.automationEnabled !== "boolean") {
+    throw new Error("قيمة الأتمتة يجب أن تكون true أو false.");
+  }
+  const current = await readGlobalBotSettings();
+  const automationEnabled = body.automationEnabled === undefined ? current.automationEnabled : body.automationEnabled;
   await sql`
-    INSERT INTO bot_engine_settings(singleton, enabled_bots, risk_config, updated_at)
-    VALUES (TRUE, ${enabledBots}, ${sql.json(DEFAULT_BOT_RISK)}, NOW())
+    INSERT INTO bot_engine_settings(singleton, enabled_bots, risk_config, automation_enabled, updated_at)
+    VALUES (TRUE, ${enabledBots}, ${sql.json(DEFAULT_BOT_RISK)}, ${automationEnabled}, NOW())
     ON CONFLICT(singleton) DO UPDATE
-    SET enabled_bots = EXCLUDED.enabled_bots, updated_at = NOW()
+    SET enabled_bots = EXCLUDED.enabled_bots,
+        automation_enabled = EXCLUDED.automation_enabled,
+        updated_at = NOW()
   `;
   updateMultiBotSettings({ operationMode: "hybrid", coinMode: "both", customerChoice: true, enabledBots });
-  await recordAdminAudit(req, "bot_settings_updated", "bot_engine", "global", { enabledBots });
+  await recordAdminAudit(req, "bot_settings_updated", "bot_engine", "global", { enabledBots, automationEnabled });
   return await readGlobalBotSettings();
 }
 
@@ -677,6 +696,11 @@ async function runPaperTradingCycle() {
   try {
     const global = await readGlobalBotSettings();
     updateMultiBotSettings({ operationMode: "hybrid", coinMode: "both", customerChoice: true, enabledBots: global.enabledBots });
+    if (!global.automationEnabled) {
+      lastPaperCycleAt = new Date().toISOString();
+      lastPaperCycleError = null;
+      return;
+    }
     const users = await sql`SELECT wallet, enabled_bots FROM bot_user_preferences WHERE cardinality(enabled_bots) > 0 ORDER BY updated_at DESC LIMIT 100`;
     if (!users.length) {
       lastPaperCycleAt = new Date().toISOString();
@@ -776,6 +800,7 @@ async function getPaperEngineStatus() {
     liveTradingEnabled: false,
     realOrdersSubmitted: false,
     schedulerRunning: true,
+    automationEnabled: global.automationEnabled,
     lastCycleAt: lastPaperCycleAt,
     lastCycleError: lastPaperCycleError,
     enabledBots: global.enabledBots,
