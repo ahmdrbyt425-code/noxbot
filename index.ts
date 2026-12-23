@@ -9,7 +9,9 @@ const PRIVATE_KEY = (Deno.env.get("PRIVATE_KEY") || "").trim();
 const JUPITER_API_KEY = Deno.env.get("JUPITER_API_KEY") || "";
 const ADMIN_PASS = (Deno.env.get("ADMIN_PASS") || "").trim();
 const AUTO_START = Deno.env.get("AUTO_START") === "true";
-const LIVE_TRADING_ENABLED = Deno.env.get("LIVE_TRADING_ENABLED") === "true";
+// Real-money execution stays source-gated until the full release and legal review are approved.
+const LIVE_TRADING_RELEASE_APPROVED = false;
+const LIVE_TRADING_ENABLED = LIVE_TRADING_RELEASE_APPROVED && Deno.env.get("LIVE_TRADING_ENABLED") === "true";
 const TG_TOKEN = Deno.env.get("TG_BOT_TOKEN");
 const TG_CHAT = Deno.env.get("TG_CHAT_ID");
 const GEMINI_API_KEY = (Deno.env.get("GEMINI_API_KEY") || "").trim();
@@ -943,7 +945,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     "/api/pool-info", "/api/auth/challenge", "/api/auth/verify",
     "/api/balance", "/api/history", "/api/deposit", "/api/withdraw",
     "/api/bots/public-settings", "/api/bots/me", "/api/bots/preferences",
-    "/api/bots/admin/settings", "/api/bots/engine-status",
+    "/api/bots/admin/settings", "/api/bots/engine-status", "/api/admin/audit",
     "/api/social/me", "/api/social/search", "/api/social/profile",
     "/api/social/friend-request", "/api/social/friend-request/respond",
     "/api/social/messages", "/api/social/block", "/api/social/report"
