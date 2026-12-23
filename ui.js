@@ -700,7 +700,11 @@ adminRefreshBtn.type = "button";
 adminOverviewHead.append(adminRefreshBtn);
 const adminOverviewText = el("div", "pro-mini-label", "اضغط تحديث الحالة لقراءة حالة الخادم والصندوق من واجهات الحالة الفعلية.");
 adminOverviewText.style.cssText = "line-height:1.9;white-space:pre-line;overflow-wrap:anywhere";
-adminOverview.append(adminOverviewHead, adminOverviewText);
+const adminAuditTitle = el("div", "pro-panel-title", "سجل تدقيق المسؤول");
+adminAuditTitle.style.marginTop = "12px";
+const adminAuditList = el("div", "pro-mini-label", "لا توجد سجلات معروضة بعد.");
+adminAuditList.style.cssText = "line-height:1.8;white-space:pre-line;overflow-wrap:anywhere;max-height:220px;overflow:auto;padding:8px;border:1px solid rgba(148,163,184,.16);border-radius:10px";
+adminOverview.append(adminOverviewHead, adminOverviewText, adminAuditTitle, adminAuditList);
 const adminAiPanel = el("section", "nox-admin-ai-panel");
 adminAiPanel.style.cssText = "display:grid;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(56,189,248,.2)";
 const adminAiTitle = el("div", "pro-panel-title", "🤖 Noxbot AI Control Center");
@@ -1251,9 +1255,10 @@ async function refreshAdminOverview() {
   adminOverviewText.innerText = "جارٍ قراءة حالة المحرك والخادم والصندوق الجماعي...";
   try {
     const headers = { "x-admin-pass": adminPass };
-    const [engineResponse, poolResponse] = await Promise.all([
+    const [engineResponse, poolResponse, auditResponse] = await Promise.all([
       fetch("/api/status", { headers, cache: "no-store" }),
-      fetch("/api/collective-status", { cache: "no-store" })
+      fetch("/api/collective-status", { cache: "no-store" }),
+      fetch("/api/admin/audit", { headers, cache: "no-store" })
     ]);
     if (engineResponse.status === 401) {
       adminPass = "";
@@ -1277,8 +1282,17 @@ async function refreshAdminOverview() {
       "تداول الصندوق: " + (pool.tradingEnabled ? "مفعّل بالخادم" : "متوقف"),
       "آخر فحص: " + new Date().toLocaleTimeString()
     ];
-    adminOverviewText.innerText = lines.join("\n");
+    adminOverviewText.innerText = lines.join("\\n");
     adminOverviewText.style.color = "#cbd5e1";
+    if (auditResponse.ok) {
+      const audit = await auditResponse.json();
+      const entries = Array.isArray(audit.entries) ? audit.entries : [];
+      adminAuditList.textContent = entries.length
+        ? entries.map(entry => new Date(entry.created_at).toLocaleString() + " · " + entry.action + (entry.target_type ? " · " + entry.target_type : "")).join("\\n")
+        : "لا توجد إجراءات مسجلة بعد.";
+    } else {
+      adminAuditList.textContent = "تعذر تحميل سجل التدقيق.";
+    }
   } catch (error) {
     adminOverviewText.innerText = "⚠️ " + (error?.message || "تعذر تحديث معلومات التشغيل.");
     adminOverviewText.style.color = "#fbbf24";
