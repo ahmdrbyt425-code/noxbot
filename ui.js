@@ -1093,8 +1093,9 @@ function renderMultiBotPanel(snapshot) {
   const enabled = new Set(snapshot.settings?.enabledBots || knownBotIds);
   const bots = Array.isArray(snapshot.bots) ? snapshot.bots : [];
   multiBotsStatus.innerText = snapshot.scanner?.available
-    ? "● السوق متصل • " + snapshot.scanner.marketPools + " مجمعًا"
+    ? "● السوق متصل • " + snapshot.scanner.marketPools + " مجمعًا" + (String(snapshot.scanner.provider||"").includes("fallback") ? " • مصدر بديل" : "")
     : "● الماسح غير متاح مؤقتًا";
+  multiBotsStatus.title = snapshot.scanner?.warning || snapshot.scanner?.error || "";
   multiBotsClientControls.replaceChildren();
   for (const bot of bots) {
     const button = el("button", selectedClientBots.has(bot.id) ? "active" : "", bot.name.replace("Noxbot ",""));
