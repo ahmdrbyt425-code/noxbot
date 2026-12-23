@@ -2872,3 +2872,50 @@ noxNeonControlsStyle.textContent=`
   @media(prefers-reduced-motion:reduce){button,.nox-home-global-menu-panel a,.nox-crypto-bubble{animation:none!important;transition:none!important}}
 `;
 document.head.append(noxNeonControlsStyle);
+
+
+/* Floating controls recovery: keep the legacy terminal control on the main workspace only,
+   detach it from the navbar so fixed positioning is viewport-relative, and restore the
+   shared shortcuts launcher on every page where it exists. */
+(() => {
+  const path = (window.location.pathname || "/").replace(/\\/+$/, "") || "/";
+  const isMainWorkspace = path === "/" || path === "/index.html";
+  const legacyRail = document.querySelector(".nox-terminal-rail");
+  if (legacyRail) {
+    if (!isMainWorkspace) {
+      legacyRail.remove();
+    } else {
+      document.body.appendChild(legacyRail);
+      Object.assign(legacyRail.style, {
+        position: "fixed",
+        left: "14px",
+        right: "auto",
+        top: "auto",
+        bottom: "108px",
+        transform: "none",
+        zIndex: "4500"
+      });
+    }
+  }
+
+  const launcher = document.querySelector(".nox-home-global-menu");
+  if (launcher) {
+    Object.assign(launcher.style, {
+      position: "fixed",
+      right: "14px",
+      left: "auto",
+      top: "auto",
+      bottom: "108px",
+      display: "block",
+      visibility: "visible",
+      opacity: "1",
+      zIndex: "4600"
+    });
+    const trigger = launcher.querySelector(":scope > button");
+    if (trigger) {
+      trigger.style.display = "flex";
+      trigger.style.visibility = "visible";
+      trigger.style.opacity = "1";
+    }
+  }
+})();
