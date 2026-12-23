@@ -18,12 +18,19 @@ export interface TradeShare {
   investedLamports: bigint;
 }
 
+export interface BonusTradeShare {
+  contributionId: string;
+  customerWallet: string;
+  investedLamports: bigint;
+}
+
 export interface TradeSnapshot {
   tradeId: string;
   tokenMint: string;
   openedAt: number;
   totalInvestedLamports: bigint;
   shares: TradeShare[];
+  bonusShares?: BonusTradeShare[];
 }
 
 export interface TradeSettlement {
@@ -31,6 +38,7 @@ export interface TradeSettlement {
   distributedPnlLamports: bigint;
   unallocatedLossLamports: bigint;
   shares: Array<{ wallet: string; investedLamports: bigint; pnlLamports: bigint; returnedLamports: bigint }>;
+  bonusShares: Array<{ contributionId: string; customerWallet: string; investedLamports: bigint; pnlLamports: bigint; returnedLamports: bigint }>;
 }
 
 export function parseSolToLamports(value: string | number): bigint {
@@ -109,26 +117,38 @@ export function settleTrade(
   actualCostsLamports: bigint,
 ): TradeSettlement {
   if (actualCostsLamports < 0n) throw new Error("المصاريف الفعلية لا يمكن أن تكون سالبة.");
-  if (snapshot.totalInvestedLamports <= 0n || snapshot.shares.length === 0) {
+  const bonusShares = snapshot.bonusShares || [];
+  if (snapshot.totalInvestedLamports <= 0n || (snapshot.shares.length === 0 && bonusShares.length === 0)) {
     throw new Error("لا توجد مساهمات محفوظة لهذه الصفقة.");
   }
   const netPnlLamports = grossPnlLamports - actualCostsLamports;
   const totalLoss = netPnlLamports < 0n ? -netPnlLamports : 0n;
   const distributableLoss = totalLoss > snapshot.totalInvestedLamports ? snapshot.totalInvestedLamports : totalLoss;
   const distributedMagnitude = netPnlLamports >= 0n ? netPnlLamports : distributableLoss;
-  const allocations = allocateProRata(distributedMagnitude, snapshot.shares);
+  const combinedWeights: TradeShare[] = [
+    ...snapshot.shares.map(item => ({ wallet: "customer:" + item.wallet, investedLamports: item.investedLamports })),
+    ...bonusShares.map(item => ({ wallet: "bonus:" + item.contributionId, investedLamports: item.investedLamports })),
+  ];
+  const allocations = allocateProRata(distributedMagnitude, combinedWeights);
   const shares = snapshot.shares.map(item => {
-    const magnitude = allocations.get(item.wallet) || 0n;
+    const magnitude = allocations.get("customer:" + item.wallet) || 0n;
     const pnlLamports = netPnlLamports >= 0n ? magnitude : -magnitude;
-    const returnedLamports = item.investedLamports + pnlLamports;
-    return { ...item, pnlLamports, returnedLamports };
+    return { ...item, pnlLamports, returnedLamports: item.investedLamports + pnlLamports };
   });
-  const distributedPnlLamports = shares.reduce((sum, item) => sum + item.pnlLamports, 0n);
+  const settledBonusShares = bonusShares.map(item => {
+    const magnitude = allocations.get("bonus:" + item.contributionId) || 0n;
+    const pnlLamports = netPnlLamports >= 0n ? magnitude : -magnitude;
+    return { ...item, pnlLamports, returnedLamports: item.investedLamports + pnlLamports };
+  });
+  const distributedPnlLamports =
+    shares.reduce((sum, item) => sum + item.pnlLamports, 0n) +
+    settledBonusShares.reduce((sum, item) => sum + item.pnlLamports, 0n);
   return {
     netPnlLamports,
     distributedPnlLamports,
     unallocatedLossLamports: totalLoss - distributableLoss,
     shares,
+    bonusShares: settledBonusShares,
   };
 }
 
