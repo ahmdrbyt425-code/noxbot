@@ -244,7 +244,28 @@ import { createAuthClient } from "https://esm.sh/@neon/auth@0.9.0";
 const AUTH_URL = "https://ep-curly-shape-bghamplj.neonauth.c-9.eu-central-1.aws.neon.tech/noxbot/auth";
 const auth = createAuthClient(AUTH_URL);
 const $ = id => document.getElementById(id);
-sign in again.");
+let bearer = "";
+let authMode = "signin";
+const money = value => "$" + Number(value || 0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const showStatus = (message, type="") => { $("loginStatus").textContent=message; $("loginStatus").className="status "+type; };
+function setMode(mode){
+  authMode=mode;
+  $("nameField").classList.toggle("hidden",mode!=="signup");
+  $("emailLogin").classList.remove("hidden");
+  $("emailRegister").classList.remove("hidden");
+  $("accountPassword").setAttribute("autocomplete",mode==="signup"?"new-password":"current-password");
+  $("emailLogin").textContent=mode==="signup"?"إتمام التسجيل":"تسجيل الدخول";
+  $("emailRegister").textContent=mode==="signup"?"العودة إلى تسجيل الدخول":"التسجيل";
+  if(mode!=="signup") $("emailOtpPanel").classList.add("hidden");
+}
+function validateStrongPassword(value){
+  return value.length>=12 && /[a-z]/.test(value) && /[A-Z]/.test(value) && /[0-9]/.test(value) && /[^A-Za-z0-9]/.test(value);
+}
+async function getBearer(){
+  const result = await auth.token();
+  if(result.error) throw result.error;
+  const token = result.data?.token;
+  if(typeof token !== "string" || !token) throw new Error("Your session is not ready yet. Please sign in again.");
   bearer = token;
   return bearer;
 }
@@ -980,7 +1001,6 @@ window.NoxAccountI18n={setLanguage:apply,getLanguage:()=>current};
 </div></nav></aside>
 <script>(()=>{const menu=document.getElementById("noxGlobalMenu"),button=document.getElementById("noxGlobalMenuButton"),sessionAction=document.getElementById("noxAccountSessionAction");if(!menu||!button)return;const syncSessionAction=()=>{const owner=Boolean(sessionStorage.getItem("sol_admin_pass")),customer=localStorage.getItem("noxbot_customer_signed_in")==="1";if(sessionAction){sessionAction.textContent=owner?"تسجيل خروج المالك":customer?"تسجيل خروج العميل":"تسجيل الدخول";sessionAction.href=owner?"/owner?logout=1":customer?"/account?logout=1":"/account";}};syncSessionAction();window.addEventListener("storage",syncSessionAction);window.addEventListener("noxbot-auth-changed",syncSessionAction);button.addEventListener("click",()=>{const open=menu.classList.toggle("is-open");button.setAttribute("aria-expanded",String(open));});document.addEventListener("keydown",event=>{if(event.key==="Escape"){menu.classList.remove("is-open");button.setAttribute("aria-expanded","false");}});const clock=document.getElementById("noxMarketClock"),sessionsRoot=document.getElementById("noxMarketSessions"),bubbles=document.getElementById("noxCryptoBubbles"),foot=document.getElementById("noxCryptoBubblesFoot");const sessions=[["سيدني",22,7],["طوكيو",0,9],["لندن",8,17],["نيويورك",13,22]];const tick=()=>{const n=new Date(),h=n.getUTCHours();clock.textContent=[h,n.getUTCMinutes(),n.getUTCSeconds()].map(v=>String(v).padStart(2,"0")).join(":")+" UTC";sessionsRoot.replaceChildren();for(const [name,start,end] of sessions){const open=start<end?h>=start&&h<end:h>=start||h<end;const item=document.createElement("div");item.className="nox-market-session "+(open?"open":"closed");const label=document.createElement("span"),state=document.createElement("strong");label.textContent=name;state.textContent=open?"مفتوح":"مغلق";item.append(label,state);sessionsRoot.append(item);}};tick();setInterval(tick,1000);const load=async()=>{try{const res=await fetch("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=bitcoin,ethereum,solana,binancecoin,ripple,dogecoin,cardano,chainlink&price_change_percentage=24h",{cache:"no-store"});if(!res.ok)throw new Error("market feed unavailable");const rows=await res.json();bubbles.replaceChildren();for(const coin of rows){const card=document.createElement("div");card.className="nox-crypto-bubble";const name=document.createElement("strong"),price=document.createElement("span"),move=document.createElement("em"),change=Number(coin.price_change_percentage_24h||0);name.textContent=String(coin.symbol||"").toUpperCase();price.textContent=Number(coin.current_price).toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:coin.current_price<1?5:2});move.className=change>=0?"up":"down";move.textContent=(change>=0?"+":"")+change.toFixed(2)+"%";card.append(name,price,move);bubbles.append(card);}foot.textContent="تحديث دوري كل 60 ثانية • تغير السعر خلال 24 ساعة";}catch{foot.textContent="تعذر تحميل بيانات العملات حاليًا؛ أعد المحاولة لاحقًا.";}};load();setInterval(load,60000);})();</script></body>
 </html>`;
-
 export const PUBLIC_COMMUNITY_PAGE = `<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
