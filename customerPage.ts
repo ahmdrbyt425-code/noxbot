@@ -367,7 +367,8 @@ function accountSidebarTarget(id){
 document.querySelectorAll(".sidebar-link[data-account-target]").forEach(button=>button.addEventListener("click",()=>accountSidebarTarget(button.dataset.accountTarget)));
 function createCustomerVideoUrl(){
  const room="noxbot-"+crypto.randomUUID().replaceAll("-","").slice(0,20);
- return "https://sfu.mirotalk.com/join/?room="+encodeURIComponent(room)+"&name="+encodeURIComponent($("socialDisplayName").value.trim()||"Noxbot member")+"&audio=1&video=1&chat=1&notify=1";
+ const roomPassword=crypto.randomUUID().replaceAll("-","").slice(0,12);
+ return "https://sfu.mirotalk.com/join/?room="+encodeURIComponent(room)+"&roomPassword="+encodeURIComponent(roomPassword)+"&name="+encodeURIComponent($("socialDisplayName").value.trim()||"Noxbot member")+"&audio=1&video=1&chat=1&notify=1";
 }
 async function startCustomerVideoCall(){
  const url=createCustomerVideoUrl();
