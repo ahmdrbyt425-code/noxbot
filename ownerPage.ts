@@ -1,4 +1,4 @@
-export const OWNER_PAGE = String.raw\`<!doctype html>
+export const OWNER_PAGE = String.raw`<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -34,4 +34,4 @@ $("allOn").onclick=()=>{enabled=new Set(ids);renderBots()};$("allOff").onclick=(
 $("ask").onclick=async()=>{const question=$("question").value.trim();if(!question)return;try{const data=await api("/api/admin/ai/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:[{role:"user",content:question}],language:document.documentElement.lang})});$("answer").textContent=data.reply||JSON.stringify(data,null,2)}catch(e){$("answer").textContent="تعذر الحصول على التحليل: "+e.message}};
 $("pass").addEventListener("keydown",e=>{if(e.key==="Enter")$("loginBtn").click()});
 })();
-</script></body></html>\`;
+</script></body></html>`;
