@@ -58,6 +58,26 @@ export function formatLamports(value: bigint): string {
   return `${negative ? "-" : ""}${whole}${fraction ? "." + fraction : ""}`;
 }
 
+/** Calculate the remaining room under one portfolio-wide allocation ceiling. */
+export function calculateGlobalAllocation(
+  totalEquityLamports: bigint,
+  currentlyAllocatedLamports: bigint,
+  availableLamports: bigint,
+  allocationBps = 8_000,
+): bigint {
+  if (totalEquityLamports < 0n || currentlyAllocatedLamports < 0n || availableLamports < 0n) {
+    throw new Error("أرصدة الصندوق لا يمكن أن تكون سالبة.");
+  }
+  if (!Number.isInteger(allocationBps) || allocationBps < 1 || allocationBps > 10_000) {
+    throw new Error("نسبة تخصيص رأس المال يجب أن تكون بين 1 و10000 نقطة أساس.");
+  }
+  const ceiling = totalEquityLamports * BigInt(allocationBps) / 10_000n;
+  const remainingCapacity = ceiling > currentlyAllocatedLamports
+    ? ceiling - currentlyAllocatedLamports
+    : 0n;
+  return remainingCapacity < availableLamports ? remainingCapacity : availableLamports;
+}
+
 /** Allocate integer lamports proportionally and deterministically; remainder goes to sorted wallets. */
 export function allocateProRata(total: bigint, weights: TradeShare[]): Map<string, bigint> {
   if (total < 0n) throw new Error("لا يمكن توزيع مبلغ سالب بهذه الدالة.");
