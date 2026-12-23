@@ -752,6 +752,32 @@ adminAiSend.style.cssText = "width:100%;min-height:40px";
 adminAiMessages.append(el("div", "pro-mini-label", "وضع المدير: قراءة وتحليل الحالة الحية فقط. لا ينفذ تحويلات أو يغيّر الأرصدة أو الإعدادات."));
 adminAiPanel.append(adminAiTitle, adminAiMessages, adminAiInput, adminAiSend);
 adminOverview.append(adminAiPanel);
+const poolAdminPanel = el("section", "nox-pool-admin-settings");
+poolAdminPanel.style.cssText = "display:grid;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(56,189,248,.2)";
+const poolAdminTitle = el("div", "pro-panel-title", "إدارة تشغيل الصندوق");
+const poolAdminNote = el("div", "pro-mini-label", "تُحفظ هذه المفاتيح في قاعدة البيانات، وتظل بوابات الخادم طبقة أمان مستقلة.");
+poolAdminNote.style.cssText = "white-space:pre-line;line-height:1.7";
+function makePoolToggle(id, label) {
+  const wrap = document.createElement("label");
+  wrap.style.cssText = "display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid rgba(148,163,184,.16);border-radius:10px;background:rgba(2,8,18,.42)";
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.id = id;
+  input.style.cssText = "width:18px;height:18px;accent-color:#0ecb81";
+  const text = document.createElement("span");
+  text.textContent = label;
+  wrap.append(input, text);
+  return input;
+}
+const poolDepositsToggle = makePoolToggle("poolAdminDeposits", "السماح بالإيداعات");
+const poolWithdrawalsToggle = makePoolToggle("poolAdminWithdrawals", "السماح بالسحوبات");
+const poolTradingToggle = makePoolToggle("poolAdminTrading", "السماح بتداول أموال الصندوق الحقيقي");
+const poolAdminSave = el("button", "pro-btn", "حفظ إعدادات الصندوق");
+poolAdminSave.type = "button";
+const poolAdminPanelStatus = el("div", "pro-mini-label", "لم يتم تحميل إعدادات الصندوق بعد.");
+poolAdminPanelStatus.style.cssText = "white-space:pre-line;line-height:1.7";
+poolAdminPanel.append(poolAdminTitle, poolAdminNote, poolDepositsToggle, poolWithdrawalsToggle, poolTradingToggle, poolAdminSave, poolAdminPanelStatus);
+adminOverview.append(poolAdminPanel);
 
 
 const adminEls = [tradePills, quickTools, adminOverview];
@@ -1286,9 +1312,10 @@ async function refreshAdminOverview() {
   adminOverviewText.innerText = "جارٍ قراءة حالة المحرك والخادم والصندوق الجماعي...";
   try {
     const headers = { "x-admin-pass": adminPass };
-    const [engineResponse, poolResponse] = await Promise.all([
+    const [engineResponse, poolResponse, poolSettingsResponse] = await Promise.all([
       fetch("/api/status", { headers, cache: "no-store" }),
-      fetch("/api/collective-status", { cache: "no-store" })
+      fetch("/api/collective-status", { cache: "no-store" }),
+      fetch("/api/pool/admin/settings", { headers, cache: "no-store" })
     ]);
     if (engineResponse.status === 401) {
       adminPass = "";
@@ -1300,6 +1327,29 @@ async function refreshAdminOverview() {
     if (!engineResponse.ok) throw new Error("تعذر قراءة حالة محرك التداول");
     const engine = await engineResponse.json();
     const pool = poolResponse.ok ? await poolResponse.json() : { available: false, message: "تعذر قراءة حالة الصندوق" };
+    if (poolSettingsResponse.status === 401) {
+      adminPass = "";
+      sessionStorage.removeItem("sol_admin_pass");
+      updateLockUI();
+      throw new Error("انتهت جلسة المسؤول؛ افتح القفل مجددًا.");
+    }
+    const poolSettings = poolSettingsResponse.ok ? await poolSettingsResponse.json() : null;
+    if (poolSettings) {
+      poolDepositsToggle.checked = poolSettings.depositsEnabled === true;
+      poolWithdrawalsToggle.checked = poolSettings.withdrawalsEnabled === true;
+      poolTradingToggle.checked = poolSettings.tradingEnabled === true;
+      poolDepositsToggle.disabled = poolSettings.environmentGates?.deposits !== true;
+      poolWithdrawalsToggle.disabled = poolSettings.environmentGates?.withdrawals !== true;
+      poolTradingToggle.disabled = poolSettings.environmentGates?.liveTrading !== true;
+      poolAdminPanelStatus.innerText = [
+        "الإيداعات الفعلية: " + (poolSettings.effectiveDepositsEnabled ? "مفعّلة" : "متوقفة"),
+        "السحوبات الفعلية: " + (poolSettings.effectiveWithdrawalsEnabled ? "مفعّلة" : "متوقفة"),
+        "تداول الصندوق الفعلي: " + (poolSettings.effectiveTradingEnabled ? "مفعّل" : "متوقف"),
+        "بوابات Render: " + JSON.stringify(poolSettings.environmentGates)
+      ].join("\\n");
+    } else {
+      poolAdminPanelStatus.innerText = "تعذر تحميل إعدادات تشغيل الصندوق.";
+    }
     const lines = [
       "المحرك: " + (engine.paused ? "⏸️ متوقف مؤقتاً" : "🟢 يعمل"),
       "المركز الحالي: " + (engine.position || "غير متاح"),
@@ -1323,6 +1373,36 @@ async function refreshAdminOverview() {
   }
 }
 adminRefreshBtn.onclick = refreshAdminOverview;
+
+poolAdminSave.onclick = async () => {
+  if (!adminPass) return alert("افتح قفل المسؤول أولاً.");
+  poolAdminSave.disabled = true;
+  poolAdminPanelStatus.innerText = "جارٍ حفظ إعدادات الصندوق في قاعدة البيانات...";
+  try {
+    const response = await fetch("/api/pool/admin/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-admin-pass": adminPass },
+      body: JSON.stringify({
+        depositsEnabled: poolDepositsToggle.checked,
+        withdrawalsEnabled: poolWithdrawalsToggle.checked,
+        tradingEnabled: poolTradingToggle.checked
+      }),
+      cache: "no-store"
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "تعذر حفظ الإعدادات.");
+    const settings = data.settings;
+    poolDepositsToggle.checked = settings.depositsEnabled === true;
+    poolWithdrawalsToggle.checked = settings.withdrawalsEnabled === true;
+    poolTradingToggle.checked = settings.tradingEnabled === true;
+    poolAdminPanelStatus.innerText = "تم حفظ الإعدادات. الإيداعات: " + (settings.effectiveDepositsEnabled ? "مفعّلة" : "متوقفة") + " | السحوبات: " + (settings.effectiveWithdrawalsEnabled ? "مفعّلة" : "متوقفة") + " | التداول: " + (settings.effectiveTradingEnabled ? "مفعّل" : "متوقف");
+    await refreshAdminOverview();
+  } catch (error) {
+    poolAdminPanelStatus.innerText = "⚠️ " + (error?.message || "تعذر حفظ إعدادات الصندوق.");
+  } finally {
+    poolAdminSave.disabled = false;
+  }
+};
 
 const adminAiHistory = [];
 function addAdminAiMessage(role, content) {
