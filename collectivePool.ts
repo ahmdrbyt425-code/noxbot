@@ -8,7 +8,7 @@
  * index.ts trading engine must explicitly call the exported trade hooks.
  */
 import postgres from "npm:postgres@3.4.5";
-import { getMultiBotSnapshot, getTokenPriceMap, updateMultiBotSettings } from "./multiBotEngine.ts";
+import { fetchManualPools, getMultiBotSnapshot, getTokenPriceMap, updateMultiBotSettings } from "./multiBotEngine.ts";
 import { COLLECTIVE_PAGE } from "./collectivePage.ts";
 import { CUSTOMER_PAGE } from "./customerPage.ts";
 import nacl from "npm:tweetnacl@1.0.3";
@@ -672,8 +672,9 @@ async function openPaperPosition(wallet: string, botId: BotId, candidate: any, r
 
 
 async function executeManualPaperBuy(wallet: string, body: Record<string, unknown>) {
-  const botId = typeof body.botId === "string" ? body.botId as BotId : "";
-  if (!BOT_IDS.includes(botId)) throw new Error("اختر بوتًا تجريبيًا صالحًا.");
+  const botIdInput = typeof body.botId === "string" ? body.botId : "";
+  if (!BOT_IDS.includes(botIdInput as BotId)) throw new Error("اختر بوتًا تجريبيًا صالحًا.");
+  const botId = botIdInput as BotId;
   const tokenAddress = typeof body.tokenAddress === "string" ? body.tokenAddress.trim() : "";
   if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(tokenAddress)) throw new Error("أدخل عنوان عملة Solana صحيحًا.");
   const amount = Number(body.amountUsdc);
