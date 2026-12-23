@@ -1901,7 +1901,7 @@ async function socialCallSignal(id:string,callId:string,signalType:unknown,paylo
   if(!["offer","answer","candidate"].includes(String(signalType)))throw new Error("نوع إشارة الاتصال غير صالح.");
   const serialized=JSON.stringify(payload??{});
   if(serialized.length>24000)throw new Error("بيانات الاتصال أكبر من الحد المسموح.");
-  const calls=await sql.unsafe("SELECT call_id FROM social_calls WHERE call_id=$1::uuid AND (caller_id=$2::uuid OR recipient_id=$2::uuid) AND status='accepted' AND expires_at>NOW() LIMIT 1",[callId,id]);
+  const calls=await sql.unsafe("SELECT call_id FROM social_calls WHERE call_id=$1::uuid AND (caller_id=$2::uuid OR recipient_id=$2::uuid) AND status IN ('pending','accepted') AND expires_at>NOW() LIMIT 1",[callId,id]);
   if(!calls.length)throw new Error("المكالمة غير نشطة أو لا تملك صلاحية الوصول إليها.");
   const rows=await sql.unsafe("INSERT INTO social_call_signals(call_id,sender_id,signal_type,payload) VALUES($1::uuid,$2::uuid,$3,$4::jsonb) RETURNING signal_id",[callId,id,String(signalType),serialized]);
   return {signalId:Number(rows[0].signal_id)};
