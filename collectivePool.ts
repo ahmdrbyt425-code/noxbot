@@ -1652,6 +1652,86 @@ async function poolInfo() {
 }
 
 
+async function socialAuth(req: Request): Promise<string> {
+  const token=(req.headers.get("authorization")||"").replace(/^Bearer\s+/i,"").trim();
+  if(token.length<32||token.length>8192) throw new Error("يلزم تسجيل الدخول بحساب بريد موثّق.");
+  return (await verifyNeonAccessToken(token)).sub;
+}
+function socialUuid(v:unknown):string {
+  if(typeof v!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v)) throw new Error("معرّف المستخدم غير صالح.");
+  return v;
+}
+async function ensureSocialProfile(id:string) {
+  const found=await sql.unsafe("SELECT user_id,username,display_name,bio FROM social_profiles WHERE user_id=$1::uuid LIMIT 1",[id]);
+  if(found.length)return found[0];
+  const users=await sql.unsafe('SELECT name FROM neon_auth."user" WHERE id=$1::uuid AND "emailVerified"=TRUE AND COALESCE(banned,FALSE)=FALSE LIMIT 1',[id]);
+  if(!users.length)throw new Error("الحساب غير موثّق أو غير متاح.");
+  const display=String(users[0].name||"Noxbot member").trim().slice(0,60)||"Noxbot member";
+  const username="member_"+id.replace(/-/g,"").slice(0,12);
+  const rows=await sql.unsafe("INSERT INTO social_profiles(user_id,username,display_name) VALUES($1::uuid,$2,$3) ON CONFLICT(user_id) DO UPDATE SET user_id=EXCLUDED.user_id RETURNING user_id,username,display_name,bio",[id,username,display]);
+  return rows[0];
+}
+async function socialMe(id:string) {
+  const profile=await ensureSocialProfile(id);
+  const [friends,incoming,outgoing,unread]=await Promise.all([
+    sql.unsafe("SELECT p.user_id,p.username,p.display_name,p.bio FROM social_friendships f JOIN social_profiles p ON p.user_id=CASE WHEN f.user_low=$1::uuid THEN f.user_high ELSE f.user_low END WHERE f.user_low=$1::uuid OR f.user_high=$1::uuid ORDER BY p.display_name LIMIT 100",[id]),
+    sql.unsafe("SELECT r.request_id,r.requester_id AS user_id,p.username,p.display_name,r.created_at FROM social_friend_requests r JOIN social_profiles p ON p.user_id=r.requester_id WHERE r.recipient_id=$1::uuid AND r.status='pending' ORDER BY r.created_at DESC LIMIT 50",[id]),
+    sql.unsafe("SELECT r.request_id,r.recipient_id AS user_id,p.username,p.display_name,r.created_at FROM social_friend_requests r JOIN social_profiles p ON p.user_id=r.recipient_id WHERE r.requester_id=$1::uuid AND r.status='pending' ORDER BY r.created_at DESC LIMIT 50",[id]),
+    sql.unsafe("SELECT COUNT(*)::int AS n FROM social_notifications WHERE user_id=$1::uuid AND read_at IS NULL",[id])
+  ]);
+  return {profile,friends,incomingRequests:incoming,outgoingRequests:outgoing,unreadNotifications:Number(unread[0]?.n||0)};
+}
+async function socialSearch(id:string,q:string) {
+  const term=q.trim().replace(/^@/,"").slice(0,40); if(term.length<2)return [];
+  return await sql.unsafe("SELECT p.user_id,p.username,p.display_name,p.bio FROM social_profiles p WHERE p.user_id<>$1::uuid AND (p.username ILIKE $2 OR p.display_name ILIKE $2) AND NOT EXISTS(SELECT 1 FROM social_blocks b WHERE (b.blocker_id=$1::uuid AND b.blocked_id=p.user_id) OR (b.blocker_id=p.user_id AND b.blocked_id=$1::uuid)) ORDER BY p.display_name LIMIT 20",[id,"%"+term+"%"]);
+}
+async function socialFriendRequest(id:string,target:string) {
+  if(id===target)throw new Error("لا يمكنك إضافة نفسك.");
+  const low=id<target?id:target,high=id<target?target:id;
+  const [blocked,friends,incoming]=await Promise.all([
+    sql.unsafe("SELECT 1 FROM social_blocks WHERE (blocker_id=$1::uuid AND blocked_id=$2::uuid) OR (blocker_id=$2::uuid AND blocked_id=$1::uuid) LIMIT 1",[id,target]),
+    sql.unsafe("SELECT 1 FROM social_friendships WHERE user_low=$1::uuid AND user_high=$2::uuid LIMIT 1",[low,high]),
+    sql.unsafe("SELECT 1 FROM social_friend_requests WHERE requester_id=$2::uuid AND recipient_id=$1::uuid AND status='pending' LIMIT 1",[id,target])
+  ]);
+  if(blocked.length)throw new Error("لا يمكن إرسال طلب إلى هذا المستخدم.");
+  if(friends.length)throw new Error("هذا المستخدم صديق بالفعل.");
+  if(incoming.length)throw new Error("لديك طلب وارد من هذا المستخدم؛ راجع الطلبات الواردة.");
+  const rows=await sql.unsafe("INSERT INTO social_friend_requests(requester_id,recipient_id) VALUES($1::uuid,$2::uuid) ON CONFLICT(requester_id,recipient_id) DO UPDATE SET status='pending',updated_at=NOW() WHERE social_friend_requests.status='rejected' RETURNING request_id",[id,target]);
+  if(!rows.length)throw new Error("يوجد طلب صداقة معلّق بالفعل.");
+  await sql.unsafe("INSERT INTO social_notifications(user_id,kind,payload) VALUES($1::uuid,'friend_request',$2::jsonb)",[target,JSON.stringify({fromUserId:id})]);
+  return {ok:true};
+}
+async function socialRespond(id:string,requestId:string,accept:boolean) {
+  if(!/^[0-9a-f-]{36}$/i.test(requestId))throw new Error("طلب الصداقة غير صالح.");
+  return await sql.begin(async tx=>{
+    const rows=await tx.unsafe("SELECT requester_id,recipient_id FROM social_friend_requests WHERE request_id=$1::uuid AND recipient_id=$2::uuid AND status='pending' FOR UPDATE",[requestId,id]);
+    if(!rows.length)throw new Error("طلب الصداقة غير موجود أو تمت معالجته.");
+    const r=rows[0]; await tx.unsafe("UPDATE social_friend_requests SET status=$2,updated_at=NOW() WHERE request_id=$1::uuid",[requestId,accept?"accepted":"rejected"]);
+    if(accept){const a=String(r.requester_id),b=String(r.recipient_id),low=a<b?a:b,high=a<b?b:a;await tx.unsafe("INSERT INTO social_friendships(user_low,user_high) VALUES($1::uuid,$2::uuid) ON CONFLICT DO NOTHING",[low,high]);}
+    await tx.unsafe("INSERT INTO social_notifications(user_id,kind,payload) VALUES($1::uuid,$2,$3::jsonb)",[r.requester_id,accept?"friend_accepted":"friend_rejected",JSON.stringify({byUserId:id})]);
+    return {ok:true,status:accept?"accepted":"rejected"};
+  });
+}
+async function socialCanMessage(a:string,b:string) {
+  const low=a<b?a:b,high=a<b?b:a;
+  const rows=await sql.unsafe("SELECT 1 FROM social_friendships f WHERE user_low=$1::uuid AND user_high=$2::uuid AND NOT EXISTS(SELECT 1 FROM social_blocks b WHERE (b.blocker_id=$3::uuid AND b.blocked_id=$4::uuid) OR (b.blocker_id=$4::uuid AND b.blocked_id=$3::uuid)) LIMIT 1",[low,high,a,b]);
+  return rows.length>0;
+}
+async function socialMessages(id:string,peer:string) {
+  if(!await socialCanMessage(id,peer))throw new Error("المراسلة متاحة للأصدقاء فقط.");
+  const rows=await sql.unsafe("SELECT message_id,sender_id,recipient_id,content,created_at,read_at FROM social_messages WHERE (sender_id=$1::uuid AND recipient_id=$2::uuid) OR (sender_id=$2::uuid AND recipient_id=$1::uuid) ORDER BY created_at DESC LIMIT 50",[id,peer]);
+  await sql.unsafe("UPDATE social_messages SET read_at=NOW() WHERE sender_id=$1::uuid AND recipient_id=$2::uuid AND read_at IS NULL",[peer,id]);
+  return rows.reverse();
+}
+async function socialSendMessage(id:string,peer:string,value:unknown) {
+  if(typeof value!=="string"||!value.trim()||value.trim().length>2000)throw new Error("الرسالة يجب أن تكون بين 1 و2000 حرف.");
+  if(!await socialCanMessage(id,peer))throw new Error("المراسلة متاحة للأصدقاء فقط.");
+  const rows=await sql.unsafe("INSERT INTO social_messages(sender_id,recipient_id,content) VALUES($1::uuid,$2::uuid,$3) RETURNING message_id,sender_id,recipient_id,content,created_at,read_at",[id,peer,value.trim()]);
+  await sql.unsafe("INSERT INTO social_notifications(user_id,kind,payload) VALUES($1::uuid,'message',$2::jsonb)",[peer,JSON.stringify({fromUserId:id,messageId:rows[0].message_id})]);
+  return rows[0];
+}
+
+
 export async function startCollectiveServer(port = PORT) {
   if (!POOL_ENABLED) throw new Error("الخدمة مغلقة. اضبط COLLECTIVE_POOL_ENABLED=true بعد تجهيز قاعدة البيانات ومراجعة الإعدادات.");
   await initializeDatabase();
@@ -1697,6 +1777,33 @@ export async function startCollectiveServer(port = PORT) {
         return json({ ok: true, account: await saveBotUserPreferences(wallet, body) });
       }
 
+
+      if(url.pathname.startsWith("/api/social/")){
+        const userId=await socialAuth(req); await ensureSocialProfile(userId);
+        if(req.method==="GET"&&url.pathname==="/api/social/me")return json(await socialMe(userId));
+        if(req.method==="GET"&&url.pathname==="/api/social/search")return json({users:await socialSearch(userId,url.searchParams.get("q")||"")});
+        if(req.method==="PATCH"&&url.pathname==="/api/social/profile"){
+          const b=await readJson(req),name=typeof b.displayName==="string"?b.displayName.trim():"",bio=typeof b.bio==="string"?b.bio.trim():"";
+          if(name.length<1||name.length>60||bio.length>280)throw new Error("الاسم من 1 إلى 60 حرفًا والنبذة حتى 280 حرفًا.");
+          const rows=await sql.unsafe("UPDATE social_profiles SET display_name=$2,bio=$3,updated_at=NOW() WHERE user_id=$1::uuid RETURNING user_id,username,display_name,bio",[userId,name,bio]);
+          return json({profile:rows[0]});
+        }
+        if(req.method==="POST"&&url.pathname==="/api/social/friend-request"){const b=await readJson(req);return json(await socialFriendRequest(userId,socialUuid(b.userId)));}
+        if(req.method==="POST"&&url.pathname==="/api/social/friend-request/respond"){const b=await readJson(req);if(typeof b.accept!=="boolean")throw new Error("اختر قبول الطلب أو رفضه.");return json(await socialRespond(userId,String(b.requestId||""),b.accept));}
+        if(req.method==="GET"&&url.pathname==="/api/social/messages")return json({messages:await socialMessages(userId,socialUuid(url.searchParams.get("with")))});
+        if(req.method==="POST"&&url.pathname==="/api/social/messages"){const b=await readJson(req);return json({message:await socialSendMessage(userId,socialUuid(b.recipientId),b.content)});}
+        if(req.method==="POST"&&url.pathname==="/api/social/block"){
+          const b=await readJson(req),target=socialUuid(b.userId);if(target===userId)throw new Error("لا يمكنك حظر نفسك.");
+          await sql.begin(async tx=>{const low=userId<target?userId:target,high=userId<target?target:userId;await tx.unsafe("INSERT INTO social_blocks(blocker_id,blocked_id) VALUES($1::uuid,$2::uuid) ON CONFLICT DO NOTHING",[userId,target]);await tx.unsafe("DELETE FROM social_friendships WHERE user_low=$1::uuid AND user_high=$2::uuid",[low,high]);await tx.unsafe("UPDATE social_friend_requests SET status='rejected',updated_at=NOW() WHERE status='pending' AND ((requester_id=$1::uuid AND recipient_id=$2::uuid) OR (requester_id=$2::uuid AND recipient_id=$1::uuid))",[userId,target]);});
+          return json({ok:true});
+        }
+        if(req.method==="POST"&&url.pathname==="/api/social/report"){
+          const b=await readJson(req),target=socialUuid(b.userId),reason=typeof b.reason==="string"?b.reason.trim():"";
+          if(target===userId||reason.length<5||reason.length>1000)throw new Error("سبب الإبلاغ يجب أن يكون بين 5 و1000 حرف.");
+          await sql.unsafe("INSERT INTO social_reports(reporter_id,reported_id,reason) VALUES($1::uuid,$2::uuid,$3)",[userId,target,reason]);return json({ok:true});
+        }
+        return json({error:"المسار الاجتماعي غير موجود."},404);
+      }
       if (req.method === "POST" && url.pathname === "/api/auth/challenge") {
         const body = await readJson(req);
         return json(await createChallenge(body.wallet));
