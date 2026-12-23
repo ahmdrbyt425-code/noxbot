@@ -155,6 +155,18 @@ html[dir=rtl] .sidebar-link{text-align:right}
   </div>
 </div>
 <div class="card"><h2>Five strategy bots</h2><div class="muted" style="margin-bottom:12px">The five bots analyze the same Solana market in parallel. Their paper accounts and results remain isolated to your account.</div><div class="bot-grid" id="bots"></div></div>
+<div class="card" id="paperManualTrading">
+  <h2>التداول التجريبي اليدوي</h2>
+  <p class="muted">أوامر شراء وبيع افتراضية مرتبطة برصيد حسابك فقط. يتم التحقق من السعر والسيولة وحدود المخاطر قبل التنفيذ؛ لا تُرسل معاملات إلى Solana.</p>
+  <label for="paperBotId">البوت الذي سينفذ الصفقة</label>
+  <select id="paperBotId" class="social-input"></select>
+  <label for="paperTokenAddress">عنوان العملة على Solana</label>
+  <input id="paperTokenAddress" class="social-input" maxlength="44" spellcheck="false" placeholder="عنوان العملة (Mint address)">
+  <label for="paperAmountUsdc">قيمة الشراء الافتراضي (USDC)</label>
+  <input id="paperAmountUsdc" class="social-input" type="number" min="10" max="2000" step="10" value="100">
+  <div class="actions"><button id="paperBuyButton" type="button">شراء افتراضي</button></div>
+  <div id="paperTradeStatus" class="status" role="status" aria-live="polite">جاهز للتداول التجريبي بعد تحميل حسابك.</div>
+</div>
 <div class="card"><h2>Open positions</h2><div id="openPositions" class="empty">No open paper positions.</div></div>
 <div class="card"><h2>Trade history</h2><div id="history" class="empty">No closed paper trades yet.</div></div>
 <div class="card"><h2>Recent risk events</h2><div id="events" class="empty">No recent events.</div></div>
@@ -379,11 +391,7 @@ function renderList(target, items, render, empty){
   root.className="";
   for(const item of items){const row=document.createElement("div");row.className="row";row.textContent=render(item);root.append(row);}
 }
-async function loadDashboard(){
-  showStatus("Loading your private account…");
-  const data=await api("/api/bots/me");
-  try{localStorage.setItem("noxbot_customer_signed_in","1");}catch{}
-  window.dispatchEvent(new Event("noxbot-auth-changed"));
+function renderPaperAccount(data){
   const accounts=data.accounts||[];
   $("starting").textContent=money(accounts.reduce((s,a)=>s+Number(a.startingBalanceUsdc||0),0));
   $("cash").textContent=money(accounts.reduce((s,a)=>s+Number(a.cashBalanceUsdc||0),0));
@@ -394,14 +402,51 @@ async function loadDashboard(){
   const botNames={volatility:"Volatility Hunter",momentum:"Momentum",scalper:"Scalper",breakout:"Breakout",meme:"Meme Scanner"};
   const bots=$("bots");bots.replaceChildren();
   for(const account of accounts){const card=document.createElement("div");card.className="bot";const name=document.createElement("strong");name.textContent=botNames[account.botId]||account.botId;const details=document.createElement("small");details.textContent="Cash "+money(account.cashBalanceUsdc)+" · P/L "+money(account.realizedPnlUsdc);card.append(name,details);bots.append(card);}
-  renderList("openPositions",data.openPositions,(p)=>p.token_name+" · "+p.bot_id+" · invested "+money(p.invested_usdc),"No open paper positions.");
+  const enabled=(data.preferences?.enabledBots||accounts.map(a=>a.botId));
+  const select=$("paperBotId"),previous=select.value;select.replaceChildren();
+  for(const id of enabled){const option=document.createElement("option");option.value=id;option.textContent=botNames[id]||id;select.append(option);}
+  if(enabled.includes(previous))select.value=previous;
+  const root=$("openPositions");root.replaceChildren();
+  if(!data.openPositions?.length){root.className="empty";root.textContent="No open paper positions.";}
+  else{
+    root.className="";
+    for(const p of data.openPositions){
+      const row=document.createElement("div");row.className="row";
+      const info=document.createElement("div");const title=document.createElement("strong");title.textContent=p.token_name+" · "+p.bot_id;const detail=document.createElement("div");detail.className="muted";detail.textContent="Invested "+money(p.invested_usdc)+" · Entry "+Number(p.entry_price||0).toPrecision(7);info.append(title,detail);
+      const sell=document.createElement("button");sell.type="button";sell.className="secondary";sell.textContent="إغلاق افتراضي";
+      sell.addEventListener("click",async()=>{sell.disabled=true;setPaperTradeStatus("جارٍ جلب سعر السوق وإغلاق الصفقة افتراضيًا…");try{const result=await api("/api/bots/paper/sell",{method:"POST",body:JSON.stringify({positionId:p.position_id})});setPaperTradeStatus(result.message||"تم إغلاق الصفقة الافتراضية.","success");await refreshPaperAccount();}catch(error){setPaperTradeStatus(error.message||"تعذر إغلاق الصفقة.","error");sell.disabled=false;}});
+      row.append(info,sell);root.append(row);
+    }
+  }
   renderList("history",data.recentTrades,(p)=>p.token_name+" · "+p.bot_id+" · P/L "+money(p.realized_pnl_usdc)+" · "+(p.close_reason||"closed"),"No closed paper trades yet.");
   renderList("events",data.riskEvents,(e)=>e.event_type+" · "+e.bot_id+" · "+new Date(e.created_at).toLocaleString(),"No recent events.");
+}
+function setPaperTradeStatus(message,type=""){const node=$("paperTradeStatus");if(node){node.textContent=message;node.className="status "+type;}}
+async function refreshPaperAccount(){const data=await api("/api/bots/me");renderPaperAccount(data);return data;}
+async function loadDashboard(){
+  showStatus("Loading your private account…");
+  const data=await api("/api/bots/me");
+  try{localStorage.setItem("noxbot_customer_signed_in","1");}catch{}
+  window.dispatchEvent(new Event("noxbot-auth-changed"));
+  renderPaperAccount(data);
   $("loginPanel").classList.add("hidden");$("dashboard").classList.remove("hidden");$("customerSidebar").classList.remove("hidden");$("topMessagesButton").classList.remove("hidden");$("topCallsButton").classList.remove("hidden");document.querySelector("main").classList.add("account-ready");
   showStatus("Your private dashboard is up to date.","success");
   loadWalletLink().catch(error=>walletLinkStatus(error.message,"error"));
   loadSocial().catch(error=>socialStatus(error.message,"error"));
 }
+$("paperBuyButton").addEventListener("click",async()=>{
+  const button=$("paperBuyButton"),tokenAddress=$("paperTokenAddress").value.trim(),botId=$("paperBotId").value,amountUsdc=Number($("paperAmountUsdc").value);
+  if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(tokenAddress)){setPaperTradeStatus("أدخل عنوان عملة Solana صحيحًا.","error");return;}
+  if(!botId){setPaperTradeStatus("لا يوجد بوت مفعّل في حسابك.","error");return;}
+  if(!Number.isFinite(amountUsdc)||amountUsdc<10||amountUsdc>2000){setPaperTradeStatus("أدخل مبلغًا افتراضيًا بين 10 و2000 USDC.","error");return;}
+  button.disabled=true;button.textContent="جارٍ تنفيذ الشراء…";setPaperTradeStatus("جارٍ التحقق من السعر والسيولة وحدود المخاطر…");
+  try{const result=await api("/api/bots/paper/buy",{method:"POST",body:JSON.stringify({botId,tokenAddress,amountUsdc})});$("paperTokenAddress").value="";setPaperTradeStatus(result.message||"تم تنفيذ الشراء الافتراضي.","success");await refreshPaperAccount();}
+  catch(error){setPaperTradeStatus(error.message||"تعذر تنفيذ الشراء الافتراضي.","error");}
+  finally{button.disabled=false;button.textContent="شراء افتراضي";}
+});
+let paperRefreshBusy=false;
+setInterval(async()=>{if(!bearer||$("dashboard").classList.contains("hidden")||paperRefreshBusy)return;paperRefreshBusy=true;try{await refreshPaperAccount();}catch{}finally{paperRefreshBusy=false;}},15000);
+
 
 let socialPeer=null;
 let socialRefreshTimer=null;
