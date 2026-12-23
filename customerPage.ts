@@ -20,23 +20,23 @@ button{border:1px solid #2d6383;border-radius:11px;padding:12px 16px;background:
 <header class="top"><div class="brand">⚡ NOXBOT <span class="muted">/ MY DASHBOARD</span></div><div class="language-control"><label for="accountLanguage">🌐 Language / اللغة</label><select id="accountLanguage" class="language-select"><option value="ar">🇪🇬 العربية</option><option value="en">🇺🇸 English</option><option value="fr">🇫🇷 Français</option><option value="es">🇪🇸 Español</option><option value="de">🇩🇪 Deutsch</option><option value="pt">🇧🇷 Português</option><option value="tr">🇹🇷 Türkçe</option><option value="ru">🇷🇺 Русский</option><option value="zh">🇨🇳 简体中文</option><option value="ja">🇯🇵 日本語</option><option value="ko">🇰🇷 한국어</option><option value="hi">🇮🇳 हिन्दी</option><option value="id">🇮🇩 Bahasa Indonesia</option></select><a href="/" style="color:#9ddfff;text-decoration:none">Trading terminal ↗</a></div></header>
 <section class="card" id="loginPanel">
 <h1>Your personal Noxbot account</h1>
-<p class="muted">Create a private dashboard using your email address and a strong password. No deposit or wallet connection is required to explore market analysis and paper trading.</p>
+<p class="muted">Create your Noxbot account with your name, email address, and password. No email code or Gmail verification is required. After registration, your private profile opens automatically.</p>
 <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
 <label>Email address<input id="accountEmail" type="email" autocomplete="email" required placeholder="you@gmail.com" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #2d6383;background:#091423;color:#f3f7ff;font:inherit"></label>
 <label id="nameField" class="hidden">Your name<input id="accountName" type="text" autocomplete="name" placeholder="Your name" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #2d6383;background:#091423;color:#f3f7ff;font:inherit"></label>
 <label>Password<input id="accountPassword" type="password" autocomplete="current-password" required minlength="12" placeholder="At least 12 characters" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #2d6383;background:#091423;color:#f3f7ff;font:inherit"></label>
 </div>
-<p class="muted" id="passwordRules">Use 12+ characters with uppercase, lowercase, a number, and a symbol.</p>
-<div id="emailOtpPanel" class="hidden" style="margin-top:12px">
+<p class="muted" id="passwordRules">Use at least 12 characters with uppercase, lowercase, a number, and a symbol. No email verification code is needed.</p>
+<div id="emailOtpPanel" class="hidden" style="display:none!important;margin-top:12px">
 <label>Email verification code<input id="emailOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Enter code from your email" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #2d6383;background:#091423;color:#f3f7ff;font:inherit"></label>
 <div class="actions"><button id="verifyEmailOtp" class="secondary" type="button">Verify email</button><button id="resendEmailOtp" class="secondary" type="button">Resend verification code</button></div>
 </div>
 <div class="actions">
 <button id="emailLogin" type="button">Sign in</button>
 <button id="emailRegister" class="secondary" type="button">Create account</button>
-<button id="verifyExistingEmail" class="secondary" type="button">Verify existing email</button>
+
 </div>
-<div class="status" id="loginStatus" role="status" aria-live="polite">Enter your email and password to continue.</div>
+<div class="status" id="loginStatus" role="status" aria-live="polite">Create an account or sign in to open your private profile.</div>
 </section>
 <section class="hidden" id="dashboard">
 <div class="card">
@@ -312,12 +312,7 @@ async function restoreSession(){
     if(result.error) throw result.error;
     if(result.data?.user){await getBearer();await loadDashboard();}
   }catch(error){
-    if(isEmailVerificationError(error)){
-      $("emailOtpPanel").classList.remove("hidden");
-      showStatus("This email still needs its one-time verification. Use Verify existing email to receive a new code, then verify it once.","error");
-    }else{
-      showStatus(error.message||"Sign in to load your dashboard.","error");
-    }
+    showStatus(error.message||"Sign in to load your dashboard.","error");
   }
 }
 $("emailLogin").addEventListener("click",async()=>{
@@ -330,8 +325,9 @@ $("emailLogin").addEventListener("click",async()=>{
       const name=$("accountName").value.trim();
       const result=await auth.signUp.email({email,password,name:name||email.split("@")[0]});
       if(result.error) throw result.error;
-      $("emailOtpPanel").classList.remove("hidden");
-      showStatus("Account created. Enter the verification code sent to your email.","success");
+      await getBearer();
+      await loadDashboard();
+      showStatus("Account created. Your private profile is ready.","success");
       return;
     }
     const result=await auth.signIn.email({email,password});
@@ -356,7 +352,7 @@ $("emailRegister").addEventListener("click",()=>{
     showStatus("Enter your email and password to sign in.");
   }else{
     setMode("signup");
-    showStatus("Create an account with a strong password. Email verification is required.");
+    showStatus("Create an account with your name, email, and password. No email verification is required.");
   }
 });
 async function sendVerificationCode(){
