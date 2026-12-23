@@ -71,7 +71,7 @@ const TG_API = ["https://", "api.telegram.org", "/bot"].join("");
 const SCAN_URL = ["https://", "solscan.io", "/tx/"].join("");
 
 let isTrading = false;
-let isPaused = !AUTO_START || !PRIVATE_KEY || !LIVE_TRADING_ENABLED;
+let isPaused: boolean = !AUTO_START || !PRIVATE_KEY || !LIVE_TRADING_ENABLED;
 let pos: "SOL" | "USDC" = "USDC";
 let lastPrice = 0;
 let highPrice = 0;
