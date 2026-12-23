@@ -197,6 +197,15 @@ async function initializeDatabase() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  // One verified email identity may link to one wallet, and each wallet to one email.
+  // Linking never transfers deposits or merges paper-trading balances.
+  await sql`
+    CREATE TABLE IF NOT EXISTS account_wallet_links (
+      user_id UUID PRIMARY KEY REFERENCES neon_auth."user"(id) ON DELETE CASCADE,
+      wallet TEXT NOT NULL UNIQUE,
+      linked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
   await sql`
     CREATE INDEX IF NOT EXISTS pool_ledger_wallet_created_idx
     ON pool_ledger(wallet, created_at DESC)
@@ -787,6 +796,19 @@ async function authenticate(req: Request): Promise<string> {
     LIMIT 1
   `;
   if (!rows.length) throw new Error("جلسة الدخول منتهية أو غير صالحة؛ أعد ربط المحفظة.");
+  return rows[0].wallet as string;
+}
+
+async function authenticateWalletSessionToken(tokenInput: string): Promise<string> {
+  const token = String(tokenInput || "").trim();
+  if (token.length < 32 || token.length > 8192) throw new Error("يلزم توقيع دخول صالح من المحفظة.");
+  const tokenHash = await sha256(token);
+  const rows = await sql`
+    SELECT wallet FROM pool_sessions
+    WHERE token_hash = ${tokenHash} AND expires_at > NOW()
+    LIMIT 1
+  `;
+  if (!rows.length) throw new Error("جلسة المحفظة منتهية أو غير صالحة؛ أعد ربط المحفظة.");
   return rows[0].wallet as string;
 }
 
@@ -1926,6 +1948,41 @@ export async function startCollectiveServer(port = PORT) {
         return json({ ok: true, account: await saveBotUserPreferences(wallet, body) });
       }
 
+
+      if (url.pathname === "/api/account/wallet-link" && req.method === "GET") {
+        const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+        const identity = await verifyNeonAccessToken(token);
+        const rows = await sql`
+          SELECT wallet, linked_at FROM account_wallet_links
+          WHERE user_id = ${identity.sub}::uuid LIMIT 1
+        `;
+        return json({ linked: rows.length > 0, wallet: rows[0]?.wallet ?? null, linkedAt: rows[0]?.linked_at ?? null });
+      }
+      if (url.pathname === "/api/account/wallet-link" && req.method === "POST") {
+        // Require BOTH the verified email JWT and a separately verified wallet-signature session.
+        const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
+        const identity = await verifyNeonAccessToken(token);
+        const walletSession = (req.headers.get("x-wallet-session") || "").trim();
+        const wallet = await authenticateWalletSessionToken(walletSession);
+        await sql.begin(async tx => {
+          const existing = await tx`
+            SELECT user_id::text AS user_id, wallet
+            FROM account_wallet_links
+            WHERE user_id = ${identity.sub}::uuid OR wallet = ${wallet}
+            FOR UPDATE
+          `;
+          if (existing.some((row: any) => String(row.user_id) !== identity.sub || String(row.wallet) !== wallet)) {
+            throw new Error("هذا البريد أو عنوان المحفظة مرتبط بالفعل بحساب آخر. لم يتم تغيير أي حساب.");
+          }
+          if (!existing.length) {
+            await tx`
+              INSERT INTO account_wallet_links(user_id, wallet)
+              VALUES (${identity.sub}::uuid, ${wallet})
+            `;
+          }
+        });
+        return json({ linked: true, wallet });
+      }
 
       if(url.pathname.startsWith("/api/social/")){
         const userId=await socialAuth(req); await ensureSocialProfile(userId);
