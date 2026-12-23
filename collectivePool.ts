@@ -375,7 +375,7 @@ async function recordAdminAudit(req: Request, action: string, targetType: string
   const ip = (req.headers.get("x-real-ip") || "").trim().slice(0, 64) || null;
   await sql`
     INSERT INTO admin_audit_log(actor, action, target_type, target_id, details, request_ip)
-    VALUES ('admin_password', ${action}, ${targetType}, ${targetId}, ${sql.json(details)}, ${ip})
+    VALUES ('admin_password', ${action}, ${targetType}, ${targetId}, ${sql.json(JSON.parse(JSON.stringify(details)))}, ${ip})
   `;
 }
 
@@ -1698,7 +1698,7 @@ function enforceSocialRateLimit(userId: string) {
   }
 }
 async function socialAuth(req: Request): Promise<string> {
-  const token = (req.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+  const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
   if (token.length < 32 || token.length > 8192) throw new Error("يلزم تسجيل الدخول بحساب بريد موثّق.");
   const userId = socialUuid((await verifyNeonAccessToken(token)).sub);
   const users = await sql`
