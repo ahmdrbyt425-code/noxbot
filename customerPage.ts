@@ -702,8 +702,9 @@ async function restoreSession(){
     if(new URLSearchParams(location.search).get("logout")==="1"){const signedOut=await auth.signOut();if(signedOut?.error)throw signedOut.error;bearer="";try{localStorage.removeItem("noxbot_customer_signed_in");}catch{};window.location.replace("/");return;}
     const result=await auth.getSession();
     if(result.error) throw result.error;
-    if(result.data?.user){await getBearer();await loadDashboard();}
+    if(result.data?.user){await getBearer();await loadDashboard();}else{try{localStorage.removeItem("noxbot_customer_signed_in");}catch{};window.dispatchEvent(new Event("noxbot-auth-changed"));}
   }catch(error){
+    try{localStorage.removeItem("noxbot_customer_signed_in");}catch{};window.dispatchEvent(new Event("noxbot-auth-changed"));
     showStatus(error.message||"Sign in to load your dashboard.","error");
   }
 }
@@ -819,6 +820,8 @@ $("confirmDeleteAccount").addEventListener("click",async()=>{
    await api("/api/account/delete",{method:"DELETE"});
    try{await auth.signOut();}catch{}
    bearer="";
+   try{localStorage.removeItem("noxbot_customer_signed_in");}catch{}
+   window.dispatchEvent(new Event("noxbot-auth-changed"));
    if(socialRefreshTimer){clearInterval(socialRefreshTimer);socialRefreshTimer=null;}
    if(privateSignalTimer){clearInterval(privateSignalTimer);privateSignalTimer=null;}
    if(privatePeerConnection){privatePeerConnection.close();privatePeerConnection=null;}
