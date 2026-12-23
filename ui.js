@@ -262,8 +262,8 @@ noxbotPolishStyle.textContent = `
   body { padding: clamp(8px, 1.8vw, 22px) !important; gap: 16px !important; }
   .nox-terminal-navbar-shell { position: static !important; display: block !important; min-height: 0; padding: 0 !important; margin: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }
   .pro-bottom-row { grid-template-columns: 1fr !important; }
-  .nox-terminal-rail { position: absolute; z-index: 1200; left: 0; top: 140px; transform: none; width: 54px; height: min(88vh, 760px); max-height: 760px; max-width: min(390px, calc(100vw - 12px)); padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 10px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; border: 1px solid rgba(56,189,248,.36); border-left: 0; border-radius: 0 16px 16px 0; background: linear-gradient(145deg,rgba(18,34,57,.58),rgba(5,13,27,.48)); border-color: rgba(165,220,255,.32); box-shadow: 0 18px 55px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.16), inset -1px 0 0 rgba(255,255,255,.08); backdrop-filter: blur(28px) saturate(175%); -webkit-backdrop-filter: blur(28px) saturate(175%); transition: width .24s ease, box-shadow .24s ease, background .24s ease; }
-  .nox-terminal-rail:hover, .nox-terminal-rail:focus-within, .nox-terminal-rail.is-open { width: min(390px, calc(100vw - 12px)); align-items: stretch; box-shadow: 0 16px 46px rgba(0,0,0,.55); }
+  .nox-terminal-rail { position: absolute; z-index: 1200; left: 0; top: 140px; transform: none; width: 54px; height: min(92vh, 900px); max-height: 900px; max-width: min(460px, calc(100vw - 12px)); padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 10px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; border: 1px solid rgba(56,189,248,.36); border-left: 0; border-radius: 0 16px 16px 0; background: linear-gradient(145deg,rgba(18,34,57,.58),rgba(5,13,27,.48)); border-color: rgba(165,220,255,.32); box-shadow: 0 18px 55px rgba(0,0,0,.32), inset 0 1px 0 rgba(255,255,255,.16), inset -1px 0 0 rgba(255,255,255,.08); backdrop-filter: blur(28px) saturate(175%); -webkit-backdrop-filter: blur(28px) saturate(175%); transition: width .24s ease, box-shadow .24s ease, background .24s ease; }
+  .nox-terminal-rail:hover, .nox-terminal-rail:focus-within, .nox-terminal-rail.is-open { width: min(460px, calc(100vw - 12px)); align-items: stretch; box-shadow: 0 16px 46px rgba(0,0,0,.55); }
   .nox-terminal-rail > .noxbot-language-wrap { flex: 0 0 46px; align-self: center; margin: 0 0 2px; }
   .nox-terminal-rail-handle { flex: 0 0 58px; width: 40px; min-width: 40px; min-height: 58px; margin: 0; padding: 0; border: 0; border-radius: 11px; background: linear-gradient(180deg,#0ecb81,#38bdf8); color: #03111b; font-size: 17px; cursor: pointer; }
   .nox-terminal-rail-content { display: flex; min-width: 0; flex-direction: column; align-items: stretch; gap: 12px; padding: 2px 4px 12px; opacity: 0; pointer-events: none; transform: translateX(-8px); transition: opacity .16s ease, transform .2s ease; }
@@ -2324,7 +2324,7 @@ noxRailInteractionStyle.textContent = `
     z-index: 4500 !important; display: flex !important; flex-direction: column !important;
     align-items: center !important; justify-content: flex-start !important;
     width: 54px !important; height: 54px !important; min-height: 54px !important;
-    max-height: 54px !important; max-width: min(390px,calc(100vw - 24px)) !important;
+    max-height: 54px !important; max-width: min(460px,calc(100vw - 24px)) !important;
     overflow: visible !important; gap: 0 !important; padding: 6px !important;
     border: 1px solid rgba(125,211,252,.36) !important; border-radius: 18px !important;
     background: linear-gradient(145deg,rgba(18,37,63,.88),rgba(5,14,29,.86)) !important;
@@ -2345,8 +2345,8 @@ noxRailInteractionStyle.textContent = `
   }
   .nox-terminal-rail-content { display:none !important; }
   .nox-terminal-rail.is-open {
-    width:min(390px,calc(100vw - 24px)) !important;
-    height:min(78vh,720px) !important; max-height:min(78vh,720px) !important;
+    width:min(460px,calc(100vw - 24px)) !important;
+    height:min(88vh,860px) !important; max-height:min(88vh,860px) !important;
     align-items:stretch !important; gap:10px !important; padding:10px !important;
     overflow-x:hidden !important; overflow-y:auto !important;
     border-radius:18px !important;
@@ -2375,7 +2375,7 @@ noxRailInteractionStyle.textContent = `
   .nox-terminal-rail #quick-execution-panel select { width:100% !important; min-width:0 !important; }
   @media(max-width:600px) {
     .nox-terminal-rail { left:8px !important; }
-    .nox-terminal-rail.is-open { width:min(390px,calc(100vw - 16px)) !important; }
+    .nox-terminal-rail.is-open { width:min(460px,calc(100vw - 16px)) !important; height:min(84vh,820px) !important; max-height:min(84vh,820px) !important; }
   }
   @media(prefers-reduced-motion:reduce) { .nox-terminal-rail { transition:none !important; } }
 `;
