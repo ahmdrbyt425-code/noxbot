@@ -162,6 +162,22 @@ async function initializeDatabase() {
     )
   `;
   await sql`
+    ALTER TABLE pool_bonus_contributions
+    ADD COLUMN IF NOT EXISTS realized_loss_lamports BIGINT NOT NULL DEFAULT 0
+  `;
+  await sql`
+    INSERT INTO pool_bonus_accounts(
+      customer_wallet, total_contributed_lamports, available_lamports,
+      allocated_lamports, realized_profit_lamports, realized_loss_lamports, withdrawal_count
+    )
+    SELECT customer_wallet, COALESCE(SUM(principal_lamports),0),
+      COALESCE(SUM(available_lamports),0), COALESCE(SUM(allocated_lamports),0),
+      COALESCE(SUM(realized_profit_lamports),0), COALESCE(SUM(realized_loss_lamports),0), COUNT(*)
+    FROM pool_bonus_contributions
+    GROUP BY customer_wallet
+    ON CONFLICT(customer_wallet) DO NOTHING
+  `;
+  await sql`
     CREATE TABLE IF NOT EXISTS pool_auth_challenges (
       wallet TEXT PRIMARY KEY,
       nonce TEXT NOT NULL,
@@ -1051,6 +1067,8 @@ export async function distributeTradeResult(
         UPDATE pool_bonus_contributions
         SET allocated_lamports = allocated_lamports - ${share.investedLamports.toString()},
             available_lamports = available_lamports + ${principalReturn.toString()},
+            realized_profit_lamports = realized_profit_lamports + ${(share.pnlLamports > 0n ? share.pnlLamports : 0n).toString()},
+            realized_loss_lamports = realized_loss_lamports + ${(share.pnlLamports < 0n ? -share.pnlLamports : 0n).toString()},
             status = 'available'
         WHERE contribution_id = ${share.contributionId}
           AND allocated_lamports >= ${share.investedLamports.toString()}
@@ -1433,14 +1451,18 @@ async function getHistory(wallet: string) {
 async function poolInfo() {
   const rows = await sql`
     SELECT COUNT(*)::int AS participants,
-      COALESCE(SUM(available_lamports + allocated_lamports),0)::text AS total_lamports
+      COALESCE(SUM(available_lamports + allocated_lamports),0)::text AS customer_lamports
     FROM pool_participants
+  `;
+  const bonusRows = await sql`
+    SELECT COALESCE(SUM(available_lamports + allocated_lamports),0)::text AS bonus_lamports
+    FROM pool_bonus_accounts
   `;
   const trades = await sql`SELECT COUNT(*)::int AS count FROM pool_trades`;
   return {
     botWallet,
     feeWallet: botWallet,
-    totalSol: formatLamports(BigInt(rows[0].total_lamports)),
+    totalSol: formatLamports(BigInt(rows[0].customer_lamports) + BigInt(bonusRows[0].bonus_lamports)),
     participantsCount: rows[0].participants,
     tradesCount: trades[0].count,
     depositFeePercent: 0,
