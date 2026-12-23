@@ -64,6 +64,27 @@ function jupiterHeaders(): Record<string, string> {
   return headers;
 }
 
+let jupiterRequestQueue: Promise<void> = Promise.resolve();
+let jupiterLastRequestAt = 0;
+
+async function fetchJupiter(url: string, init: RequestInit = {}): Promise<Response> {
+  const previous = jupiterRequestQueue;
+  let release!: () => void;
+  jupiterRequestQueue = new Promise<void>(resolve => { release = resolve; });
+  await previous;
+  try {
+    const minimumGapMs = JUPITER_API_KEY ? 1100 : 2100;
+    const waitMs = Math.max(0, minimumGapMs - (Date.now() - jupiterLastRequestAt));
+    if (waitMs > 0) await new Promise(resolve => setTimeout(resolve, waitMs));
+    jupiterLastRequestAt = Date.now();
+    const headers = new Headers(jupiterHeaders());
+    new Headers(init.headers).forEach((value, key) => headers.set(key, value));
+    return await fetch(url, { ...init, headers });
+  } finally {
+    release();
+  }
+}
+
 function mapJupiterToken(token: any): MarketPool | null {
   const address = String(token?.id ?? "");
   const price = numeric(token?.usdPrice);
@@ -91,7 +112,7 @@ function mapJupiterToken(token: any): MarketPool | null {
 }
 
 async function fetchJupiterTrendingPools(): Promise<MarketPool[]> {
-  const response = await fetch(`${JUPITER_TOKENS_API}/toptrending/1h?limit=100`, {
+  const response = await fetchJupiter(`${JUPITER_TOKENS_API}/toptrending/1h?limit=100`, {
     headers: jupiterHeaders(),
     signal: AbortSignal.timeout(10000)
   });
@@ -218,7 +239,7 @@ export async function fetchManualPools(addresses: string[]): Promise<MarketPool[
     .filter(address => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address))
     .slice(0, 100);
   if (!valid.length) return [];
-  const response = await fetch(`${JUPITER_TOKENS_API}/search?query=${encodeURIComponent(valid.join(","))}`, {
+  const response = await fetchJupiter(`${JUPITER_TOKENS_API}/search?query=${encodeURIComponent(valid.join(","))}`, {
     headers: jupiterHeaders(),
     signal: AbortSignal.timeout(10000)
   });
