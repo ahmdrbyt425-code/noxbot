@@ -158,13 +158,17 @@ async function api(path, options={}){
   if(!response.ok) throw new Error(data.error || "Account request failed ("+response.status+").");
   return data;
 }
+function walletLinkIsArabic(){
+  try{return document.documentElement.lang==="ar"||localStorage.getItem("noxbot-language")==="ar";}catch{return document.documentElement.lang==="ar";}
+}
 function walletLinkStatus(message,type=""){
   const node=$("walletLinkStatus");
   if(node){node.textContent=message;node.className="status "+type;}
 }
 async function loadWalletLink(){
   const data=await api("/api/account/wallet-link");
-  walletLinkStatus(data.linked ? "Linked wallet: "+data.wallet : "No Solana wallet is linked to this email profile yet.",data.linked?"success":"");
+  const ar=walletLinkIsArabic();
+  walletLinkStatus(data.linked ? (ar?"المحفظة المرتبطة: ":"Linked wallet: ")+data.wallet : (ar?"لا توجد محفظة Solana مرتبطة بهذا البريد بعد.":"No Solana wallet is linked to this email profile yet."),data.linked?"success":"");
   for(const id of ["linkPhantom","linkSolflare","linkBackpack"]) $(id).disabled=Boolean(data.linked);
 }
 function encodeBase58(bytes){
@@ -185,7 +189,7 @@ function walletProvider(name){
 async function connectAndLinkWallet(name){
   const buttons=["linkPhantom","linkSolflare","linkBackpack"].map(id=>$(id));
   buttons.forEach(button=>button.disabled=true);
-  walletLinkStatus("Connecting to "+name+" and requesting a one-time login signature…");
+  walletLinkStatus(walletLinkIsArabic()?"جارٍ الاتصال بـ "+name+" وطلب توقيع دخول لمرة واحدة…":"Connecting to "+name+" and requesting a one-time login signature…");
   try{
     const provider=walletProvider(name);
     if(!provider || typeof provider.connect!=="function" || typeof provider.signMessage!=="function"){
@@ -205,10 +209,10 @@ async function connectAndLinkWallet(name){
     const verified=await verifyResponse.json().catch(()=>({}));
     if(!verifyResponse.ok || !verified.token) throw new Error(verified.error||"Wallet signature could not be verified.");
     const linked=await api("/api/account/wallet-link",{method:"POST",headers:{"X-Wallet-Session":verified.token},body:"{}"});
-    walletLinkStatus("Wallet successfully linked to this email profile: "+linked.wallet,"success");
+    walletLinkStatus(walletLinkIsArabic()?"تم ربط المحفظة بهذا الملف الشخصي: "+linked.wallet:"Wallet successfully linked to this email profile: "+linked.wallet,"success");
     await loadWalletLink();
   }catch(error){
-    walletLinkStatus(error.message||"Wallet linking failed.", "error");
+    walletLinkStatus((walletLinkIsArabic()?"تعذر ربط المحفظة: ":"Wallet linking failed: ")+(error.message||"Unknown error."), "error");
     buttons.forEach(button=>button.disabled=false);
   }
 }
@@ -485,6 +489,14 @@ Object.assign(phrases,{
 "Add friend":["إضافة صديق","Add friend","Ajouter un ami","Añadir amigo","Freund hinzufügen","Adicionar amigo","Arkadaş ekle","Добавить в друзья","添加好友","友達を追加","친구 추가","मित्र जोड़ें","Tambah teman"],
 "Accept":["قبول","Accept","Accepter","Aceptar","Annehmen","Aceitar","Kabul et","Принять","接受","承認","수락","स्वीकार करें","Terima"],
 "Decline":["رفض","Decline","Refuser","Rechazar","Ablehnen","Recusar","Reddet","Отклонить","拒绝","拒否","거절","अस्वीकार करें","Tolak"]
+});
+Object.assign(phrases,{
+"Email & Solana wallet":["البريد الإلكتروني ومحفظة Solana","Email & Solana wallet"],
+"Connect a wallet to this verified email profile. Both the email session and a wallet signature are required. Linking does not move funds or enable live trading.":["اربط محفظة بهذا الملف الشخصي بعد توثيق البريد. يتطلب الربط جلسة البريد وتوقيع المحفظة معًا. الربط لا ينقل الأموال ولا يفعّل التداول الحقيقي.","Connect a wallet to this verified email profile. Both the email session and a wallet signature are required. Linking does not move funds or enable live trading."],
+"Checking linked wallet…":["جارٍ التحقق من المحفظة المرتبطة…","Checking linked wallet…"],
+"Connect Phantom":["ربط Phantom","Connect Phantom"],
+"Connect Solflare":["ربط Solflare","Connect Solflare"],
+"Connect Backpack":["ربط Backpack","Connect Backpack"]
 });
 const select=document.getElementById("accountLanguage");
 let current="en";
