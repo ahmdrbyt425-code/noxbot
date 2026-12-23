@@ -59,6 +59,7 @@ const sql = postgres(DATABASE_URL, { ssl: "require", max: 8, idle_timeout: 20 })
 const connection = new Connection(RPC_URL, "confirmed");
 const encoder = new TextEncoder();
 const LAMPORTS_PER_SOL = 1_000_000_000n;
+const GLOBAL_POOL_ALLOCATION_BPS = 8_000;
 const SESSION_TTL_SECONDS = 60 * 60 * 12;
 const NEON_AUTH_BASE_URL = Deno.env.get("NEON_AUTH_BASE_URL") || "https://ep-curly-shape-bghamplj.neonauth.c-9.eu-central-1.aws.neon.tech/noxbot/auth";
 const NEON_AUTH_JWKS_URL = Deno.env.get("NEON_AUTH_JWKS_URL") || NEON_AUTH_BASE_URL + "/.well-known/jwks.json";
@@ -910,13 +911,10 @@ async function scanIncomingDeposits() {
   }
 }
 
-export async function allocatePoolForTrade(tokenMint: string, allocationBps = 8_000): Promise<TradeSnapshot> {
+export async function allocatePoolForTrade(tokenMint: string): Promise<TradeSnapshot> {
   if (!TRADING_ENABLED) throw new Error("تخصيص أموال المشتركين متوقف؛ فعّل COLLECTIVE_TRADING_ENABLED وLIVE_TRADING_ENABLED بعد الاختبارات.");
   new PublicKey(tokenMint);
   const tradeId = crypto.randomUUID();
-  if (!Number.isInteger(allocationBps) || allocationBps < 1 || allocationBps > 10_000) {
-    throw new Error("نسبة تخصيص رأس المال يجب أن تكون بين 1 و10000 نقطة أساس.");
-  }
   return await sql.begin(async db => {
     // Serialize all pool allocations so concurrent trade openings cannot exceed
     // the single portfolio-wide 80% deployment ceiling.
@@ -948,7 +946,7 @@ export async function allocatePoolForTrade(tokenMint: string, allocationBps = 8_
     const currentlyAllocated = customerAllocated + bonusAllocated;
     const availableTotal = customerAvailable + bonusAvailable;
     const allocationTotal = calculateGlobalAllocation(
-      totalPoolEquity, currentlyAllocated, availableTotal, allocationBps,
+      totalPoolEquity, currentlyAllocated, availableTotal, GLOBAL_POOL_ALLOCATION_BPS,
     );
     if (allocationTotal <= 0n) {
       throw new Error("بلغ الصندوق سقف التخصيص العام؛ يجب إغلاق صفقات أو زيادة رأس المال قبل تخصيص أموال جديدة.");
