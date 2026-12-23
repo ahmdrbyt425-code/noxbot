@@ -27,6 +27,10 @@ button{border:1px solid #2d6383;border-radius:11px;padding:12px 16px;background:
 <label>Password<input id="accountPassword" type="password" autocomplete="current-password" required minlength="12" placeholder="At least 12 characters" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #2d6383;background:#091423;color:#f3f7ff;font:inherit"></label>
 </div>
 <p class="muted" id="passwordRules">Use 12+ characters with uppercase, lowercase, a number, and a symbol.</p>
+<div id="emailOtpPanel" class="hidden" style="margin-top:12px">
+<label>Email verification code<input id="emailOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Enter code from your email" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #2d6383;background:#091423;color:#f3f7ff;font:inherit"></label>
+<button id="verifyEmailOtp" class="secondary" type="button" style="margin-top:10px">Verify email</button>
+</div>
 <div class="actions">
 <button id="emailLogin" type="button">Sign in</button>
 <button id="emailRegister" class="secondary" type="button">Create account</button>
@@ -143,17 +147,6 @@ $("emailLogin").addEventListener("click",async()=>{
 $("emailRegister").addEventListener("click",()=>{
   if(authMode==="signup"){setMode("signin");showStatus("Enter your email and password to sign in.");}
   else {setMode("signup");showStatus("Create an account with a strong password. Email verification is required.");}
-});
-$("forgotPassword").addEventListener("click",async()=>{
-  const email=$("accountEmail").value.trim();
-  if(!email){showStatus("Enter your email address first.","error");return;}
-  $("forgotPassword").disabled=true;
-  try{
-    const result=await auth.requestPasswordReset({email,redirectTo:location.origin+"/account"});
-    if(result.error) throw result.error;
-    showStatus("If the account exists, a password-reset email has been sent.","success");
-  }catch(error){showStatus(error.message||"Could not request a password reset.","error");}
-  finally{$("forgotPassword").disabled=false;}
 });
 $("refresh").addEventListener("click",async()=>{try{await loadDashboard();}catch(error){showStatus(error.message,"error");}});
 $("logout").addEventListener("click",async()=>{await auth.signOut();bearer="";$("dashboard").classList.add("hidden");$("loginPanel").classList.remove("hidden");showStatus("You have signed out.");});
