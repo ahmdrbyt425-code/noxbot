@@ -617,7 +617,7 @@ async function closePaperPosition(position: any, marketPrice: number, reason: st
   });
 }
 
-async function openPaperPosition(wallet: string, botId: BotId, candidate: any, risk: typeof DEFAULT_BOT_RISK) {
+async function openPaperPosition(wallet: string, botId: BotId, candidate: any, risk: typeof DEFAULT_BOT_RISK, requestedAmount = Number.POSITIVE_INFINITY) {
   const entryPrice = Number(candidate.price) * (1 + risk.simulatedSlippagePct);
   if (!Number.isFinite(entryPrice) || entryPrice <= 0) return false;
   return await sql.begin(async tx => {
@@ -648,7 +648,7 @@ async function openPaperPosition(wallet: string, botId: BotId, candidate: any, r
     const startingBalance = Number(accountRows[0].starting_balance_usdc);
     const cash = Number(accountRows[0].cash_balance_usdc);
     const riskBudgetPosition = startingBalance * risk.riskPerTradePct / Math.max(risk.stopLossPct, 0.001);
-    const invested = Math.min(cash / (1 + risk.simulatedFeePct), startingBalance * risk.maxPositionPct, riskBudgetPosition);
+    const invested = Math.min(cash / (1 + risk.simulatedFeePct), startingBalance * risk.maxPositionPct, riskBudgetPosition, requestedAmount);
     if (!Number.isFinite(invested) || invested < 10) return false;
     const entryFee = invested * risk.simulatedFeePct;
     const quantity = invested / entryPrice;
@@ -668,6 +668,51 @@ async function openPaperPosition(wallet: string, botId: BotId, candidate: any, r
     `;
     return true;
   });
+}
+
+
+async function executeManualPaperBuy(wallet: string, body: Record<string, unknown>) {
+  const botId = typeof body.botId === "string" ? body.botId as BotId : "";
+  if (!BOT_IDS.includes(botId)) throw new Error("اختر بوتًا تجريبيًا صالحًا.");
+  const tokenAddress = typeof body.tokenAddress === "string" ? body.tokenAddress.trim() : "";
+  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(tokenAddress)) throw new Error("أدخل عنوان عملة Solana صحيحًا.");
+  const amount = Number(body.amountUsdc);
+  if (!Number.isFinite(amount) || amount < 10 || amount > 2000) throw new Error("قيمة الصفقة يجب أن تكون بين 10 و2000 USDC افتراضي.");
+  const global = await readGlobalBotSettings();
+  const overview = await getBotUserOverview(wallet);
+  if (!overview.preferences.enabledBots.includes(botId)) throw new Error("فعّل هذا البوت في إعدادات حسابك أولًا.");
+  if (!global.enabledBots.includes(botId)) throw new Error("هذا البوت متوقف من لوحة المالك.");
+  const pools = await fetchManualPools([tokenAddress]);
+  const candidate = pools.find(pool => pool.address === tokenAddress);
+  if (!candidate || candidate.liquidity < 25000 || candidate.volume1h < 5000) {
+    throw new Error("لم تُقبل العملة: يلزم توفر سعر حديث وسيولة لا تقل عن 25,000$ وحجم تداول ساعة لا يقل عن 5,000$.");
+  }
+  const opened = await openPaperPosition(wallet, botId, { ...candidate, score: 100 }, global.riskConfig as typeof DEFAULT_BOT_RISK, amount);
+  if (!opened) throw new Error("تعذر فتح الصفقة بسبب حدود المخاطر أو الرصيد أو حد المراكز أو فترة التهدئة. راجع المراكز المفتوحة وأحداث المخاطر.");
+  return { ok: true, message: "تم تنفيذ شراء افتراضي؛ لم يتم إرسال أي معاملة على Solana.", account: await getBotUserOverview(wallet) };
+}
+
+async function executeManualPaperSell(wallet: string, body: Record<string, unknown>) {
+  const positionId = typeof body.positionId === "string" ? body.positionId.trim() : "";
+  if (!/^[0-9a-f-]{36}$/i.test(positionId)) throw new Error("معرّف الصفقة غير صالح.");
+  const rows = await sql`
+    SELECT * FROM bot_paper_positions
+    WHERE position_id = ${positionId} AND wallet = ${wallet} AND status = 'open'
+    LIMIT 1
+  `;
+  if (!rows.length) throw new Error("الصفقة غير موجودة في حسابك أو أنها أُغلقت بالفعل.");
+  const position = rows[0];
+  const tokenAddress = String(position.token_address);
+  let marketPrice = (await getTokenPriceMap([tokenAddress])).get(tokenAddress) || 0;
+  if (!marketPrice) {
+    const pools = await fetchManualPools([tokenAddress]);
+    marketPrice = pools.find(pool => pool.address === tokenAddress)?.price || 0;
+  }
+  if (!Number.isFinite(marketPrice) || marketPrice <= 0) throw new Error("تعذر الحصول على سعر بيع حديث؛ لم نغلق الصفقة بسعر تقديري.");
+  const global = await readGlobalBotSettings();
+  const closed = await closePaperPosition(position, marketPrice, "manual_paper_sell", global.riskConfig as typeof DEFAULT_BOT_RISK);
+  if (!closed) throw new Error("تم تحديث حالة الصفقة بواسطة عملية أخرى؛ حدّث لوحة التداول.");
+  return { ok: true, message: "تم إغلاق الصفقة افتراضيًا؛ لم يتم إرسال أي معاملة على Solana.", account: await getBotUserOverview(wallet) };
 }
 
 function coordinateBotSignals(bots: Map<string, any>, activeBots: BotId[]) {
@@ -2097,6 +2142,19 @@ export async function startCollectiveServer(port = PORT) {
         if (wallet.startsWith("email:")) await ensureEmailPaperUser(wallet);
         const body = await readJson(req);
         return json({ ok: true, account: await saveBotUserPreferences(wallet, body) });
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/bots/paper/buy") {
+        const wallet = await authenticateBotUser(req);
+        if (wallet.startsWith("email:")) await ensureEmailPaperUser(wallet);
+        const body = await readJson(req);
+        return json(await executeManualPaperBuy(wallet, body));
+      }
+      if (req.method === "POST" && url.pathname === "/api/bots/paper/sell") {
+        const wallet = await authenticateBotUser(req);
+        if (wallet.startsWith("email:")) await ensureEmailPaperUser(wallet);
+        const body = await readJson(req);
+        return json(await executeManualPaperSell(wallet, body));
       }
 
 
