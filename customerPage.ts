@@ -88,12 +88,19 @@ async function getBearer(){
   return bearer;
 }
 function isEmailVerificationError(error){
-  const message=String(error?.message||error||"").toLowerCase();
-  const code=String(error?.code||"").toLowerCase();
-  return message.includes("email verification required") ||
-    message.includes("verification required") ||
-    code.includes("email_not_verified") ||
-    code.includes("email_verification");
+  const details=[
+    error?.message,error?.code,error?.statusText,error?.cause?.message,
+    error?.data?.message,error?.data?.error,
+    error?.response?.data?.message,error?.response?.data?.error,
+    error?.body?.message,error?.body?.error,error
+  ].filter(value=>value!==undefined&&value!==null).map(value=>String(value)).join(" ").toLowerCase();
+  return details.includes("email verification required") ||
+    details.includes("verification required") ||
+    details.includes("email_not_verified") ||
+    details.includes("email_not_verified") ||
+    details.includes("email_verification") ||
+    details.includes("email is not verified") ||
+    details.includes("unverified email");
 }
 async function api(path, options={}){
   const token = bearer || await getBearer();
