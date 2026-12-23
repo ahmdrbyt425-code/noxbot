@@ -972,12 +972,34 @@ multiBotsManualRow.append(multiBotsManualInput,multiBotsManualAdd);
 const multiBotsAdminControls=el("div","multi-bot-admin");
 const multiBotsAdminTitle=el("strong","","إدارة البوتات — صلاحيات المسؤول");
 const multiBotsAdminButtons=el("div","multi-bot-controls");
-const multiBotsAdminSave=el("button","pro-btn","حفظ إعدادات البوتات");
+const multiBotRiskPanel=el("div","multi-bot-controls");
+multiBotRiskPanel.style.cssText="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px";
+const multiBotRiskInputs={};
+const multiBotRiskDefinitions=[
+  ["maxOpenPositionsPerWallet","أقصى عدد مراكز لكل عميل",1,10,1,1],
+  ["maxPositionPct","أقصى حجم مركز (% من الرصيد)",1,50,1,10],
+  ["riskPerTradePct","المخاطرة لكل صفقة (%)",0.1,5,0.1,1],
+  ["maxDailyLossPct","حد الخسارة اليومية (%)",0.5,20,0.5,3],
+  ["stopLossPct","وقف الخسارة (%)",0.5,20,0.5,3],
+  ["takeProfitPct","جني الربح (%)",0.5,50,0.5,6],
+  ["cooldownMinutes","فترة التهدئة (دقيقة)",1,1440,1,10],
+  ["simulatedFeePct","رسوم المحاكاة (%)",0,1,0.05,0.1],
+  ["simulatedSlippagePct","انزلاق المحاكاة (%)",0,2,0.05,0.1]
+];
+for(const [key,label,min,max,step,initial] of multiBotRiskDefinitions){
+  const wrap=document.createElement("label");
+  wrap.style.cssText="display:grid;gap:4px;min-width:0;padding:8px;border:1px solid rgba(148,163,184,.14);border-radius:9px;background:rgba(2,8,18,.4);font-size:11px;color:#b8c8dc";
+  const title=document.createElement("span");title.textContent=label;
+  const input=document.createElement("input");input.type="number";input.min=String(min);input.max=String(max);input.step=String(step);input.value=String(initial);input.dataset.riskKey=key;
+  input.style.cssText="width:100%;min-width:0;background:#071525;border:1px solid rgba(125,169,210,.25);border-radius:8px;padding:7px;color:#eaf6ff";
+  multiBotRiskInputs[key]=input;wrap.append(title,input);multiBotRiskPanel.append(wrap);
+}
+const multiBotsAdminSave=el("button","pro-btn","حفظ إعدادات البوتات والمخاطر");
 multiBotsAdminSave.type="button";
 const multiBotsBenchmarkButton=el("button","pro-btn","اختبار سرعة البوتات");
 multiBotsBenchmarkButton.type="button";
 const multiBotsBenchmarkResult=el("div","multi-bot-empty","اختبار متتابع دون إرسال أي أوامر تداول.");
-multiBotsAdminControls.append(multiBotsAdminTitle,multiBotsAdminButtons,multiBotsAdminSave,multiBotsBenchmarkButton,multiBotsBenchmarkResult);
+multiBotsAdminControls.append(multiBotsAdminTitle,multiBotsAdminButtons,multiBotRiskPanel,multiBotsAdminSave,multiBotsBenchmarkButton,multiBotsBenchmarkResult);
 const multiBotsGrid=el("div","multi-bots-grid");
 const multiBotsDisclaimer=el("div","multi-bots-sub","كل الأرصدة والصفقات المعروضة افتراضية بالكامل (10,000 USDC تجريبي لكل بوت عند إنشاء الحساب). لا توجد أوامر حقيقية ولا يتم استخدام أموال العملاء أو محفظة الصندوق.");
 multiBotsPanel.append(multiBotsHead,multiBotsModes,multiBotsClientLabel,multiBotsClientControls,multiBotsPortfolio,multiBotsManualRow,multiBotsManualChips,multiBotsAdminControls,multiBotsGrid,multiBotsDisclaimer);
@@ -1047,6 +1069,12 @@ renderManualTokenChips();
 function renderMultiBotPanel(snapshot) {
   multiBotSnapshot = snapshot;
   const enabled = new Set(snapshot.settings?.enabledBots || knownBotIds);
+  const savedRisk = snapshot.persistentSettings?.riskConfig || snapshot.settings?.riskConfig || {};
+  for (const [key,input] of Object.entries(multiBotRiskInputs)) {
+    if (document.activeElement === input) continue;
+    const value = Number(savedRisk[key]);
+    if (Number.isFinite(value)) input.value = String(key.endsWith("Pct") ? value * 100 : value);
+  }
   const bots = Array.isArray(snapshot.bots) ? snapshot.bots : [];
   multiBotsStatus.innerText = snapshot.scanner?.available
     ? "● السوق متصل • " + snapshot.scanner.marketPools + " مجمعًا"
@@ -1190,7 +1218,21 @@ multiBotsAdminSave.onclick=async()=>{
     const response=await fetch("/api/bots/admin/settings",{
       method:"POST",
       headers:{"Content-Type":"application/json","x-admin-pass":adminPass},
-      body:JSON.stringify({operationMode:"hybrid",coinMode:"both",customerChoice:true,enabledBots:enabled}),
+      body:JSON.stringify({
+        operationMode:"hybrid",coinMode:"both",customerChoice:true,enabledBots:enabled,
+        riskConfig:{
+          maxOpenPositionsPerWallet:Number(multiBotRiskInputs.maxOpenPositionsPerWallet.value),
+          maxPositionPct:Number(multiBotRiskInputs.maxPositionPct.value)/100,
+          riskPerTradePct:Number(multiBotRiskInputs.riskPerTradePct.value)/100,
+          maxDailyLossPct:Number(multiBotRiskInputs.maxDailyLossPct.value)/100,
+          stopLossPct:Number(multiBotRiskInputs.stopLossPct.value)/100,
+          takeProfitPct:Number(multiBotRiskInputs.takeProfitPct.value)/100,
+          cooldownMinutes:Number(multiBotRiskInputs.cooldownMinutes.value),
+          simulatedFeePct:Number(multiBotRiskInputs.simulatedFeePct.value)/100,
+          simulatedSlippagePct:Number(multiBotRiskInputs.simulatedSlippagePct.value)/100,
+          paperModeOnly:true
+        }
+      }),
       cache:"no-store"
     });
     const result=await response.json();
