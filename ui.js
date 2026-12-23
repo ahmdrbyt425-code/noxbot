@@ -949,10 +949,16 @@ globalMenuButton.setAttribute("aria-expanded","false");
 const globalMenuPanel = el("nav","nox-home-global-menu-panel");
 globalMenuPanel.setAttribute("aria-label","القوائم والاختصارات");
 for (const [href,label] of [["/","⌂ الصفحة الرئيسية"],["/account","👤 منطقة العميل"],["/collective","🔗 ربط المحفظة"],["/owner","🛡️ صفحة المالك"]]) { const link=el("a","",""); link.href=href; link.textContent=label; link.style.cssText="display:flex;align-items:center;padding:10px 12px;border-radius:9px;background:#122b43;color:#e8f7ff;text-decoration:none;font-weight:750;font-size:13px"; globalMenuPanel.append(link); }
+const accountSessionAction=el("a","nox-account-session-action","تسجيل الدخول");
+accountSessionAction.style.cssText="display:flex;align-items:center;padding:11px 12px;border-radius:10px;background:linear-gradient(100deg,#0b795d,#075985);color:#efffff;text-decoration:none;font-weight:850;font-size:13px;border:1px solid rgba(103,232,249,.35)";
+function syncAccountSessionAction(){const owner=Boolean(sessionStorage.getItem("sol_admin_pass"));const customer=localStorage.getItem("noxbot_customer_signed_in")==="1";accountSessionAction.textContent=owner?"تسجيل خروج المالك":customer?"تسجيل خروج العميل":"تسجيل الدخول";accountSessionAction.href=owner?"/owner?logout=1":customer?"/account?logout=1":"/account";}
+syncAccountSessionAction();window.addEventListener("storage",syncAccountSessionAction);
+globalMenuPanel.append(accountSessionAction);
 globalMenuButton.addEventListener("click",()=>{const open=globalMenu.classList.toggle("is-open");globalMenuButton.setAttribute("aria-expanded",String(open));});
 document.addEventListener("keydown",event=>{if(event.key==="Escape"){globalMenu.classList.remove("is-open");globalMenuButton.setAttribute("aria-expanded","false");}});
 globalMenu.append(globalMenuButton,globalMenuPanel);
 document.body.append(globalMenu);
+globalMenuPanel.append(ownerAccessBar);
 /* Public floating tools: market sessions clock and live crypto bubbles. No owner controls are exposed here. */
 const publicToolsStyle=el("style");
 publicToolsStyle.textContent=`
@@ -1304,7 +1310,9 @@ function updateLockUI() {
   ownerAccessHint.style.color = unlocked ? "#86efac" : "#9bb0c9";
   terminalRail.style.setProperty("display", "flex", "important");
   terminalRail.classList.toggle("nox-admin-unlocked", unlocked);
-  ownerAccessBar.style.display = "none";
+  ownerAccessBar.style.display = "flex";
+  unlockBtn.textContent = unlocked ? "تسجيل الخروج" : "تسجيل الدخول";
+  syncAccountSessionAction();
   adminEls.forEach(e => e.style.display = unlocked ? "grid" : "none");
   multiBotsAdminControls.style.display = unlocked ? "grid" : "none";
   walletStatus.style.display = unlocked ? "block" : "none";
@@ -2855,48 +2863,22 @@ noxNeonControlsStyle.textContent=`
 document.head.append(noxNeonControlsStyle);
 
 
-/* Floating controls recovery: keep the legacy terminal control on the main workspace only,
-   detach it from the navbar so fixed positioning is viewport-relative, and restore the
-   shared shortcuts launcher on every page where it exists. */
+/* Keep the shared navigation launcher centered on the left edge on every viewport. */
 (() => {
-  const path = (window.location.pathname || "/").replace(/\/+$/, "") || "/";
-  const isMainWorkspace = path === "/" || path === "/index.html";
-  const legacyRail = document.querySelector(".nox-terminal-rail");
-  if (legacyRail) {
-    if (!isMainWorkspace) {
-      legacyRail.remove();
-    } else {
+  const path=(window.location.pathname||"/").replace(/\/+$/,"")||"/";
+  const isMainWorkspace=path==="/"||path==="/index.html";
+  const legacyRail=document.querySelector(".nox-terminal-rail");
+  if(legacyRail){
+    if(!isMainWorkspace) legacyRail.remove();
+    else {
       document.body.appendChild(legacyRail);
-      Object.assign(legacyRail.style, {
-        position: "fixed",
-        left: "14px",
-        right: "auto",
-        top: "auto",
-        bottom: "108px",
-        transform: "none",
-        zIndex: "4500"
-      });
+      Object.assign(legacyRail.style,{position:"fixed",left:"14px",right:"auto",top:"50%",bottom:"auto",transform:"translateY(-50%)",zIndex:"4500"});
     }
   }
-
-  const launcher = document.querySelector(".nox-home-global-menu");
-  if (launcher) {
-    Object.assign(launcher.style, {
-      position: "fixed",
-      right: "14px",
-      left: "auto",
-      top: "auto",
-      bottom: "108px",
-      display: "block",
-      visibility: "visible",
-      opacity: "1",
-      zIndex: "4600"
-    });
-    const trigger = launcher.querySelector(":scope > button");
-    if (trigger) {
-      trigger.style.display = "flex";
-      trigger.style.visibility = "visible";
-      trigger.style.opacity = "1";
-    }
+  const launcher=document.querySelector(".nox-home-global-menu");
+  if(launcher){
+    Object.assign(launcher.style,{position:"fixed",left:"0",right:"auto",top:"50%",bottom:"auto",transform:"translateY(-50%)",display:"flex",visibility:"visible",opacity:"1",zIndex:"99999"});
+    const trigger=launcher.querySelector(":scope > button");
+    if(trigger) Object.assign(trigger.style,{display:"flex",visibility:"visible",opacity:"1"});
   }
 })();
