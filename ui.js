@@ -1282,13 +1282,13 @@ async function refreshAdminOverview() {
       "تداول الصندوق: " + (pool.tradingEnabled ? "مفعّل بالخادم" : "متوقف"),
       "آخر فحص: " + new Date().toLocaleTimeString()
     ];
-    adminOverviewText.innerText = lines.join("\\n");
+    adminOverviewText.innerText = lines.join("\n");
     adminOverviewText.style.color = "#cbd5e1";
     if (auditResponse.ok) {
       const audit = await auditResponse.json();
       const entries = Array.isArray(audit.entries) ? audit.entries : [];
       adminAuditList.textContent = entries.length
-        ? entries.map(entry => new Date(entry.created_at).toLocaleString() + " · " + entry.action + (entry.target_type ? " · " + entry.target_type : "")).join("\\n")
+        ? entries.map(entry => new Date(entry.created_at).toLocaleString() + " · " + entry.action + (entry.target_type ? " · " + entry.target_type : "")).join("\n")
         : "لا توجد إجراءات مسجلة بعد.";
     } else {
       adminAuditList.textContent = "تعذر تحميل سجل التدقيق.";
