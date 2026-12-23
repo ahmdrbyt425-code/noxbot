@@ -178,7 +178,7 @@ async function fetchTrendingPools(): Promise<MarketPool[]> {
   }
 }
 
-async function fetchManualPools(addresses: string[]): Promise<MarketPool[]> {
+export async function fetchManualPools(addresses: string[]): Promise<MarketPool[]> {
   const valid = [...new Set(addresses)]
     .filter(address => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address))
     .slice(0, 10);
