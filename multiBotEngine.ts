@@ -296,7 +296,7 @@ export async function getMultiBotSnapshot(manualTokenAddresses: string[] = []) {
         score: pool.score,
         ageHours: pool.ageHours === null ? null : Math.round(pool.ageHours)
       })) : [];
-    return { ...bot, enabled, mode: "monitoring-only", candidates, analysisDurationMs: Number((performance.now() - botStartedAt).toFixed(2)) };
+    return { ...bot, enabled, mode: "paper-signals", candidates, analysisDurationMs: Number((performance.now() - botStartedAt).toFixed(2)) };
   }));
   const strategyAnalysisDurationMs = Number((performance.now() - analysisStartedAt).toFixed(2));
 
@@ -344,9 +344,10 @@ export async function getMultiBotSnapshot(manualTokenAddresses: string[] = []) {
       measuredAt: new Date().toISOString()
     },
     execution: {
-      mode: "monitoring-only",
+      mode: "paper-only",
+      paperTradingEnabled: true,
       liveTradingEnabled: false,
-      message: "Signals are watchlist research only. No paper orders or live orders are created or submitted."
+      message: "The five strategies provide signals to the central paper-trading coordinator. Customer positions and balances are simulated and isolated; no live orders or on-chain transactions are submitted."
     }
   };
 }
