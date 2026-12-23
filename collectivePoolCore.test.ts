@@ -1,6 +1,7 @@
 import { marketReconnectDelayMs } from "./marketReconnect.ts";
 import {
   allocateProRata,
+  calculateGlobalAllocation,
   calculateWithdrawal,
   createTradeSnapshot,
   formatLamports,
@@ -87,6 +88,18 @@ Deno.test("bonus losses reduce platform bonus principal and never create negativ
   equal(result.bonusShares[0].pnlLamports, -100n, "bonus lot absorbs its pro-rata loss");
   equal(result.bonusShares[0].returnedLamports, 100n, "remaining platform principal is preserved");
   equal(result.shares[0].returnedLamports, 400n, "customer balance cannot be debited by bonus losses");
+});
+
+
+Deno.test("global allocation caps all customer and platform capital at 80 percent across repeated trades", () => {
+  const totalEquity = 1_000n;
+  const firstAllocation = calculateGlobalAllocation(totalEquity, 0n, 1_000n);
+  equal(firstAllocation, 800n, "first allocation reaches 80 percent ceiling");
+  const secondAllocation = calculateGlobalAllocation(totalEquity, firstAllocation, 200n);
+  equal(secondAllocation, 0n, "later allocation cannot exceed global ceiling");
+  const partialAllocation = calculateGlobalAllocation(1_000n, 600n, 400n);
+  equal(partialAllocation, 200n, "only remaining capacity can be allocated");
+  equal(calculateGlobalAllocation(1_000n, 900n, 100n), 0n, "existing over-ceiling allocation blocks new trades");
 });
 
 Deno.test("withdrawal fee is 3 percent and network fee is separate", () => {
