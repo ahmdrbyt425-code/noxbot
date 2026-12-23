@@ -852,7 +852,7 @@ function decodeBase64Url(value: string): Uint8Array {
   return Uint8Array.from(atob(padded), char => char.charCodeAt(0));
 }
 
-async function verifyNeonAccessToken(token: string): Promise<{ sub: string }> {
+async function verifyNeonAccessToken(token: string): Promise<{ sub: string; iat?: number }> {
   const parts = token.split(".");
   if (parts.length !== 3) throw new Error("جلسة الحساب غير صالحة.");
   const header = JSON.parse(new TextDecoder().decode(decodeBase64Url(parts[0])));
@@ -931,7 +931,7 @@ async function verifyNeonAccessToken(token: string): Promise<{ sub: string }> {
   if (accountRows[0].banned && (!banExpiresAt || banExpiresAt > Date.now())) {
     throw new Error("تم تعليق هذا الحساب؛ تواصل مع مسؤول Noxbot.");
   }
-  return { sub: claims.sub };
+  return { sub: claims.sub, iat: typeof claims.iat === "number" ? claims.iat : undefined };
 }
 
 async function authenticateBotUser(req: Request): Promise<string> {
@@ -2077,6 +2077,29 @@ export async function startCollectiveServer(port = PORT) {
         return json({ ok: true, account: await saveBotUserPreferences(wallet, body) });
       }
 
+
+
+      if (req.method === "DELETE" && url.pathname === "/api/account/delete") {
+        const token = (req.headers.get("authorization") || "").replace(/^Bearer\\s+/i, "").trim();
+        if (token.length < 32 || token.length > 8192) return json({ error: "سجّل الدخول مجددًا قبل حذف الحساب." }, 401);
+        const identity = await verifyNeonAccessToken(token);
+        const nowSeconds = Math.floor(Date.now() / 1000);
+        if (typeof identity.iat !== "number" || identity.iat > nowSeconds + 30 || nowSeconds - identity.iat > 300) {
+          return json({ error: "لأمان حسابك، سجّل الدخول بكلمة المرور مجددًا ثم حاول الحذف." }, 401);
+        }
+        const emailIdentity = "email:" + identity.sub;
+        await sql.begin(async tx => {
+          // Remove only this email account's simulated trading data.
+          // Wallet-based balances, deposits, withdrawals, and pool ledger records are deliberately untouched.
+          await tx`DELETE FROM bot_paper_positions WHERE wallet = ${emailIdentity}`;
+          await tx`DELETE FROM bot_risk_events WHERE wallet = ${emailIdentity}`;
+          await tx`DELETE FROM bot_paper_accounts WHERE wallet = ${emailIdentity}`;
+          await tx`DELETE FROM bot_user_preferences WHERE wallet = ${emailIdentity}`;
+          const deleted = await tx`DELETE FROM neon_auth."user" WHERE id = ${identity.sub}::uuid RETURNING id`;
+          if (!deleted.length) throw new Error("الحساب غير موجود أو تم حذفه بالفعل.");
+        });
+        return json({ ok: true, deleted: true });
+      }
 
       if (url.pathname === "/api/account/wallet-link" && req.method === "GET") {
         const token = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
