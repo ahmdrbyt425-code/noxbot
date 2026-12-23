@@ -434,7 +434,7 @@ const heroTradeLink = el("a","nox-hero-link","استكشف منصة التداو
 heroTradeLink.href="#market-terminal";
 const heroPoolLink = el("a","nox-hero-link secondary","منطقة الاشتراك والصندوق");
 heroPoolLink.href="/collective";
-const heroAccountLink = el("a", "nox-hero-link secondary", "حساب العميل / Google");
+const heroAccountLink = el("a", "nox-hero-link secondary", "حساب العميل / البريد الإلكتروني");
 heroAccountLink.href="/account";
 heroActions.append(heroTradeLink,heroPoolLink,heroAccountLink);
 heroCopy.append(heroTitle,heroText,heroActions);
@@ -478,7 +478,7 @@ themes.forEach(([id, label]) => {
 });
 
 const unlockBtn = el("button", "pro-btn active", "🔑 فتح القفل");
-const accountLink = el("a", "pro-btn", "👤 حسابي");
+const accountLink = el("a", "pro-btn", "👤 حساب العميل");
 accountLink.href="/account";
 accountLink.style.textDecoration="none";
 accountLink.style.display="inline-flex";
