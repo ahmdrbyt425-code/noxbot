@@ -700,6 +700,15 @@ Object.assign(phrases,{
 "Video call":["مكالمة فيديو","Video call","Appel vidéo","Videollamada","Videoanruf","Chamada de vídeo","Görüntülü ara","Видеозвонок","视频通话","ビデオ通話","영상 통화","वीडियो कॉल","Panggilan video"],
 "NOXBOT · CUSTOMER SPACE":["NOXBOT · مساحة العميل","NOXBOT · CUSTOMER SPACE"]
 });
+Object.assign(phrases,{
+"🌐 Public community calls":["🌐 مكالمات المجتمع العامة","🌐 Public community calls"],
+"Join the shared Noxbot public room by audio or video. Visitors can join without creating an account. Public room conversations are visible to everyone inside; do not share private or sensitive information.":["انضم إلى الغرفة العامة المشتركة في Noxbot بالصوت أو الفيديو. يمكن للزوار الدخول دون إنشاء حساب. المحادثات داخل الغرفة مرئية لجميع المشاركين؛ لا تشارك معلومات خاصة أو حساسة.","Join the shared Noxbot public room by audio or video. Visitors can join without creating an account. Public room conversations are visible to everyone inside; do not share private or sensitive information."],
+"Your display name":["اسم العرض","Your display name"],
+"Guest name":["اسم الزائر","Guest name"],
+"Join public video room":["دخول غرفة الفيديو العامة","Join public video room"],
+"Join public audio room":["دخول غرفة الصوت العامة","Join public audio room"],
+"Open to visitors and registered members.":["متاحة للزوار والأعضاء المسجلين.","Open to visitors and registered members."]
+});
 const select=document.getElementById("accountLanguage");
 let current="en";
 function translateText(value,lang){const item=phrases[value];return item?(Array.isArray(item)?(item[langs.indexOf(lang)]||item[1]):(lang==="ar"?item:value)):value;}
