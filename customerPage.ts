@@ -517,6 +517,14 @@ restoreSession();
 (()=> {
 const langs=["ar","en","fr","es","de","pt","tr","ru","zh","ja","ko","hi","id"];
 const phrases={
+"Incoming private calls":["المكالمات الخاصة الواردة","Incoming private calls","Appels privés entrants","Llamadas privadas entrantes","Eingehende private Anrufe","Chamadas privadas recebidas","Gelen özel aramalar","Входящие частные звонки","收到的私人通话","着信したプライベート通話","수신 비공개 통화","आने वाली निजी कॉल","Panggilan pribadi masuk"],
+"No incoming calls.":["لا توجد مكالمات واردة.","No incoming calls.","Aucun appel entrant.","No hay llamadas entrantes.","Keine eingehenden Anrufe.","Nenhuma chamada recebida.","Gelen arama yok.","Нет входящих звонков.","没有来电。","着信はありません。","수신 전화가 없습니다.","कोई आने वाली कॉल नहीं।","Tidak ada panggilan masuk."],
+"Join call":["انضم للمكالمة","Join call","Rejoindre l’appel","Unirse a la llamada","Anruf beitreten","Entrar na chamada","Aramaya katıl","Присоединиться","加入通话","通話に参加","통화 참여","कॉल में शामिल हों","Gabung panggilan"],
+"Video call":["مكالمة فيديو","Video call","Appel vidéo","Videollamada","Videoanruf","Chamada de vídeo","Görüntülü arama","Видеозвонок","视频通话","ビデオ通話","영상 통화","वीडियो कॉल","Panggilan video"],
+"Audio call":["مكالمة صوتية","Audio call","Appel audio","Llamada de audio","Audioanruf","Chamada de áudio","Sesli arama","Аудиозвонок","语音通话","音声通話","음성 통화","ऑडियो कॉल","Panggilan audio"],
+"Registered referrals: 0":["الإحالات المسجلة: 0","Registered referrals: 0"],
+"Your personal referral link is loading…":["جارٍ تجهيز رابط الإحالة الشخصي…","Your personal referral link is loading…"],
+"Copy referral link":["نسخ رابط الإحالة","Copy referral link","Copier le lien de parrainage","Copiar enlace de referido","Empfehlungslink kopieren","Copiar link de indicação","Davet bağlantısını kopyala","Скопировать реферальную ссылку","复制推荐链接","紹介リンクをコピー","추천 링크 복사","रेफ़रल लिंक कॉपी करें","Salin tautan referral"],
 "MY DASHBOARD":["لوحة التحكم","MY DASHBOARD","MON TABLEAU DE BORD","MI PANEL","MEIN DASHBOARD","MEU PAINEL","PANELİM","МОЯ ПАНЕЛЬ","我的仪表板","マイダッシュボード","내 대시보드","मेरा डैशबोर्ड","DASHBOARD SAYA"],
 "Trading terminal ↗":["منصة التداول ↗","Trading terminal ↗","Terminal de trading ↗","Terminal de trading ↗","Trading-Terminal ↗","Terminal de negociação ↗","İşlem terminali ↗","Торговый терминал ↗","交易终端 ↗","取引ターミナル ↗","거래 터미널 ↗","ट्रेडिंग टर्मिनल ↗","Terminal trading ↗"],
 "Your personal Noxbot account":["حسابك الشخصي في Noxbot","Your personal Noxbot account","Votre compte Noxbot personnel","Tu cuenta personal de Noxbot","Dein persönliches Noxbot-Konto","Sua conta pessoal Noxbot","Kişisel Noxbot hesabınız","Ваш личный аккаунт Noxbot","您的 Noxbot 个人账户","Noxbot個人アカウント","Noxbot 개인 계정","आपका व्यक्तिगत Noxbot खाता","Akun Noxbot pribadi Anda"],
