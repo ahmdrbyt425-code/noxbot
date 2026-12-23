@@ -78,7 +78,7 @@ html[dir=rtl] .sidebar-link{text-align:right}
 </head>
 <body>
 <main>
-<header class="top"><div class="brand">⚡ NOXBOT <span class="muted">/ MY DASHBOARD</span></div><nav class="top-feature-nav" aria-label="Account features"><button id="topMessagesButton" class="secondary hidden" type="button">✉ Messages & friends</button><button id="topCallsButton" class="secondary hidden" type="button">◉ Private calls</button></nav><div class="language-control"><button id="accountLanguageButton" class="language-orb" type="button" aria-label="Change language" title="Change language">🌐</button><select id="accountLanguage" class="language-select language-select-hidden" aria-label="Language"><option value="ar">🇪🇬 العربية</option><option value="en">🇺🇸 English</option><option value="fr">🇫🇷 Français</option><option value="es">🇪🇸 Español</option><option value="de">🇩🇪 Deutsch</option><option value="pt">🇧🇷 Português</option><option value="tr">🇹🇷 Türkçe</option><option value="ru">🇷🇺 Русский</option><option value="zh">🇨🇳 简体中文</option><option value="ja">🇯🇵 日本語</option><option value="ko">🇰🇷 한국어</option><option value="hi">🇮🇳 हिन्दी</option><option value="id">🇮🇩 Bahasa Indonesia</option></select><a href="/" style="color:#9ddfff;text-decoration:none">Trading terminal ↗</a></div></header>
+<header class="top"><div class="brand">⚡ NOXBOT <span class="muted">/ حسابي</span></div><nav class="top-feature-nav" aria-label="Account features"><button id="topMessagesButton" class="secondary hidden" type="button">✉ Messages & friends</button><button id="topCallsButton" class="secondary hidden" type="button">◉ Private calls</button></nav><div class="language-control"><button id="accountLanguageButton" class="language-orb" type="button" aria-label="Change language" title="Change language">🌐</button><select id="accountLanguage" class="language-select language-select-hidden" aria-label="Language"><option value="ar">🇪🇬 العربية</option><option value="en">🇺🇸 English</option><option value="fr">🇫🇷 Français</option><option value="es">🇪🇸 Español</option><option value="de">🇩🇪 Deutsch</option><option value="pt">🇧🇷 Português</option><option value="tr">🇹🇷 Türkçe</option><option value="ru">🇷🇺 Русский</option><option value="zh">🇨🇳 简体中文</option><option value="ja">🇯🇵 日本語</option><option value="ko">🇰🇷 한국어</option><option value="hi">🇮🇳 हिन्दी</option><option value="id">🇮🇩 Bahasa Indonesia</option></select><a href="/" style="display:inline-flex;align-items:center;min-height:40px;padding:8px 12px;border:1px solid #285579;border-radius:10px;background:#10243a;color:#9ddfff;text-decoration:none;font-weight:800">⌂ القائمة الرئيسية</a></div></header>
 <section class="card call-center-card" id="publicCallsPanel">
   <h2>🌐 Public community calls</h2>
   <p class="muted">Join the shared Noxbot public room by audio or video. Visitors can join without creating an account. Public room conversations are visible to everyone inside; do not share private or sensitive information.</p>
@@ -112,12 +112,12 @@ html[dir=rtl] .sidebar-link{text-align:right}
   <div class="sidebar-foot">NOXBOT · CUSTOMER SPACE</div>
 </aside>
 <section class="card" id="loginPanel">
-<h1>Your personal Noxbot account</h1>
-<p class="muted">Create your Noxbot account with your name, email address, and password. No email code or Gmail verification is required. After registration, your private profile opens automatically.</p>
+<h1>التسجيل وتسجيل الدخول</h1>
+<p class="muted">أنشئ حساب Noxbot أو سجّل الدخول للوصول إلى ملفك الشخصي ولوحة حسابك وإعداداتك الخاصة.</p>
 <div class="grid" style="grid-template-columns:repeat(2,minmax(0,1fr));gap:10px">
-<label>Email address<input id="accountEmail" type="email" autocomplete="email" required placeholder="you@gmail.com" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #2d6383;background:#091423;color:#f3f7ff;font:inherit"></label>
+<label>البريد الإلكتروني<input id="accountEmail" type="email" autocomplete="email" required placeholder="you@gmail.com" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #2d6383;background:#091423;color:#f3f7ff;font:inherit"></label>
 <label id="nameField" class="hidden">Your name<input id="accountName" type="text" autocomplete="name" placeholder="Your name" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #2d6383;background:#091423;color:#f3f7ff;font:inherit"></label>
-<label>Password<input id="accountPassword" type="password" autocomplete="current-password" required minlength="12" placeholder="At least 12 characters" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #2d6383;background:#091423;color:#f3f7ff;font:inherit"></label>
+<label>كلمة المرور<input id="accountPassword" type="password" autocomplete="current-password" required minlength="12" placeholder="At least 12 characters" style="display:block;width:100%;margin-top:6px;padding:12px;border-radius:10px;border:1px solid #2d6383;background:#091423;color:#f3f7ff;font:inherit"></label>
 </div>
 <p class="muted" id="passwordRules">Use at least 12 characters with uppercase, lowercase, a number, and a symbol. No email verification code is needed.</p>
 <div id="emailOtpPanel" class="hidden" style="display:none!important;margin-top:12px">
@@ -125,8 +125,8 @@ html[dir=rtl] .sidebar-link{text-align:right}
 <div class="actions"><button id="verifyEmailOtp" class="secondary" type="button">Verify email</button><button id="resendEmailOtp" class="secondary" type="button">Resend verification code</button></div>
 </div>
 <div class="actions">
-<button id="emailLogin" type="button">Sign in</button>
-<button id="emailRegister" class="secondary" type="button">Create account</button>
+<button id="emailLogin" type="button">تسجيل الدخول</button>
+<button id="emailRegister" class="secondary" type="button">التسجيل</button>
 
 </div>
 <div class="status" id="loginStatus" role="status" aria-live="polite">Create an account or sign in to open your private profile.</div>
@@ -312,8 +312,8 @@ function setMode(mode){
   $("emailLogin").classList.remove("hidden");
   $("emailRegister").classList.remove("hidden");
   $("accountPassword").setAttribute("autocomplete",mode==="signup"?"new-password":"current-password");
-  $("emailLogin").textContent=mode==="signup"?"Create account":"Sign in";
-  $("emailRegister").textContent=mode==="signup"?"Back to sign in":"Create account";
+  $("emailLogin").textContent=mode==="signup"?"إتمام التسجيل":"تسجيل الدخول";
+  $("emailRegister").textContent=mode==="signup"?"العودة إلى تسجيل الدخول":"التسجيل";
   if(mode!=="signup") $("emailOtpPanel").classList.add("hidden");
 }
 function validateStrongPassword(value){
