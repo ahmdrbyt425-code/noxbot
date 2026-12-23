@@ -5,7 +5,7 @@
   "version": "2.0.1",
   "scripts": {
     "start": "deno run --env-file=.env --allow-net --allow-env --allow-read index.ts",
-    "check": "deno check index.ts",
+    "check": "deno check --node-modules-dir=auto index.ts collectivePool.ts noxbotStore.ts",
     "start:collective": "deno run --env-file=.env --allow-net --allow-env --allow-read collectivePool.ts",
     "test:collective": "deno test collectivePoolCore.test.ts"
   },
