@@ -513,6 +513,20 @@ async function getLivePrice(): Promise<number> {
     return wsLivePrice;
   }
 
+  // REST fallback keeps the market ribbon and paper strategy supplied when the
+  // Coinbase WebSocket is disconnected or has not delivered its first ticker.
+  try {
+    const tickerRes = await fetch("https://api.exchange.coinbase.com/products/SOL-USD/ticker", {
+      headers: { "Accept": "application/json", "User-Agent": "Noxbot-Market/1.0" },
+      signal: AbortSignal.timeout(4000)
+    });
+    if (tickerRes.ok) {
+      const ticker = await tickerRes.json();
+      const p = Number(ticker?.price || 0);
+      if (Number.isFinite(p) && p > 0) { activeSource = "Coinbase REST"; return p; }
+    }
+  } catch {}
+
   try {
     const dsRes = await fetch(DEXSCREENER_SOL, { signal: AbortSignal.timeout(4000) });
     if (dsRes.ok) {
