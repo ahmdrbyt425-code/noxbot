@@ -945,8 +945,8 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     "/api/pool-info", "/api/auth/challenge", "/api/auth/verify",
     "/api/balance", "/api/history", "/api/deposit", "/api/withdraw",
     "/api/bots/public-settings", "/api/bots/me", "/api/bots/preferences",
-    "/api/bots/admin/settings", "/api/bots/engine-status", "/api/admin/audit",
-    "/api/social/me", "/api/social/search", "/api/social/profile",
+    "/api/bots/admin/settings", "/api/bots/engine-status", "/api/admin/audit", "/api/admin/social-reports",
+    "/api/social/me", "/api/social/search", "/api/social/profile", "/api/social/notifications", "/api/social/notifications/read",
     "/api/social/friend-request", "/api/social/friend-request/respond",
     "/api/social/messages", "/api/social/block", "/api/social/report"
   ]);
