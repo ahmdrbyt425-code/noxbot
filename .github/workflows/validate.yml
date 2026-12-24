@@ -26,7 +26,7 @@ jobs:
       - name: Test collective pool accounting
         run: deno test collectivePoolCore.test.ts
       - name: Check UI and translation JavaScript syntax
-        run: deno eval "for (const file of [\"ui.js\", \"i18n.js\"]) { new Function(await Deno.readTextFile(file)); console.log(file + \" syntax OK\"); }"
+        run: deno eval "for (const file of [\"ui.js\", \"i18n.js\", \"status-client.js\"]) { new Function(await Deno.readTextFile(file)); console.log(file + \" syntax OK\"); }"
       - name: Check embedded customer and collective page scripts
         run: |
           deno eval --allow-write=/tmp --allow-run=node '
