@@ -204,6 +204,8 @@ async function initializeLiveStateStore() {
       }
       pendingLiveAction = state.pendingAction && ["buy", "sell"].includes(state.pendingAction.type)
         ? state.pendingAction as PendingLiveAction : null;
+      if (typeof state.dipActive === "boolean") dipActive = state.dipActive;
+      if (typeof state.profitTrailActive === "boolean") profitTrailActive = state.profitTrailActive;
       liveStateNeedsReview = Boolean(state.needsReview || pendingLiveAction);
       liveStateLoaded = true;
       isPaused = true;
@@ -240,6 +242,8 @@ async function persistLiveState() {
     lastKnownUsdcBalance,
     config: { ...cfg },
     pendingAction: pendingLiveAction,
+    dipActive,
+    profitTrailActive,
     needsReview: liveStateNeedsReview,
     savedAt: new Date().toISOString()
   };
@@ -1620,6 +1624,37 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     return Response.json({ ok: true, accepted: accepted.length }, { status: 202, headers: { "Cache-Control": "no-store" } });
   }
 
+  if (url.pathname === "/api/admin/reconcile-live-state" && req.method === "POST") {
+    if (!isAuthorized(req)) return Response.json({ error: "Admin authentication required." }, { status: 401, headers: { "Cache-Control": "no-store" } });
+    if (!liveStateReady) return Response.json({ error: "تخزين حالة التداول الدائم غير متاح." }, { status: 503 });
+    if (pendingLiveAction) return Response.json({ error: "توجد عملية شراء أو بيع غير محسومة؛ لا يمكن إغلاق مراجعتها آلياً." }, { status: 409 });
+    try {
+      await refreshBalances();
+      const spendableSol = Math.max(0, solBal - MIN_FEES);
+      const solMatches = pos === "SOL"
+        ? Math.abs(spendableSol - heldSolAmount) <= 0.01
+        : spendableSol <= 0.001;
+      const usdcMatches = pos === "SOL"
+        ? Math.abs(usdcBal - lastKnownUsdcBalance) <= 0.05
+        : Number.isFinite(usdcBal) && usdcBal >= 0;
+      if (!solMatches || !usdcMatches) {
+        liveStateNeedsReview = true;
+        isPaused = true;
+        return Response.json({ ok: false, needsReview: true, message: "الأرصدة لا تطابق حالة المركز المحفوظة. لم يتم تغيير أي رصيد أو تنفيذ معاملة." }, { status: 409 });
+      }
+      liveStateNeedsReview = false;
+      lastKnownSolBalance = solBal;
+      lastKnownUsdcBalance = usdcBal;
+      isPaused = true;
+      await persistLiveState();
+      await auditAdminAction("live_state_reconciled", { position: pos, solBalance: solBal, usdcBalance: usdcBal });
+      return Response.json({ ok: true, needsReview: false, paused: true, position: pos, checkedAt: new Date().toISOString() }, { headers: { "Cache-Control": "no-store" } });
+    } catch (error) {
+      isPaused = true;
+      return Response.json({ error: String(error).slice(0, 220) }, { status: 503 });
+    }
+  }
+
   if (url.pathname === "/api/admin/diagnostics" && req.method === "GET") {
     if (!isAuthorized(req)) return Response.json({ error: "Admin authentication required." }, { status: 401, headers: { "Cache-Control": "no-store" } });
     const now = Date.now();
@@ -1812,9 +1847,14 @@ Deno.serve({ port: PORT }, async (req: Request) => {
         if (isPaused && !wallet) return Response.json({ error: "لا يمكن تشغيل البوت: أضف PRIVATE_KEY صالحاً إلى متغيرات البيئة أولاً." }, { status: 403 });
         if (isPaused && !LIVE_TRADING_ENABLED) return Response.json({ error: "التداول الحقيقي معطّل. فعّل LIVE_TRADING_ENABLED بعد الاختبارات." }, { status: 403 });
         if (isPaused && !liveStateReady) return Response.json({ error: "تخزين حالة التداول الدائم غير متاح؛ لن يتم تشغيل المحرك." }, { status: 503 });
-        if (isPaused && liveStateNeedsReview) return Response.json({ error: "حالة المحفظة تحتاج مراجعة يدوية قبل التشغيل." }, { status: 409 });
+        if (isPaused && (liveStateNeedsReview || pendingLiveAction)) return Response.json({ error: "حالة المحفظة أو معاملة سابقة تحتاج مراجعة يدوية قبل التشغيل." }, { status: 409 });
         isPaused = !isPaused;
-        await persistLiveState();
+        try {
+          await persistLiveState();
+        } catch (error) {
+          isPaused = true;
+          throw error;
+        }
         addLog(isPaused ? "⏸️ تم إيقاف التداول الآلي يدوياً" : "▶️ تم تشغيل التداول الآلي");
         await auditAdminAction("trading_pause_changed", { paused: isPaused });
         return Response.json({ ok: true });
