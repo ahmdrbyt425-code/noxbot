@@ -33,11 +33,14 @@ Deno.test({
   fn: async () => {
     try {
       await waitForServer();
-      for (const path of ["/", "/ui.js", "/i18n.js", "/status-client.js", "/diagnostics.js"]) {
+      for (const path of ["/", "/owner", "/community", "/ui.js", "/i18n.js", "/status-client.js", "/diagnostics.js"]) {
         const response = await fetch(`${base}${path}`, { signal: AbortSignal.timeout(5000) });
         if (!response.ok) throw new Error(`${path} returned HTTP ${response.status}`);
         const body = await response.text();
         if (!body.length) throw new Error(`${path} returned an empty response`);
+        if ((path === "/owner" || path === "/community") && !body.includes("/diagnostics.js")) {
+          throw new Error(`${path} is missing browser diagnostics instrumentation`);
+        }
         if (path.endsWith(".js") && !response.headers.get("content-type")?.includes("javascript")) {
           throw new Error(`${path} has an invalid content type`);
         }
