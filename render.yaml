@@ -10,7 +10,7 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     autoDeployTrigger: off
-    healthCheckPath: /api/status
+    healthCheckPath: /api/health
     envVars:
       - key: COLLECTIVE_SERVICE_HOSTPORT
         value: 127.0.0.1:3001
