@@ -1212,6 +1212,26 @@ async function auditAdminAction(action: string, details: Record<string, unknown>
 Deno.serve({ port: PORT }, async (req: Request) => {
   const url = new URL(req.url);
 
+  if (url.pathname === "/live-room" || url.pathname === "/live-room/") {
+    const liveRoomHtml = `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07101e"><title>Noxbot | البث المباشر الجماعي</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07101e;color:#eef6ff;font:15px system-ui}
+body{display:flex;flex-direction:column}.bar{height:auto;min-height:58px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px 14px;background:#0b192a;border-bottom:1px solid #285579}
+.brand{font-weight:900}.bar a{color:#9ddfff;text-decoration:none;font-weight:800;border:1px solid #285579;border-radius:10px;padding:7px 12px}
+.frame-wrap{flex:1;min-height:0;padding:10px}.frame-wrap iframe{display:block;width:100%;height:100%;min-height:0;border:1px solid #285579;border-radius:14px;background:#050b13}
+@media(max-width:600px){.frame-wrap{padding:5px}.bar{min-height:52px}}
+</style></head>
+<body>
+<header class="bar"><div class="brand">📡 NOXBOT • البث المباشر الجماعي</div><a href="/">العودة إلى التداول</a></header>
+<main class="frame-wrap"><iframe title="غرفة البث المباشر الجماعي في Noxbot" src="/community?embedded=1" allow="camera; microphone; display-capture; autoplay; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></main>
+</body></html>`;
+    return new Response(liveRoomHtml, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Permissions-Policy": "camera=(self), microphone=(self)" } });
+  }
+
   if (url.pathname === "/community" || url.pathname === "/community/") {
     return new Response(PUBLIC_COMMUNITY_PAGE, { headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "strict-origin-when-cross-origin" } });
   }

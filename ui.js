@@ -36,6 +36,7 @@ body {
 
 /* Themes */
 body[data-theme="light"] {
+  color-scheme: light;
   --bg-main: #eef2f6;
   --bg-card: #ffffff;
   --bg-card-inner: #f8fafc;
@@ -459,27 +460,36 @@ const navActions = el("div", "pro-nav-actions");
 const bdg = el("span", "pro-btn", "جاري الاتصال...");
 bdg.style.color = "#0ecb81";
 
-const themes = [
-  ["midnight", "ليلي"],
-  ["light", "فاتح"],
-  ["emerald", "زمردي"],
-  ["cyber", "سايبر"]
-];
-let activeTheme = localStorage.getItem("noxbot_theme") || "midnight";
-const themeBtns = [];
-function applyTheme(name) {
-  activeTheme = name;
-  document.body.dataset.theme = name;
-  localStorage.setItem("noxbot_theme", name);
-  themeBtns.forEach(b => b.classList.toggle("active", b.dataset.theme === name));
+let themeMode = localStorage.getItem("noxbot_theme_mode") || "auto";
+if (!["auto", "day", "night"].includes(themeMode)) themeMode = "auto";
+let activeTheme = "midnight";
+const themeToggle = el("button", "pro-btn nox-theme-toggle");
+themeToggle.type = "button";
+themeToggle.setAttribute("aria-label", "تبديل الوضع النهاري والليلي");
+themeToggle.style.cssText = "min-width:46px;min-height:40px;padding:8px 13px;font-size:19px;line-height:1;";
+function resolvedTheme() {
+  if (themeMode === "day") return "light";
+  if (themeMode === "night") return "midnight";
+  const hour = new Date().getHours();
+  return hour >= 6 && hour < 18 ? "light" : "midnight";
 }
-themes.forEach(([id, label]) => {
-  const b = el("button", "pro-btn", label);
-  b.dataset.theme = id;
-  b.onclick = () => applyTheme(id);
-  themeBtns.push(b);
-  navActions.append(b);
-});
+function applyTheme() {
+  activeTheme = resolvedTheme();
+  document.body.dataset.theme = activeTheme;
+  themeToggle.textContent = activeTheme === "light" ? "☀️" : "🌙";
+  const modeLabel = themeMode === "auto" ? "تلقائي حسب توقيت هاتفك" : themeMode === "day" ? "نهاري يدوي" : "ليلي يدوي";
+  themeToggle.title = modeLabel + " — اضغط للتبديل بين تلقائي ونهاري وليلي";
+  themeToggle.setAttribute("aria-label", modeLabel);
+}
+themeToggle.onclick = () => {
+  themeMode = themeMode === "auto" ? "day" : themeMode === "day" ? "night" : "auto";
+  try { localStorage.setItem("noxbot_theme_mode", themeMode); } catch {}
+  applyTheme();
+};
+navActions.append(themeToggle);
+const themeClockTimer = window.setInterval(() => {
+  if (themeMode === "auto") applyTheme();
+}, 60_000);
 
 const ownerAccessBar = el("div", "nox-owner-access");
 ownerAccessBar.style.cssText = "display:flex;align-items:center;justify-content:flex-end;gap:10px;flex-wrap:wrap;padding:10px 12px;margin:0 0 10px;border:1px solid rgba(56,189,248,.22);border-radius:14px;background:linear-gradient(100deg,rgba(12,31,52,.92),rgba(7,17,31,.9));";
@@ -546,7 +556,12 @@ const ownerPortalLink = el("a", "pro-btn", "🛡️ صفحة المالك");
 ownerPortalLink.href = "/owner"; ownerPortalLink.style.textDecoration = "none"; ownerPortalLink.style.display = "inline-flex"; ownerPortalLink.style.alignItems = "center";
 const walletPortalLink = el("a", "pro-btn", "🔗 ربط المحفظة");
 walletPortalLink.href = "/collective"; walletPortalLink.style.textDecoration = "none"; walletPortalLink.style.display = "inline-flex"; walletPortalLink.style.alignItems = "center";
-navActions.append(walletPortalLink, ownerPortalLink, languageWrap);
+const liveRoomLink = el("a", "pro-btn", "📡 البث المباشر الجماعي");
+liveRoomLink.href = "/live-room";
+liveRoomLink.style.textDecoration = "none";
+liveRoomLink.style.display = "inline-flex";
+liveRoomLink.style.alignItems = "center";
+navActions.append(liveRoomLink, walletPortalLink, ownerPortalLink, languageWrap);
 navbar.classList.add("nox-terminal-navbar-shell");
 navbar.append(navActions, ownerAccessBar);
 applyTheme(activeTheme);
