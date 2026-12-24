@@ -1,7 +1,24 @@
 const port = 3900 + Math.floor(Math.random() * 400);
 const poolPort = port + 500;
 const base = `http://127.0.0.1:${port}`;
-const poolBase = `http://127.0.0.1:${poolPort}`;
+const poolServer = Deno.serve({ port: poolPort }, async req => {
+  const url = new URL(req.url);
+  if (url.pathname === "/api/health") {
+    return Response.json({ ok: true, database: "connected", rpc: "connected" });
+  }
+  if (url.pathname === "/api/pool-info") {
+    return Response.json({ totalSol: "0", participantsCount: 0, depositsEnabled: false, withdrawalsEnabled: false, tradingEnabled: false });
+  }
+  if (url.pathname === "/account") {
+    return new Response("<!doctype html><title>Mock account page</title>", { headers: { "content-type": "text/html; charset=utf-8" } });
+  }
+  if (url.pathname === "/api/admin/audit" && req.method === "POST") {
+    return req.headers.get("x-admin-pass") === "noxbot-predeploy-only"
+      ? Response.json({ ok: true })
+      : Response.json({ error: "missing admin header" }, { status: 401 });
+  }
+  return Response.json({ error: "mock route not found" }, { status: 404 });
+});
 const child = new Deno.Command(Deno.execPath(), {
   args: ["run", "--allow-net", "--allow-env", "--allow-read", "index.ts"],
   cwd: Deno.cwd(),
