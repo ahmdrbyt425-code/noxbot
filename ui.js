@@ -725,6 +725,11 @@ adminAiSend.style.cssText = "width:100%;min-height:40px";
 adminAiMessages.append(el("div", "pro-mini-label", "وضع المدير: قراءة وتحليل الحالة الحية فقط. لا ينفذ تحويلات أو يغيّر الأرصدة أو الإعدادات."));
 adminAiPanel.append(adminAiTitle, adminAiMessages, adminAiInput, adminAiSend);
 adminOverview.append(adminAiPanel);
+const adminRuntimeDiagnosticsTitle = el("div", "pro-panel-title", "🧪 تشخيص الواجهة والخادم");
+adminRuntimeDiagnosticsTitle.style.marginTop = "12px";
+const adminRuntimeDiagnosticsList = el("div", "pro-mini-label", "سيظهر هنا آخر فحص وأخطاء المتصفح وواجهات API بعد تحديث الحالة.");
+adminRuntimeDiagnosticsList.style.cssText = "line-height:1.8;white-space:pre-line;overflow-wrap:anywhere;max-height:240px;overflow:auto;padding:8px;border:1px solid rgba(148,163,184,.16);border-radius:10px";
+adminOverview.append(adminRuntimeDiagnosticsTitle, adminRuntimeDiagnosticsList);
 
 
 const adminEls = [tradePills, quickTools, adminOverview];
@@ -1420,11 +1425,12 @@ async function refreshAdminOverview() {
   adminOverviewText.innerText = "جارٍ قراءة حالة المحرك والخادم والصندوق الجماعي...";
   try {
     const headers = { "x-admin-pass": adminPass };
-    const [engineResponse, poolResponse, auditResponse, reportsResponse] = await Promise.all([
+    const [engineResponse, poolResponse, auditResponse, reportsResponse, diagnosticsResponse] = await Promise.all([
       fetch("/api/status", { headers, cache: "no-store" }),
       fetch("/api/collective-status", { cache: "no-store" }),
       fetch("/api/admin/audit", { headers, cache: "no-store" }),
-      fetch("/api/admin/social-reports", { headers, cache: "no-store" })
+      fetch("/api/admin/social-reports", { headers, cache: "no-store" }),
+      fetch("/api/admin/diagnostics", { headers, cache: "no-store" })
     ]);
     if (engineResponse.status === 401) {
       adminPass = "";
@@ -1448,6 +1454,23 @@ async function refreshAdminOverview() {
       "تداول الصندوق: " + (pool.tradingEnabled ? "مفعّل بالخادم" : "متوقف"),
       "آخر فحص: " + new Date().toLocaleTimeString()
     ];
+    if (diagnosticsResponse.ok) {
+      const diagnostics = await diagnosticsResponse.json();
+      const market = diagnostics.server || {};
+      const browserErrors = Array.isArray(diagnostics.clientErrors) ? diagnostics.clientErrors : [];
+      lines.push(
+        "تدفق المخطط: " + (market.lastPriceAvailable ? "🟢 سعر متاح" : "🔴 لا يوجد سعر"),
+        "تحديث السوق: " + (market.lastMarketTickAt ? Math.max(0, Date.now() - Number(market.lastMarketTickAt)) + "ms" : "لم يصل بعد"),
+        "WebSocket: " + (market.websocketConnected ? "متصل" : "غير متصل — يعتمد على مصدر الخادم"),
+        "النقاط اللحظية: " + Number(market.marketTickCount || 0),
+        "أخطاء المتصفح المسجلة: " + browserErrors.length
+      );
+      adminRuntimeDiagnosticsList.textContent = browserErrors.length
+        ? browserErrors.slice(-12).map(item => "[" + item.kind + "] " + (item.path || item.source || "") + " " + (item.message || "")).join("\n")
+        : "لا توجد أخطاء متصفح مسجلة.";
+    } else {
+      adminRuntimeDiagnosticsList.textContent = "تعذر تحميل تقرير التشخيص المحمي.";
+    }
     adminOverviewText.innerText = lines.join("\n");
     adminOverviewText.style.color = "#cbd5e1";
     if (auditResponse.ok) {
