@@ -18,7 +18,7 @@ const poolServer = Deno.serve({ port: poolPort }, async req => {
   if (url.pathname === "/account") {
     return new Response(CUSTOMER_PAGE, { headers: { "content-type": "text/html; charset=utf-8" } });
   }
-  if (url.pathname === "/api/admin/audit" && req.method === "POST") {
+  if ((url.pathname === "/api/admin/audit" || url.pathname === "/api/bots/admin/settings") && req.method === "POST") {
     return req.headers.get("x-admin-pass") === "noxbot-predeploy-only"
       ? Response.json({ ok: true })
       : Response.json({ error: "missing admin header" }, { status: 401 });
@@ -102,6 +102,12 @@ Deno.test({
         body: JSON.stringify({ action: "trading_pause_changed", details: { paused: true } })
       });
       if (!auditProxy.ok) throw new Error("Collective proxy did not forward the admin authorization header");
+      const botSettingsProxy = await fetch(`${base}/api/bots/admin/settings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-admin-pass": "noxbot-predeploy-only" },
+        body: JSON.stringify({ enabledBots: [] })
+      });
+      if (!botSettingsProxy.ok) throw new Error("Collective bot administration proxy did not forward owner authorization");
 
       const statusResponse = await fetch(`${base}/api/status?tf=1`);
       const status = await statusResponse.json();
@@ -121,6 +127,7 @@ Deno.test({
         ["/api/admin/verify", { method: "GET" }],
         ["/api/wallet-check", { method: "GET" }],
         ["/api/admin/provider-check", { method: "GET" }],
+        ["/api/bots/admin/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabledBots: [] }) }],
         ["/api/control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "TOGGLE_PAUSE" }) }],
       ] as Array<[string, RequestInit]>) {
         const response = await fetch(`${base}${path}`, init);
