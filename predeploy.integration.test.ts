@@ -1,5 +1,7 @@
-const port = 3900 + Math.floor(Math.random() * 500);
+const port = 3900 + Math.floor(Math.random() * 400);
+const poolPort = port + 500;
 const base = `http://127.0.0.1:${port}`;
+const poolBase = `http://127.0.0.1:${poolPort}`;
 const child = new Deno.Command(Deno.execPath(), {
   args: ["run", "--allow-net", "--allow-env", "--allow-read", "index.ts"],
   cwd: Deno.cwd(),
@@ -8,7 +10,7 @@ const child = new Deno.Command(Deno.execPath(), {
     LIVE_TRADING_ENABLED: "false",
     PRIVATE_KEY: "",
     ADMIN_PASS: "noxbot-predeploy-only",
-    COLLECTIVE_SERVICE_HOSTPORT: "",
+    COLLECTIVE_SERVICE_HOSTPORT: `127.0.0.1:${poolPort}`,
   },
   stdout: "null",
   stderr: "null",
@@ -48,9 +50,29 @@ Deno.test({
 
       const healthResponse = await fetch(`${base}/api/health`);
       const health = await healthResponse.json();
-      if (!healthResponse.ok || health.ok !== true || health.service !== "noxbot") {
-        throw new Error("Public health endpoint returned an invalid payload");
+      if (!healthResponse.ok || health.ok !== true || health.service !== "noxbot" ||
+          health.dependencies?.collectiveAvailable !== true) {
+        throw new Error("Public health endpoint did not verify the collective database/RPC dependency");
       }
+
+      const accountPage = await fetch(`${base}/account`);
+      if (!accountPage.ok || !(await accountPage.text()).includes("Mock account page")) {
+        throw new Error("Same-origin customer account proxy failed");
+      }
+      const poolInfo = await fetch(`${base}/api/collective-status`);
+      const poolStatus = await poolInfo.json();
+      if (!poolInfo.ok || poolStatus.available !== true || poolStatus.depositsEnabled !== false) {
+        throw new Error("Same-origin collective status proxy failed");
+      }
+      if (!poolInfo.headers.get("cache-control")?.includes("no-store")) {
+        throw new Error("Collective proxy responses must not be cached");
+      }
+      const auditProxy = await fetch(`${base}/api/admin/audit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-admin-pass": "noxbot-predeploy-only" },
+        body: JSON.stringify({ action: "trading_pause_changed", details: { paused: true } })
+      });
+      if (!auditProxy.ok) throw new Error("Collective proxy did not forward the admin authorization header");
 
       const statusResponse = await fetch(`${base}/api/status?tf=1`);
       const status = await statusResponse.json();
@@ -104,6 +126,7 @@ Deno.test({
     } finally {
       try { child.kill("SIGTERM"); } catch {}
       await child.status;
+      await poolServer.shutdown();
     }
   },
 });
