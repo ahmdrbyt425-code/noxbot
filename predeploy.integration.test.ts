@@ -119,6 +119,12 @@ Deno.test({
 
       const denied = await fetch(`${base}/api/admin/diagnostics`);
       if (denied.status !== 401) throw new Error("Admin diagnostics endpoint must reject unauthenticated requests");
+      for (let attempt = 0; attempt < 8; attempt++) {
+        const response = await fetch(`${base}/api/admin/verify`, { headers: { "x-real-ip": "203.0.113.77", "x-admin-pass": "incorrect-test-password" } });
+        if (response.status !== 401) throw new Error("Invalid admin password was not rejected");
+      }
+      const rateLimited = await fetch(`${base}/api/admin/verify`, { headers: { "x-real-ip": "203.0.113.77", "x-admin-pass": "noxbot-predeploy-only" } });
+      if (rateLimited.status !== 401) throw new Error("Repeated admin authentication failures were not rate limited");
 
       const submitted = await fetch(`${base}/api/diagnostics/client`, {
         method: "POST",
