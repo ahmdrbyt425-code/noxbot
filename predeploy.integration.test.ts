@@ -144,7 +144,7 @@ Deno.test({
         if (response.status !== 401) throw new Error("Invalid admin password was not rejected");
       }
       const rateLimited = await fetch(`${base}/api/admin/verify`, { headers: { "x-real-ip": "203.0.113.77", "x-admin-pass": "noxbot-predeploy-only" } });
-      if (rateLimited.status !== 401) throw new Error("Repeated admin authentication failures were not rate limited");
+      if (rateLimited.status !== 429 || !rateLimited.headers.get("retry-after")) throw new Error("Repeated admin authentication failures were not rate limited with a retry delay");
 
       const submitted = await fetch(`${base}/api/diagnostics/client`, {
         method: "POST",
