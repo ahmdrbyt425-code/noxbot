@@ -1,5 +1,6 @@
 import { getMultiBotSnapshot, updateMultiBotSettings } from "./multiBotEngine.ts";
 import { marketReconnectDelayMs } from "./marketReconnect.ts";
+import { appendLiveMarketTick } from "./marketFeedCore.ts";
 import { OWNER_PAGE } from "./ownerPage.ts";
 import { PUBLIC_COMMUNITY_PAGE } from "./customerPage.ts";
 import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction, clusterApiUrl } from "npm:@solana/web3.js@1.95.8";
@@ -118,6 +119,13 @@ let lastChartResetAt = Date.now();
 let wsLivePrice = 0;
 let wsLivePriceAt = 0;
 let wsConnected = false;
+const SERVER_STARTED_AT = Date.now();
+let marketTickCount = 0;
+let lastMarketTickAt = 0;
+let lastMarketTickSource = "unavailable";
+let lastMarketTickError = "";
+const clientDiagnosticReports: Array<Record<string, unknown>> = [];
+const clientDiagnosticRateLimits = new Map<string, number[]>();
 
 function startOfUtcDay(ts: number): number {
   const d = new Date(ts);
@@ -161,29 +169,18 @@ function softLog(key: string, message: string, minIntervalMs = 12000) {
 }
 
 /* Store Every Live Tick & 0s Candle Permanently in Server RAM */
-function recordLiveTickInRam(price: number) {
+function recordLiveTickInRam(price: number, source = activeSource) {
+  if (!Number.isFinite(price) || price <= 0) return;
   const now = Date.now();
-  tickSeries.push({ price, time: now });
-  while (tickSeries.length > 260) tickSeries.shift();
-
-  const last = zeroSecSeries[zeroSecSeries.length - 1];
-  if (!last || tickBucketCounter >= 6) {
-    const open = last ? last.close : price;
-    zeroSecSeries.push({
-      time: Math.floor(now / 1000),
-      open,
-      high: Math.max(open, price),
-      low: Math.min(open, price),
-      close: price
-    });
-    tickBucketCounter = 1;
-    while (zeroSecSeries.length > MAX_CANDLES) zeroSecSeries.shift();
-  } else {
-    last.high = Math.max(last.high, price);
-    last.low = Math.min(last.low, price);
-    last.close = price;
-    tickBucketCounter++;
-  }
+  tickBucketCounter = appendLiveMarketTick(tickSeries, zeroSecSeries, price, now, tickBucketCounter, {
+    maxTicks: 260,
+    maxCandles: MAX_CANDLES,
+    ticksPerCandle: 6
+  });
+  marketTickCount++;
+  lastMarketTickAt = now;
+  lastMarketTickSource = source;
+  lastMarketTickError = "";
 }
 
 /* US-Compatible Real-Time WebSocket (Coinbase Exchange) */
@@ -226,7 +223,7 @@ function startMarketWebSocket() {
           if (Number.isFinite(price) && price > 0) {
             wsLivePrice = price;
             wsLivePriceAt = Date.now();
-            recordLiveTickInRam(price);
+            recordLiveTickInRam(price, "Coinbase WebSocket");
           }
         }
       } catch {}
@@ -869,6 +866,8 @@ async function tick() {
 
     const p = await getLivePrice();
     lastPrice = p;
+    // Every successful primary/fallback price cycle feeds the chart, even when WebSocket is blocked.
+    recordLiveTickInRam(p, activeSource);
     recordCandle(p);
 
     if (isPaused) return;
@@ -945,6 +944,7 @@ async function tick() {
       }
     }
   } catch (e) {
+    lastMarketTickError = e instanceof Error ? e.message.slice(0, 180) : "Market tick failed";
     softLog("tick_err", `⚠️ خطأ في الدورة: ${e}`, 10000);
   } finally {
     isTrading = false;
@@ -1308,6 +1308,77 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
   }
 
+  if (url.pathname === "/api/health" && req.method === "GET") {
+    const now = Date.now();
+    const tickAgeMs = lastMarketTickAt > 0 ? Math.max(0, now - lastMarketTickAt) : null;
+    return Response.json({
+      ok: true,
+      service: "noxbot",
+      timestamp: now,
+      uptimeMs: now - SERVER_STARTED_AT,
+      market: {
+        available: lastPrice > 0 && tickAgeMs !== null && tickAgeMs < 15000,
+        source: lastMarketTickSource,
+        websocketConnected: wsConnected,
+        lastTickAgeMs: tickAgeMs,
+        tickCount: marketTickCount,
+        bufferedTicks: tickSeries.length,
+        bufferedCandles: zeroSecSeries.length,
+        lastError: lastMarketTickError || null
+      },
+      dependencies: { collectiveConfigured: Boolean(COLLECTIVE_SERVICE_HOSTPORT) }
+    }, { headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+  }
+
+  if (url.pathname === "/api/diagnostics/client" && req.method === "POST") {
+    const ip = (req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim().slice(0, 80);
+    const now = Date.now();
+    const recent = (clientDiagnosticRateLimits.get(ip) || []).filter(time => now - time < 60_000);
+    if (recent.length >= 20) return Response.json({ error: "Diagnostic rate limit reached." }, { status: 429, headers: { "Cache-Control": "no-store" } });
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > 12_000) return Response.json({ error: "Diagnostic payload too large." }, { status: 413, headers: { "Cache-Control": "no-store" } });
+    let payload: { events?: unknown[] };
+    try { payload = JSON.parse(rawBody); } catch { return Response.json({ error: "Invalid diagnostic payload." }, { status: 400, headers: { "Cache-Control": "no-store" } }); }
+    const allowedKinds = new Set(["javascript-error", "unhandled-rejection", "api-failure", "api-http-error", "websocket-error", "health-check-failed", "status-check-failed"]);
+    const accepted: Record<string, unknown>[] = [];
+    for (const item of (Array.isArray(payload?.events) ? payload.events : []).slice(-20)) {
+      if (!item || typeof item !== "object") continue;
+      const event = item as Record<string, unknown>;
+      const kind = String(event.kind || "");
+      if (!allowedKinds.has(kind)) continue;
+      const message = String(event.message || "").replace(/(authorization|x-admin-pass|api[_-]?key|private[_-]?key|token|secret)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]").replace(/https?:\/\/[^\s?]+\?[^\s]+/gi, "[url-redacted]").slice(0, 240);
+      accepted.push({
+        at: typeof event.at === "string" ? event.at.slice(0, 40) : new Date(now).toISOString(),
+        kind,
+        message,
+        source: typeof event.source === "string" ? event.source.split("/").pop()?.slice(0, 80) : undefined,
+        path: typeof event.path === "string" && event.path.startsWith("/api/") ? event.path.slice(0, 100) : undefined,
+        status: Number.isFinite(Number(event.status)) ? Number(event.status) : undefined,
+        line: Number.isFinite(Number(event.line)) ? Number(event.line) : undefined,
+        durationMs: Number.isFinite(Number(event.durationMs)) ? Number(event.durationMs) : undefined,
+        host: typeof event.host === "string" ? event.host.slice(0, 100) : undefined,
+        code: Number.isFinite(Number(event.code)) ? Number(event.code) : undefined
+      });
+    }
+    recent.push(now);
+    clientDiagnosticRateLimits.set(ip, recent);
+    clientDiagnosticReports.push(...accepted);
+    if (clientDiagnosticReports.length > 100) clientDiagnosticReports.splice(0, clientDiagnosticReports.length - 100);
+    return Response.json({ ok: true, accepted: accepted.length }, { status: 202, headers: { "Cache-Control": "no-store" } });
+  }
+
+  if (url.pathname === "/api/admin/diagnostics" && req.method === "GET") {
+    if (!isAuthorized(req)) return Response.json({ error: "Admin authentication required." }, { status: 401, headers: { "Cache-Control": "no-store" } });
+    const now = Date.now();
+    return Response.json({
+      ok: true,
+      capturedAt: new Date(now).toISOString(),
+      server: { uptimeMs: now - SERVER_STARTED_AT, lastPriceAvailable: lastPrice > 0, marketTickCount, lastMarketTickAt: lastMarketTickAt || null, lastMarketTickSource, lastMarketTickError: lastMarketTickError || null, websocketConnected: wsConnected, tickBufferSize: tickSeries.length, candleBufferSize: zeroSecSeries.length },
+      configuration: { jupiterApiKeyConfigured: Boolean(JUPITER_API_KEY), walletConfigured: Boolean(PRIVATE_KEY), adminPasswordConfigured: Boolean(ADMIN_PASS), liveTradingEnabled: LIVE_TRADING_ENABLED, collectiveServiceConfigured: Boolean(COLLECTIVE_SERVICE_HOSTPORT) },
+      clientErrors: clientDiagnosticReports.slice(-40)
+    }, { headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+  }
+
   if (url.pathname === "/api/status") {
     const tf = Number(url.searchParams.get("tf") || 1);
     const series = chartSeries[tf] || candles;
@@ -1514,6 +1585,15 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     }
   }
 
+  if (url.pathname === "/diagnostics.js") {
+    try {
+      const js = await Deno.readTextFile("./diagnostics.js");
+      return new Response(js, { headers: { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-store, max-age=0", "X-Content-Type-Options": "nosniff" } });
+    } catch {
+      return new Response("// diagnostics client not found", { status: 404, headers: { "Content-Type": "application/javascript; charset=utf-8" } });
+    }
+  }
+
   if (url.pathname === "/ui.js") {
     try {
       const js = await Deno.readTextFile("./ui.js");
@@ -1555,8 +1635,9 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       if (message) message.textContent = "A startup task failed. Please reload the page.";
     });
   </script>
+  <script src="/diagnostics.js?v=20261224-audit-2"></script>
   <script src="/i18n.js?v=20261223-social-network-3"></script>
-  <script src="/ui.js?v=20261223-paper-trading-fix-3"></script>
+  <script src="/ui.js?v=20261224-live-market-audit-1"></script>
   <script src="/status-client.js?v=20261224-1"></script>
   <script src="/consent.js?v=20261222-8"></script>
 </body>

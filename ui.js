@@ -565,6 +565,9 @@ chartHead.append(
 );
 
 const cvsLine = document.createElement("canvas");
+cvsLine.id = "nox-baseline-chart";
+cvsLine.setAttribute("role", "img");
+cvsLine.setAttribute("aria-label", "مخطط خط الأساس اللحظي لسعر SOL");
 cvsLine.style.cssText = "width:100%;height:185px;display:block;border-radius:10px;background:#070b16;border:1px solid rgba(148,163,184,0.1);cursor:crosshair;margin-bottom:14px";
 
 // Bottom Chart Header (TradingView Style Candlesticks + Zoom Controls)
@@ -624,9 +627,13 @@ const ohlcBar = el("div", "ohlc-bar");
 ohlcBar.innerHTML = `<span style="color:#7c89a6">SOL/USD</span> <span>O: -</span> <span>H: -</span> <span>L: -</span> <span>C: -</span>`;
 
 const cvsCandle = document.createElement("canvas");
+cvsCandle.id = "nox-candlestick-chart";
+cvsCandle.setAttribute("role", "img");
+cvsCandle.setAttribute("aria-label", "مخطط الشموع اليابانية لسعر SOL");
 cvsCandle.style.cssText = "width:100%;height:265px;display:block;border-radius:10px;background:#070b16;border:1px solid rgba(148,163,184,0.1);cursor:grab";
 
-chartPanel.append(chartHead, cvsLine);
+// Mount both chart sections and their controls; the candle canvas was previously created but never attached.
+chartPanel.append(chartHead, cvsLine, candleHead, controlsRow, ohlcBar, cvsCandle);
 
 // Stats Panel
 const statsPanel = el("section", "pro-panel");
@@ -718,6 +725,11 @@ adminAiSend.style.cssText = "width:100%;min-height:40px";
 adminAiMessages.append(el("div", "pro-mini-label", "وضع المدير: قراءة وتحليل الحالة الحية فقط. لا ينفذ تحويلات أو يغيّر الأرصدة أو الإعدادات."));
 adminAiPanel.append(adminAiTitle, adminAiMessages, adminAiInput, adminAiSend);
 adminOverview.append(adminAiPanel);
+const adminRuntimeDiagnosticsTitle = el("div", "pro-panel-title", "🧪 تشخيص الواجهة والخادم");
+adminRuntimeDiagnosticsTitle.style.marginTop = "12px";
+const adminRuntimeDiagnosticsList = el("div", "pro-mini-label", "سيظهر هنا آخر فحص وأخطاء المتصفح وواجهات API بعد تحديث الحالة.");
+adminRuntimeDiagnosticsList.style.cssText = "line-height:1.8;white-space:pre-line;overflow-wrap:anywhere;max-height:240px;overflow:auto;padding:8px;border:1px solid rgba(148,163,184,.16);border-radius:10px";
+adminOverview.append(adminRuntimeDiagnosticsTitle, adminRuntimeDiagnosticsList);
 
 
 const adminEls = [tradePills, quickTools, adminOverview];
@@ -1311,8 +1323,7 @@ function updateLockUI() {
   unlockBtn.innerText = unlocked ? "🔒 قفل منطقة المالك" : "🔐 دخول المالك";
   ownerAccessHint.textContent = unlocked ? "صلاحية المالك مؤكدة — لوحة التحكم ظاهرة في الشريط الجانبي" : "منطقة المالك مقفلة — أدوات الإدارة غير ظاهرة للزوار";
   ownerAccessHint.style.color = unlocked ? "#86efac" : "#9bb0c9";
-  terminalRail.style.setProperty("display", "flex", "important");
-  terminalRail.classList.toggle("nox-admin-unlocked", unlocked);
+  // The legacy terminal rail was removed; owner controls now use the global navigation launcher.
   ownerAccessBar.style.display = "flex";
   unlockBtn.textContent = unlocked ? "تسجيل الخروج" : "تسجيل الدخول";
   syncAccountSessionAction();
@@ -1414,11 +1425,12 @@ async function refreshAdminOverview() {
   adminOverviewText.innerText = "جارٍ قراءة حالة المحرك والخادم والصندوق الجماعي...";
   try {
     const headers = { "x-admin-pass": adminPass };
-    const [engineResponse, poolResponse, auditResponse, reportsResponse] = await Promise.all([
+    const [engineResponse, poolResponse, auditResponse, reportsResponse, diagnosticsResponse] = await Promise.all([
       fetch("/api/status", { headers, cache: "no-store" }),
       fetch("/api/collective-status", { cache: "no-store" }),
       fetch("/api/admin/audit", { headers, cache: "no-store" }),
-      fetch("/api/admin/social-reports", { headers, cache: "no-store" })
+      fetch("/api/admin/social-reports", { headers, cache: "no-store" }),
+      fetch("/api/admin/diagnostics", { headers, cache: "no-store" })
     ]);
     if (engineResponse.status === 401) {
       adminPass = "";
@@ -1442,6 +1454,23 @@ async function refreshAdminOverview() {
       "تداول الصندوق: " + (pool.tradingEnabled ? "مفعّل بالخادم" : "متوقف"),
       "آخر فحص: " + new Date().toLocaleTimeString()
     ];
+    if (diagnosticsResponse.ok) {
+      const diagnostics = await diagnosticsResponse.json();
+      const market = diagnostics.server || {};
+      const browserErrors = Array.isArray(diagnostics.clientErrors) ? diagnostics.clientErrors : [];
+      lines.push(
+        "تدفق المخطط: " + (market.lastPriceAvailable ? "🟢 سعر متاح" : "🔴 لا يوجد سعر"),
+        "تحديث السوق: " + (market.lastMarketTickAt ? Math.max(0, Date.now() - Number(market.lastMarketTickAt)) + "ms" : "لم يصل بعد"),
+        "WebSocket: " + (market.websocketConnected ? "متصل" : "غير متصل — يعتمد على مصدر الخادم"),
+        "النقاط اللحظية: " + Number(market.marketTickCount || 0),
+        "أخطاء المتصفح المسجلة: " + browserErrors.length
+      );
+      adminRuntimeDiagnosticsList.textContent = browserErrors.length
+        ? browserErrors.slice(-12).map(item => "[" + item.kind + "] " + (item.path || item.source || "") + " " + (item.message || "")).join("\n")
+        : "لا توجد أخطاء متصفح مسجلة.";
+    } else {
+      adminRuntimeDiagnosticsList.textContent = "تعذر تحميل تقرير التشخيص المحمي.";
+    }
     adminOverviewText.innerText = lines.join("\n");
     adminOverviewText.style.color = "#cbd5e1";
     if (auditResponse.ok) {
@@ -1641,46 +1670,74 @@ function pushLiveTick(price) {
   }
 }
 
+let browserWsAttempts = 0;
+let browserWsRetryTimer = 0;
+let browserWs = null;
+let browserWsLastMessageAt = 0;
+
+function scheduleBrowserStreamReconnect() {
+  if (browserWsRetryTimer || document.hidden) return;
+  const delay = Math.min(30000, 1000 * (2 ** Math.min(browserWsAttempts++, 5)));
+  wsBadge.innerText = "🔄 إعادة اتصال البث خلال " + Math.ceil(delay / 1000) + "ث";
+  wsBadge.style.color = "#fbbf24";
+  browserWsRetryTimer = window.setTimeout(() => {
+    browserWsRetryTimer = 0;
+    connectLiveStream();
+  }, delay);
+}
+
 function connectLiveStream() {
+  if (document.hidden || (browserWs && (browserWs.readyState === WebSocket.OPEN || browserWs.readyState === WebSocket.CONNECTING))) return;
   try {
-    const wsUrl = ["wss://", "ws-feed.exchange.", "coinbase.com"].join("");
+    const wsUrl = "wss://ws-feed.exchange.coinbase.com";
     const ws = new WebSocket(wsUrl);
+    browserWs = ws;
     ws.onopen = () => {
-      ws.send(JSON.stringify({
-        type: "subscribe",
-        product_ids: ["SOL-USD"],
-        channels: ["ticker"]
-      }));
-      wsBadge.innerText = "⚡ بث مباشر (0ms)";
+      browserWsAttempts = 0;
+      browserWsLastMessageAt = Date.now();
+      ws.send(JSON.stringify({ type: "subscribe", product_ids: ["SOL-USD"], channels: ["ticker"] }));
+      wsBadge.innerText = "⚡ بث مباشر متصل";
       wsBadge.style.color = "#0ecb81";
     };
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data);
-        if (msg.type === "ticker" && msg.price) {
-          const p = parseFloat(msg.price);
-          if (p > 0) {
-            prevPrice = liveWsPrice || p;
-            liveWsPrice = p;
-            liveWsPriceAt = Date.now();
-            pushLiveTick(p);
-            pV.innerText = "$" + p.toFixed(3);
-            pV.style.color = p >= prevPrice ? "#0ecb81" : "#f6465d";
-            chartDirty = true;
-          }
-        }
-      } catch {}
+        if (msg.type !== "ticker" || msg.product_id !== "SOL-USD") return;
+        const p = Number(msg.price);
+        if (!Number.isFinite(p) || p <= 0) return;
+        browserWsLastMessageAt = Date.now();
+        prevPrice = liveWsPrice || p;
+        liveWsPrice = p;
+        liveWsPriceAt = browserWsLastMessageAt;
+        pushLiveTick(p);
+        pV.innerText = "$" + p.toFixed(3);
+        pV.style.color = p >= prevPrice ? "#0ecb81" : "#f6465d";
+        chartDirty = true;
+      } catch (error) {
+        console.warn("Noxbot market message rejected:", error);
+      }
     };
     ws.onclose = () => {
-      wsBadge.innerText = "🔄 إعادة اتصال البث...";
-      wsBadge.style.color = "#fbbf24";
-      setTimeout(connectLiveStream, 2500);
+      if (browserWs === ws) browserWs = null;
+      scheduleBrowserStreamReconnect();
     };
     ws.onerror = () => {
-      ws.close();
+      wsBadge.innerText = "⚠️ بث المتصفح غير متاح — استخدام بث الخادم";
+      wsBadge.style.color = "#fbbf24";
+      try { ws.close(); } catch { scheduleBrowserStreamReconnect(); }
     };
-  } catch {}
+  } catch (error) {
+    console.warn("Noxbot market socket unavailable:", error);
+    scheduleBrowserStreamReconnect();
+  }
 }
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    if (browserWsRetryTimer) { clearTimeout(browserWsRetryTimer); browserWsRetryTimer = 0; }
+    if (!browserWs || browserWs.readyState === WebSocket.CLOSED) connectLiveStream();
+    chartDirty = true;
+  }
+});
 connectLiveStream();
 
 function calcEMA(values, period) {
@@ -1750,10 +1807,15 @@ cvsCandle.addEventListener("mouseleave", () => {
 
 function syncCanvasSize(canvas, defaultH) {
   const dpr = window.devicePixelRatio || 1;
-  const W = canvas.clientWidth, H = canvas.clientHeight || defaultH;
+  // A first animation frame can run before grid layout has measured the canvas.
+  // Use the parent width (then a safe fallback) instead of leaving a zero-sized bitmap.
+  const measuredWidth = canvas.clientWidth || canvas.parentElement?.clientWidth || 640;
+  const measuredHeight = canvas.clientHeight || defaultH || 185;
+  const W = Math.max(1, measuredWidth);
+  const H = Math.max(1, measuredHeight);
   if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
-    canvas.width = W * dpr;
-    canvas.height = H * dpr;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
   }
   return { W, H, dpr };
 }

@@ -19,20 +19,31 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Check application types
-        run: deno check --node-modules-dir=auto --no-lock index.ts
-      - name: Check collective pool types
-        run: deno check --node-modules-dir=auto --no-lock collectivePool.ts
-      - name: Test collective pool accounting
-        run: deno test collectivePoolCore.test.ts
-      - name: Check UI and translation JavaScript syntax
-        run: deno eval "for (const file of [\"ui.js\", \"i18n.js\", \"status-client.js\"]) { new Function(await Deno.readTextFile(file)); console.log(file + \" syntax OK\"); }"
+      - name: Check application and market-core types
+        run: deno check --node-modules-dir=auto --no-lock index.ts collectivePool.ts marketFeedCore.ts
+      - name: Test accounting and live market core
+        run: deno test collectivePoolCore.test.ts marketFeedCore.test.ts
+      - name: Check all browser JavaScript syntax
+        run: deno eval "for (const file of [\"ui.js\", \"i18n.js\", \"status-client.js\", \"diagnostics.js\"]) { new Function(await Deno.readTextFile(file)); console.log(file + \" syntax OK\"); }"
+      - name: Pre-deploy HTTP and diagnostics smoke test
+        run: deno test --allow-run --allow-net --allow-env --allow-read predeploy.integration.test.ts
+      - name: Setup Node for browser smoke test
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Chromium test runner
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - name: Run full dashboard browser smoke test
+        run: node browser-smoke.mjs
       - name: Check embedded customer and collective page scripts
         run: |
           deno eval --allow-write=/tmp --allow-run=node '
-          import { CUSTOMER_PAGE } from "./customerPage.ts";
+          import { CUSTOMER_PAGE, PUBLIC_COMMUNITY_PAGE } from "./customerPage.ts";
           import { COLLECTIVE_PAGE } from "./collectivePage.ts";
-          for (const [page, html] of [["customer", CUSTOMER_PAGE], ["collective", COLLECTIVE_PAGE]]) {
+          import { OWNER_PAGE } from "./ownerPage.ts";
+          for (const [page, html] of [["customer", CUSTOMER_PAGE], ["community", PUBLIC_COMMUNITY_PAGE], ["collective", COLLECTIVE_PAGE], ["owner", OWNER_PAGE]]) {
             let index = 0;
             for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
               const attrs = match[1] ?? "";

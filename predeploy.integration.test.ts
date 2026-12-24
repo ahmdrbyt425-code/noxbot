@@ -1,0 +1,86 @@
+const port = 3900 + Math.floor(Math.random() * 500);
+const base = `http://127.0.0.1:${port}`;
+const child = new Deno.Command(Deno.execPath(), {
+  args: ["run", "--allow-net", "--allow-env", "--allow-read", "index.ts"],
+  cwd: Deno.cwd(),
+  env: {
+    PORT: String(port),
+    LIVE_TRADING_ENABLED: "false",
+    PRIVATE_KEY: "",
+    ADMIN_PASS: "noxbot-predeploy-only",
+    COLLECTIVE_SERVICE_HOSTPORT: "",
+  },
+  stdout: "null",
+  stderr: "null",
+}).spawn();
+
+async function waitForServer(): Promise<void> {
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(1000) });
+      if (response.ok) return;
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  throw new Error("Noxbot HTTP server did not become healthy within 20 seconds");
+}
+
+Deno.test({
+  name: "pre-deploy HTTP smoke test: frontend assets, market API and diagnostics",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    try {
+      await waitForServer();
+      for (const path of ["/", "/owner", "/community", "/ui.js", "/i18n.js", "/status-client.js", "/diagnostics.js"]) {
+        const response = await fetch(`${base}${path}`, { signal: AbortSignal.timeout(5000) });
+        if (!response.ok) throw new Error(`${path} returned HTTP ${response.status}`);
+        const body = await response.text();
+        if (!body.length) throw new Error(`${path} returned an empty response`);
+        if ((path === "/owner" || path === "/community") && !body.includes("/diagnostics.js")) {
+          throw new Error(`${path} is missing browser diagnostics instrumentation`);
+        }
+        if (path.endsWith(".js") && !response.headers.get("content-type")?.includes("javascript")) {
+          throw new Error(`${path} has an invalid content type`);
+        }
+      }
+
+      const healthResponse = await fetch(`${base}/api/health`);
+      const health = await healthResponse.json();
+      if (!healthResponse.ok || health.ok !== true || health.service !== "noxbot") {
+        throw new Error("Public health endpoint returned an invalid payload");
+      }
+
+      const statusResponse = await fetch(`${base}/api/status?tf=1`);
+      const status = await statusResponse.json();
+      if (!statusResponse.ok || !Array.isArray(status.ticks) || !Array.isArray(status.zeroSecCandles) || !Array.isArray(status.candles)) {
+        throw new Error("Market status endpoint is missing chart series");
+      }
+
+      const denied = await fetch(`${base}/api/admin/diagnostics`);
+      if (denied.status !== 401) throw new Error("Admin diagnostics endpoint must reject unauthenticated requests");
+
+      const submitted = await fetch(`${base}/api/diagnostics/client`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ events: [{ kind: "javascript-error", message: "predeploy browser probe" }] }),
+      });
+      if (submitted.status !== 202) throw new Error("Client diagnostics collector did not accept a valid sanitized event");
+
+      const admin = await fetch(`${base}/api/admin/diagnostics`, {
+        headers: { "x-admin-pass": "noxbot-predeploy-only" },
+      });
+      const report = await admin.json();
+      if (!admin.ok || report.ok !== true || report.configuration?.liveTradingEnabled !== false) {
+        throw new Error("Admin diagnostics did not return a safe test-mode report");
+      }
+      if (!Array.isArray(report.clientErrors) || !report.clientErrors.some((event: Record<string, unknown>) => event.message === "predeploy browser probe")) {
+        throw new Error("Admin diagnostics did not include the browser error probe");
+      }
+    } finally {
+      try { child.kill("SIGTERM"); } catch {}
+      await child.status;
+    }
+  },
+});
