@@ -1,3 +1,6 @@
+import { CUSTOMER_PAGE } from "./customerPage.ts";
+import { COLLECTIVE_PAGE } from "./collectivePage.ts";
+
 const port = 3900 + Math.floor(Math.random() * 400);
 const poolPort = port + 500;
 const base = `http://127.0.0.1:${port}`;
@@ -9,8 +12,11 @@ const poolServer = Deno.serve({ port: poolPort }, async req => {
   if (url.pathname === "/api/pool-info") {
     return Response.json({ totalSol: "0", participantsCount: 0, depositsEnabled: false, withdrawalsEnabled: false, tradingEnabled: false });
   }
+  if (url.pathname === "/") {
+    return new Response(COLLECTIVE_PAGE, { headers: { "content-type": "text/html; charset=utf-8" } });
+  }
   if (url.pathname === "/account") {
-    return new Response("<!doctype html><title>Mock account page</title>", { headers: { "content-type": "text/html; charset=utf-8" } });
+    return new Response(CUSTOMER_PAGE, { headers: { "content-type": "text/html; charset=utf-8" } });
   }
   if (url.pathname === "/api/admin/audit" && req.method === "POST") {
     return req.headers.get("x-admin-pass") === "noxbot-predeploy-only"
@@ -73,8 +79,14 @@ Deno.test({
       }
 
       const accountPage = await fetch(`${base}/account`);
-      if (!accountPage.ok || !(await accountPage.text()).includes("Mock account page")) {
-        throw new Error("Same-origin customer account proxy failed");
+      const accountHtml = await accountPage.text();
+      if (!accountPage.ok || !accountHtml.includes('id="loginPanel"') || !accountHtml.includes('id="emailLogin"')) {
+        throw new Error("Same-origin customer account proxy did not serve the real customer login page");
+      }
+      const collectivePage = await fetch(`${base}/collective`);
+      const collectiveHtml = await collectivePage.text();
+      if (!collectivePage.ok || !collectiveHtml.includes("D9qydTe5mRQv2jHRYs313vcWLGnCtVb4qPT6pubBK6ww")) {
+        throw new Error("Same-origin collective proxy did not serve the real pool page");
       }
       const poolInfo = await fetch(`${base}/api/collective-status`);
       const poolStatus = await poolInfo.json();
