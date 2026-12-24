@@ -1,0 +1,90 @@
+import { spawn } from "node:child_process";
+import { chromium } from "playwright";
+
+const port = 4400 + Math.floor(Math.random() * 500);
+const base = `http://127.0.0.1:${port}`;
+const server = spawn("deno", ["run", "--allow-net", "--allow-env", "--allow-read", "index.ts"], {
+  env: {
+    ...process.env,
+    PORT: String(port),
+    LIVE_TRADING_ENABLED: "false",
+    PRIVATE_KEY: "",
+    ADMIN_PASS: "noxbot-browser-test-only",
+    COLLECTIVE_SERVICE_HOSTPORT: "",
+  },
+  stdio: "ignore",
+});
+
+let browser;
+try {
+  let ready = false;
+  const deadline = Date.now() + 25000;
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(1000) });
+      if (response.ok) { ready = true; break; }
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 300));
+  }
+  if (!ready) throw new Error("Noxbot did not start for browser smoke test");
+
+  browser = await chromium.launch({ headless: true });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+
+  const response = await page.goto(base, { waitUntil: "domcontentloaded", timeout: 20000 });
+  if (!response?.ok()) throw new Error(`Dashboard returned HTTP ${response?.status()}`);
+  await page.waitForSelector("#nox-baseline-chart", { timeout: 15000 });
+  await page.waitForSelector("#nox-candlestick-chart", { timeout: 15000 });
+  await page.waitForTimeout(5000);
+
+  const report = await page.evaluate(async () => {
+    const diagnostics = window.NoxbotDiagnostics;
+    const check = diagnostics ? await diagnostics.runChecks() : null;
+    const canvases = ["nox-baseline-chart", "nox-candlestick-chart"].map(id => {
+      const canvas = document.getElementById(id);
+      if (!(canvas instanceof HTMLCanvasElement)) return { id, found: false };
+      const ctx = canvas.getContext("2d");
+      const width = canvas.width, height = canvas.height;
+      let nonEmpty = false;
+      if (ctx && width > 0 && height > 0) {
+        const pixels = ctx.getImageData(0, 0, Math.min(width, 100), Math.min(height, 100)).data;
+        nonEmpty = pixels.some((value, index) => index % 4 === 3 && value > 0);
+      }
+      return { id, found: true, width, height, nonEmpty };
+    });
+    return { check, canvases, diagnostics: diagnostics?.snapshot?.() ?? null };
+  });
+
+  if (!report.check?.healthOk || !report.check?.statusOk) {
+    throw new Error("Browser diagnostics could not verify frontend-to-backend API communication");
+  }
+  if (report.canvases.some(canvas => !canvas.found || canvas.width < 100 || canvas.height < 50 || !canvas.nonEmpty)) {
+    throw new Error("One or more live chart canvases failed to render");
+  }
+  if (pageErrors.length) throw new Error("Browser JavaScript errors: " + pageErrors.join(" | "));
+
+  const oneMinute = page.locator(".pro-nav-actions button").filter({ hasText: "1 د" }).first();
+  await oneMinute.click();
+  if (!(await oneMinute.evaluate(node => node.classList.contains("active")))) {
+    throw new Error("One-minute chart timeframe control did not activate");
+  }
+  const instant = page.locator(".pro-nav-actions button").filter({ hasText: "0 ثانية" }).first();
+  await instant.click();
+  if (!(await instant.evaluate(node => node.classList.contains("active")))) {
+    throw new Error("Instant chart timeframe control did not activate");
+  }
+
+  console.log(JSON.stringify({
+    ok: true,
+    browser: "chromium",
+    health: report.check,
+    canvases: report.canvases,
+    browserErrors: pageErrors.length,
+    timeframeControls: "passed",
+  }, null, 2));
+} finally {
+  if (browser) await browser.close();
+  server.kill("SIGTERM");
+}
