@@ -1641,7 +1641,6 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
     await sql`UPDATE pool_withdrawals SET status = 'needs_review', updated_at = NOW() WHERE withdrawal_id = ${withdrawalId}`;
     throw new Error("وصل تأكيد الشبكة لكن تعذر التحقق من تفاصيل المعاملة النهائية. الرصيد محجوز للمراجعة ولا يجوز إعادة الطلب.");
   }
-  const confirmedKeys = confirmedTx.transaction.message.accountKeys as any[];
   const confirmedInstructions = confirmedTx.transaction.message.instructions as any[];
   const confirmedTransfer = confirmedInstructions.some((ix: any) =>
     ix.program === "system" && ix.parsed?.type === "transfer" &&
@@ -1661,8 +1660,8 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
   }
   const actualFee = BigInt(confirmedTx.meta.fee);
   await sql.begin(async db => {
-    // Network-fee variance is absorbed by the pool's retained platform fee.
-    // Never debit a participant a second time after reserving the gross amount.
+    // Network-fee variance is absorbed by the pool's SOL reserve.
+    // The platform fee is transferred separately; never debit a participant a second time.
     await db`
       UPDATE pool_participants
       SET total_withdrawn_lamports = total_withdrawn_lamports + ${grossLamports.toString()},
