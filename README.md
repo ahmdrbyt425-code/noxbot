@@ -102,9 +102,11 @@
 
 **متغيرات Render الإضافية للخدمة المنفصلة:**
 - `DATABASE_URL`: اتصال PostgreSQL دائم.
-- `PRIVATE_KEY`: مفتاح محفظة الصندوق في Render Secrets فقط، وليس داخل GitHub أو المتصفح.
+- `COLLECTIVE_PRIVATE_KEY`: مفتاح محفظة الصندوق المعتمدة في Render Secrets فقط، وليس `PRIVATE_KEY` الخاص بمحرك التداول الفردي. يجب أن يطابق العنوان المعتمد، ولا تضع أي مفتاح خاص في GitHub أو المتصفح.
 - `SOLANA_RPC_URL`: مزود RPC موثوق.
 - `COLLECTIVE_POOL_ENABLED=true`: تشغيل واجهة الصندوق بعد إعداد قاعدة البيانات.
+- `COLLECTIVE_POOL_PORT=3001`: منفذ خدمة الصندوق داخل الحاوية.
+- `COLLECTIVE_SERVICE_HOSTPORT=127.0.0.1:3001`: عنوان خدمة الصندوق الذي يستخدمه الخادم الرئيسي للتمرير العكسي عندما تعمل الخدمتان داخل حاوية Docker واحدة. إذا استُخدمت خدمة Render مستقلة، استبدله بعنوانها الداخلي الخاص.
 - `COLLECTIVE_TRADING_ENABLED=false` و`LIVE_TRADING_ENABLED=false` افتراضياً. لا تفعّل التداول الجماعي قبل ربط دوال `allocatePoolForTrade`, `distributeTradeResult`, و`cancelTradeAllocation` بمحرك تنفيذ الصفقات الفعلي واختبار دورة الشراء والبيع كاملة.
 
 **تشغيل الخدمة:** أنشئ Web Service منفصلة من المستودع نفسه، واضبط أمر التشغيل على `npm run start:collective`. لا تغيّر أمر تشغيل خدمة Noxbot الرئيسية. يمكن استخدام نفس Dockerfile بعد البناء لأنه يضم ملفات خدمة الصندوق، مع أمر تشغيل منفصل للخدمة الجديدة.
