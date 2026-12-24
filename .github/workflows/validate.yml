@@ -40,9 +40,10 @@ jobs:
       - name: Check embedded customer and collective page scripts
         run: |
           deno eval --allow-write=/tmp --allow-run=node '
-          import { CUSTOMER_PAGE } from "./customerPage.ts";
+          import { CUSTOMER_PAGE, PUBLIC_COMMUNITY_PAGE } from "./customerPage.ts";
           import { COLLECTIVE_PAGE } from "./collectivePage.ts";
-          for (const [page, html] of [["customer", CUSTOMER_PAGE], ["collective", COLLECTIVE_PAGE]]) {
+          import { OWNER_PAGE } from "./ownerPage.ts";
+          for (const [page, html] of [["customer", CUSTOMER_PAGE], ["community", PUBLIC_COMMUNITY_PAGE], ["collective", COLLECTIVE_PAGE], ["owner", OWNER_PAGE]]) {
             let index = 0;
             for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
               const attrs = match[1] ?? "";
