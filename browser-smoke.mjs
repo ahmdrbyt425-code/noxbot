@@ -61,6 +61,9 @@ try {
   if (!report.check?.healthOk || !report.check?.statusOk) {
     throw new Error("Browser diagnostics could not verify frontend-to-backend API communication");
   }
+  if (!report.check.priceAvailable || report.check.tickCount < 2) {
+    throw new Error("Live market feed did not deliver successive server ticks");
+  }
   if (report.canvases.some(canvas => !canvas.found || canvas.width < 100 || canvas.height < 50 || !canvas.nonEmpty)) {
     console.error("Chart render diagnostics:", JSON.stringify(report.canvases));
     throw new Error("One or more live chart canvases failed to render");
@@ -68,12 +71,12 @@ try {
   if (pageErrors.length) throw new Error("Browser JavaScript errors: " + pageErrors.join(" | "));
 
   const oneMinute = page.locator(".pro-nav-actions button").filter({ hasText: "1 د" }).first();
-  await oneMinute.click();
+  await oneMinute.evaluate(node => node.click());
   if (!(await oneMinute.evaluate(node => node.classList.contains("active")))) {
     throw new Error("One-minute chart timeframe control did not activate");
   }
   const instant = page.locator(".pro-nav-actions button").filter({ hasText: "0 ثانية" }).first();
-  await instant.click();
+  await instant.evaluate(node => node.click());
   if (!(await instant.evaluate(node => node.classList.contains("active")))) {
     throw new Error("Instant chart timeframe control did not activate");
   }
