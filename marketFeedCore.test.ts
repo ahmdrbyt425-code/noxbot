@@ -12,7 +12,8 @@ Deno.test("records valid ticks and builds a live candle", () => {
     throw new Error("OHLC values were not accumulated correctly");
   }
   count = appendLiveMarketTick(ticks, candles, 106, 1_700_000_006_000, count);
-  if (candles.length !== 2 || candles[1].open !== 105 || candles[1].close !== 106) {
+  const candleCountAfterNextTick: number = candles.length;
+  if (candleCountAfterNextTick !== 2 || candles[1].open !== 105 || candles[1].close !== 106) {
     throw new Error("new candle was not opened after the configured tick count");
   }
 });
