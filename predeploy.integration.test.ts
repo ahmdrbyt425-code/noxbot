@@ -57,6 +57,25 @@ Deno.test({
       if (!statusResponse.ok || !Array.isArray(status.ticks) || !Array.isArray(status.zeroSecCandles) || !Array.isArray(status.candles)) {
         throw new Error("Market status endpoint is missing chart series");
       }
+      for (const privateField of ["cfg", "usdcBalance", "solBalance", "liveTradingEnabled"]) {
+        if (Object.hasOwn(status, privateField)) {
+          throw new Error(`Public market status leaked private field: ${privateField}`);
+        }
+      }
+      if (!statusResponse.headers.get("cache-control")?.includes("no-store")) {
+        throw new Error("Private-capable market status must not be cached");
+      }
+
+      for (const [path, init] of [
+        ["/api/admin/verify", { method: "GET" }],
+        ["/api/wallet-check", { method: "GET" }],
+        ["/api/control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "TOGGLE_PAUSE" }) }],
+      ] as Array<[string, RequestInit]>) {
+        const response = await fetch(`${base}${path}`, init);
+        if (response.status !== 401) {
+          throw new Error(`Unauthenticated protected endpoint ${path} returned HTTP ${response.status}`);
+        }
+      }
 
       const denied = await fetch(`${base}/api/admin/diagnostics`);
       if (denied.status !== 401) throw new Error("Admin diagnostics endpoint must reject unauthenticated requests");
@@ -64,7 +83,7 @@ Deno.test({
       const submitted = await fetch(`${base}/api/diagnostics/client`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ events: [{ kind: "javascript-error", message: "predeploy browser probe" }] }),
+        body: JSON.stringify({ events: [{ kind: "javascript-error", message: "predeploy browser probe api_key=must-not-leak" }] }),
       });
       if (submitted.status !== 202) throw new Error("Client diagnostics collector did not accept a valid sanitized event");
 
@@ -75,8 +94,11 @@ Deno.test({
       if (!admin.ok || report.ok !== true || report.configuration?.liveTradingEnabled !== false) {
         throw new Error("Admin diagnostics did not return a safe test-mode report");
       }
-      if (!Array.isArray(report.clientErrors) || !report.clientErrors.some((event: Record<string, unknown>) => event.message === "predeploy browser probe")) {
+      if (!Array.isArray(report.clientErrors) || !report.clientErrors.some((event: Record<string, unknown>) => String(event.message || "").startsWith("predeploy browser probe"))) {
         throw new Error("Admin diagnostics did not include the browser error probe");
+      }
+      if (JSON.stringify(report.clientErrors).includes("must-not-leak")) {
+        throw new Error("Client diagnostics failed to redact a secret-like value");
       }
     } finally {
       try { child.kill("SIGTERM"); } catch {}
