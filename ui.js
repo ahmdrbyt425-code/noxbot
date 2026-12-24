@@ -565,6 +565,9 @@ chartHead.append(
 );
 
 const cvsLine = document.createElement("canvas");
+cvsLine.id = "nox-baseline-chart";
+cvsLine.setAttribute("role", "img");
+cvsLine.setAttribute("aria-label", "مخطط خط الأساس اللحظي لسعر SOL");
 cvsLine.style.cssText = "width:100%;height:185px;display:block;border-radius:10px;background:#070b16;border:1px solid rgba(148,163,184,0.1);cursor:crosshair;margin-bottom:14px";
 
 // Bottom Chart Header (TradingView Style Candlesticks + Zoom Controls)
@@ -624,6 +627,9 @@ const ohlcBar = el("div", "ohlc-bar");
 ohlcBar.innerHTML = `<span style="color:#7c89a6">SOL/USD</span> <span>O: -</span> <span>H: -</span> <span>L: -</span> <span>C: -</span>`;
 
 const cvsCandle = document.createElement("canvas");
+cvsCandle.id = "nox-candlestick-chart";
+cvsCandle.setAttribute("role", "img");
+cvsCandle.setAttribute("aria-label", "مخطط الشموع اليابانية لسعر SOL");
 cvsCandle.style.cssText = "width:100%;height:265px;display:block;border-radius:10px;background:#070b16;border:1px solid rgba(148,163,184,0.1);cursor:grab";
 
 chartPanel.append(chartHead, cvsLine);
@@ -1641,46 +1647,74 @@ function pushLiveTick(price) {
   }
 }
 
+let browserWsAttempts = 0;
+let browserWsRetryTimer = 0;
+let browserWs = null;
+let browserWsLastMessageAt = 0;
+
+function scheduleBrowserStreamReconnect() {
+  if (browserWsRetryTimer || document.hidden) return;
+  const delay = Math.min(30000, 1000 * (2 ** Math.min(browserWsAttempts++, 5)));
+  wsBadge.innerText = "🔄 إعادة اتصال البث خلال " + Math.ceil(delay / 1000) + "ث";
+  wsBadge.style.color = "#fbbf24";
+  browserWsRetryTimer = window.setTimeout(() => {
+    browserWsRetryTimer = 0;
+    connectLiveStream();
+  }, delay);
+}
+
 function connectLiveStream() {
+  if (document.hidden || (browserWs && (browserWs.readyState === WebSocket.OPEN || browserWs.readyState === WebSocket.CONNECTING))) return;
   try {
-    const wsUrl = ["wss://", "ws-feed.exchange.", "coinbase.com"].join("");
+    const wsUrl = "wss://ws-feed.exchange.coinbase.com";
     const ws = new WebSocket(wsUrl);
+    browserWs = ws;
     ws.onopen = () => {
-      ws.send(JSON.stringify({
-        type: "subscribe",
-        product_ids: ["SOL-USD"],
-        channels: ["ticker"]
-      }));
-      wsBadge.innerText = "⚡ بث مباشر (0ms)";
+      browserWsAttempts = 0;
+      browserWsLastMessageAt = Date.now();
+      ws.send(JSON.stringify({ type: "subscribe", product_ids: ["SOL-USD"], channels: ["ticker"] }));
+      wsBadge.innerText = "⚡ بث مباشر متصل";
       wsBadge.style.color = "#0ecb81";
     };
     ws.onmessage = (ev) => {
       try {
         const msg = JSON.parse(ev.data);
-        if (msg.type === "ticker" && msg.price) {
-          const p = parseFloat(msg.price);
-          if (p > 0) {
-            prevPrice = liveWsPrice || p;
-            liveWsPrice = p;
-            liveWsPriceAt = Date.now();
-            pushLiveTick(p);
-            pV.innerText = "$" + p.toFixed(3);
-            pV.style.color = p >= prevPrice ? "#0ecb81" : "#f6465d";
-            chartDirty = true;
-          }
-        }
-      } catch {}
+        if (msg.type !== "ticker" || msg.product_id !== "SOL-USD") return;
+        const p = Number(msg.price);
+        if (!Number.isFinite(p) || p <= 0) return;
+        browserWsLastMessageAt = Date.now();
+        prevPrice = liveWsPrice || p;
+        liveWsPrice = p;
+        liveWsPriceAt = browserWsLastMessageAt;
+        pushLiveTick(p);
+        pV.innerText = "$" + p.toFixed(3);
+        pV.style.color = p >= prevPrice ? "#0ecb81" : "#f6465d";
+        chartDirty = true;
+      } catch (error) {
+        console.warn("Noxbot market message rejected:", error);
+      }
     };
     ws.onclose = () => {
-      wsBadge.innerText = "🔄 إعادة اتصال البث...";
-      wsBadge.style.color = "#fbbf24";
-      setTimeout(connectLiveStream, 2500);
+      if (browserWs === ws) browserWs = null;
+      scheduleBrowserStreamReconnect();
     };
     ws.onerror = () => {
-      ws.close();
+      wsBadge.innerText = "⚠️ بث المتصفح غير متاح — استخدام بث الخادم";
+      wsBadge.style.color = "#fbbf24";
+      try { ws.close(); } catch { scheduleBrowserStreamReconnect(); }
     };
-  } catch {}
+  } catch (error) {
+    console.warn("Noxbot market socket unavailable:", error);
+    scheduleBrowserStreamReconnect();
+  }
 }
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    if (browserWsRetryTimer) { clearTimeout(browserWsRetryTimer); browserWsRetryTimer = 0; }
+    if (!browserWs || browserWs.readyState === WebSocket.CLOSED) connectLiveStream();
+    chartDirty = true;
+  }
+});
 connectLiveStream();
 
 function calcEMA(values, period) {
