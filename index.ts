@@ -1452,6 +1452,70 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     }
   }
 
+  if (url.pathname === "/api/admin/provider-check" && req.method === "GET") {
+    if (!isAuthorized(req)) {
+      return Response.json({ error: "صلاحية المسؤول مطلوبة." }, { status: 401, headers: { "Cache-Control": "no-store" } });
+    }
+    const amount = "10000000"; // 0.01 SOL; quote-only request, never signed or submitted.
+    const providers: Record<string, { available: boolean; detail?: string }> = {
+      jupiter: { available: false },
+      raydium: { available: false }
+    };
+    if (!wallet) {
+      providers.jupiter.detail = "محفظة التداول غير محملة؛ لا يمكن اختبار أمر Jupiter دون عنوان taker.";
+    } else if (!JUPITER_API_KEY) {
+      providers.jupiter.detail = "JUPITER_API_KEY غير مضبوط.";
+    } else {
+      try {
+        const params = new URLSearchParams({
+          inputMint: SOL_MINT,
+          outputMint: USDC_MINT,
+          amount,
+          taker: wallet.publicKey.toBase58(),
+          slippageBps: String(cfg.slippageBps)
+        });
+        const response = await fetch(`${JUP_ORDER_API}?${params.toString()}`, {
+          headers: { "x-api-key": JUPITER_API_KEY, "Accept": "application/json" },
+          signal: AbortSignal.timeout(12000)
+        });
+        const data = await response.json().catch(() => ({}));
+        providers.jupiter.available = response.ok && Boolean(data?.transaction && data?.requestId);
+        if (!providers.jupiter.available) providers.jupiter.detail = String(data?.errorMessage || `HTTP ${response.status}`).slice(0, 180);
+      } catch (error) {
+        providers.jupiter.detail = (error instanceof Error ? error.message : "Jupiter request failed").slice(0, 180);
+      }
+    }
+    try {
+      const params = new URLSearchParams({
+        inputMint: SOL_MINT,
+        outputMint: USDC_MINT,
+        amount,
+        slippageBps: String(cfg.slippageBps),
+        txVersion: "V0"
+      });
+      const response = await fetch(`${RAY_API}/compute/swap-base-in?${params.toString()}`, {
+        headers: { "Accept": "application/json" },
+        signal: AbortSignal.timeout(10000)
+      });
+      const data = await response.json().catch(() => ({}));
+      providers.raydium.available = response.ok && data?.success === true && Boolean(data?.data);
+      if (!providers.raydium.available) providers.raydium.detail = String(data?.msg || data?.message || `HTTP ${response.status}`).slice(0, 180);
+    } catch (error) {
+      providers.raydium.detail = (error instanceof Error ? error.message : "Raydium request failed").slice(0, 180);
+    }
+    return Response.json({
+      checkedAt: new Date().toISOString(),
+      quoteOnly: true,
+      transactionSigned: false,
+      transactionSubmitted: false,
+      input: { mint: SOL_MINT, amountLamports: amount },
+      outputMint: USDC_MINT,
+      primary: "Jupiter",
+      fallback: "Raydium",
+      providers
+    }, { headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+  }
+
   if (url.pathname === "/api/wallet-check" && req.method === "GET") {
     if (!isAuthorized(req)) {
       return Response.json({ error: "كلمة المرور غير صحيحة" }, { status: 401 });
