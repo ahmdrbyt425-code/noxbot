@@ -34,6 +34,10 @@ try {
   if (!collective?.ok()) throw new Error("Production collective page returned HTTP " + collective?.status());
   await page.waitForSelector("#serviceState", { timeout: 15000 });
   await page.waitForSelector("#feeWallet", { timeout: 10000 });
+  await page.waitForFunction(() => {
+    const value = document.querySelector("#feeWallet")?.textContent?.trim() || "";
+    return value.length > 0 && value !== "جارٍ التحميل…";
+  }, null, { timeout: 15000 });
   const poolWalletText = (await page.locator("#poolWallet").textContent() || "").trim();
   const feeWalletText = (await page.locator("#feeWallet").textContent() || "").trim();
   if (feeWalletText && feeWalletText !== "غير مضبوط — السحب مغلق" && feeWalletText === poolWalletText) {
