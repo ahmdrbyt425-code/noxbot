@@ -5,6 +5,7 @@ import { OWNER_PAGE } from "./ownerPage.ts";
 import { PUBLIC_COMMUNITY_PAGE } from "./customerPage.ts";
 import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction, clusterApiUrl } from "npm:@solana/web3.js@1.95.8";
 import { Buffer } from "node:buffer";
+import postgres from "npm:postgres@3.4.5";
 
 const PORT = Number(Deno.env.get("PORT")) || 3000;
 const RPC_URL = Deno.env.get("SOLANA_RPC_URL") || clusterApiUrl("mainnet-beta");
@@ -22,6 +23,8 @@ const GEMINI_API_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 const aiSupportRateLimits = new Map<string, number[]>();
 const aiAdminRateLimits = new Map<string, number[]>();
 const COLLECTIVE_SERVICE_HOSTPORT = (Deno.env.get("COLLECTIVE_SERVICE_HOSTPORT") || "").trim();
+const LIVE_STATE_DATABASE_URL = (Deno.env.get("DATABASE_URL") || "").trim();
+const liveStateSql = LIVE_STATE_DATABASE_URL ? postgres(LIVE_STATE_DATABASE_URL, { max: 1, idle_timeout: 20, connect_timeout: 8 }) : null;
 
 const SOL_MINT = "So11111111111111111111111111111111111111112";
 const USDC_MINT = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -95,6 +98,20 @@ let consecutiveLosses = 0;
 let dailyPnL = 0;
 let dailyResetAt = startOfUtcDay(Date.now());
 let activeSource = "Jupiter Price V3 (primary)";
+type PendingLiveAction = {
+  type: "buy" | "sell";
+  startedAt: string;
+  beforeSol: number;
+  beforeUsdc: number;
+  inputAmount: number;
+  status: "pending" | "needs_review";
+};
+let liveStateReady = false;
+let liveStateLoaded = false;
+let liveStateNeedsReview = false;
+let pendingLiveAction: PendingLiveAction | null = null;
+let lastKnownSolBalance = 0;
+let lastKnownUsdcBalance = 0;
 const softLogTimes = new Map<string, number>();
 let jupiterPriceBackoffUntil = 0;
 let lastJupiterPrice = 0;
@@ -126,6 +143,112 @@ let lastMarketTickSource = "unavailable";
 let lastMarketTickError = "";
 const clientDiagnosticReports: Array<Record<string, unknown>> = [];
 const clientDiagnosticRateLimits = new Map<string, number[]>();
+
+const LIVE_CFG_BOUNDS: Record<string, [number, number]> = {
+  maxFeeMicroLamports: [1000, 1000000], slippageBps: [1, 500], tradeSol: [0.001, 10],
+  sizePctOfBalance: [1, 100], dipTrigger: [0.1, 20], buyBounce: [0.05, 5],
+  cancelDipBounce: [0.1, 10], rsiMaxBuy: [5, 50], rsiPeriod: [2, 50],
+  profitTrigger: [0.1, 50], trailDrop: [0.05, 10], stopLoss: [0.1, 20],
+  maxConsecutiveLoss: [1, 10], cooldownMinutes: [1, 1440], maxDailyLoss: [0.1, 100],
+  emaTrendGapPct: [0.1, 10], minNetProfitPct: [0, 10]
+};
+
+async function initializeLiveStateStore() {
+  if (!liveStateSql) {
+    isPaused = true;
+    addLog("⛔ قاعدة بيانات حالة التداول غير مضبوطة؛ سيبقى التداول الحقيقي مغلقاً.");
+    return;
+  }
+  try {
+    await liveStateSql`
+      CREATE TABLE IF NOT EXISTS noxbot_live_engine_state (
+        id SMALLINT PRIMARY KEY CHECK (id = 1),
+        state JSONB NOT NULL,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      )
+    `;
+    const rows = await liveStateSql`SELECT state FROM noxbot_live_engine_state WHERE id = 1 LIMIT 1`;
+    liveStateReady = true;
+    if (rows.length) {
+      const state = typeof rows[0].state === "string" ? JSON.parse(rows[0].state) : rows[0].state;
+      if (!state || state.version !== 1) {
+        liveStateNeedsReview = true;
+        isPaused = true;
+        addLog("⛔ إصدار حالة التداول المحفوظة غير معروف؛ يلزم فحص يدوي قبل التشغيل.");
+        return;
+      }
+      pos = state.position === "SOL" ? "SOL" : "USDC";
+      for (const [key, bounds] of Object.entries(LIVE_CFG_BOUNDS)) {
+        const value = Number(state.config?.[key]);
+        if (Number.isFinite(value) && value >= bounds[0] && value <= bounds[1]) (cfg as any)[key] = value;
+      }
+      if (state.config?.dexEngine === "JUPITER" || state.config?.dexEngine === "RAYDIUM") cfg.dexEngine = state.config.dexEngine;
+      if (typeof state.config?.useDynamicSize === "boolean") cfg.useDynamicSize = state.config.useDynamicSize;
+      if (typeof state.config?.requireUptrend === "boolean") cfg.requireUptrend = state.config.requireUptrend;
+      const numericFields: Array<[string, (value: number) => void]> = [
+        ["entryPrice", v => entryPrice = v], ["entryCostUsdc", v => entryCostUsdc = v],
+        ["heldSolAmount", v => heldSolAmount = v], ["peakProfitPrice", v => peakProfitPrice = v],
+        ["highPrice", v => highPrice = v], ["lowPrice", v => lowPrice = v],
+        ["totalPnL", v => totalPnL = v], ["dailyPnL", v => dailyPnL = v],
+        ["winCount", v => winCount = Math.max(0, Math.floor(v))],
+        ["lossCount", v => lossCount = Math.max(0, Math.floor(v))],
+        ["consecutiveLosses", v => consecutiveLosses = Math.max(0, Math.floor(v))],
+        ["cooldownUntil", v => cooldownUntil = Math.max(0, v)],
+        ["dailyResetAt", v => dailyResetAt = Math.max(0, v)],
+        ["lastKnownSolBalance", v => lastKnownSolBalance = Math.max(0, v)],
+        ["lastKnownUsdcBalance", v => lastKnownUsdcBalance = Math.max(0, v)],
+      ];
+      for (const [key, apply] of numericFields) {
+        const value = Number(state[key]);
+        if (Number.isFinite(value) && value >= 0) apply(value);
+      }
+      pendingLiveAction = state.pendingAction && ["buy", "sell"].includes(state.pendingAction.type)
+        ? state.pendingAction as PendingLiveAction : null;
+      liveStateNeedsReview = Boolean(state.needsReview || pendingLiveAction);
+      liveStateLoaded = true;
+      isPaused = true;
+      addLog(liveStateNeedsReview
+        ? "⛔ استُعيدت حالة التداول مع عملية غير محسومة؛ تم قفل المحرك للمراجعة."
+        : "🔒 استُعيدت حالة التداول من PostgreSQL؛ المحرك متوقف بعد إعادة التشغيل لحين مراجعة المالك.");
+    }
+  } catch (error) {
+    liveStateReady = false;
+    isPaused = true;
+    addLog("⛔ تعذر تهيئة تخزين حالة التداول الدائم؛ سيبقى التداول الحقيقي مغلقاً: " + String(error).slice(0, 180));
+  }
+}
+
+async function persistLiveState() {
+  if (!liveStateSql || !liveStateReady) throw new Error("تخزين حالة التداول الدائم غير متاح؛ لم يتم إرسال أي معاملة.");
+  const state = {
+    version: 1,
+    position: pos,
+    entryPrice,
+    entryCostUsdc,
+    heldSolAmount,
+    peakProfitPrice,
+    highPrice,
+    lowPrice,
+    totalPnL,
+    dailyPnL,
+    winCount,
+    lossCount,
+    consecutiveLosses,
+    cooldownUntil,
+    dailyResetAt,
+    lastKnownSolBalance,
+    lastKnownUsdcBalance,
+    config: { ...cfg },
+    pendingAction: pendingLiveAction,
+    needsReview: liveStateNeedsReview,
+    savedAt: new Date().toISOString()
+  };
+  await liveStateSql`
+    INSERT INTO noxbot_live_engine_state(id, state, updated_at)
+    VALUES (1, ${liveStateSql.json(state)}, NOW())
+    ON CONFLICT(id) DO UPDATE SET state = EXCLUDED.state, updated_at = NOW()
+  `;
+}
 
 function startOfUtcDay(ts: number): number {
   const d = new Date(ts);
@@ -586,17 +709,39 @@ async function syncState(p: number) {
   }
   try {
     await refreshBalances();
+    if (liveStateLoaded) {
+      const spendableSol = Math.max(0, solBal - MIN_FEES);
+      const solMismatch = pos === "SOL"
+        ? Math.abs(spendableSol - heldSolAmount) > 0.01
+        : Math.abs(solBal - lastKnownSolBalance) > 0.01;
+      const usdcMismatch = Math.abs(usdcBal - lastKnownUsdcBalance) > 0.05;
+      if (pendingLiveAction || solMismatch || usdcMismatch) liveStateNeedsReview = true;
+      isPaused = true;
+      if (liveStateReady) await persistLiveState().catch(error => addLog("⚠️ تعذر حفظ نتيجة مطابقة المحفظة: " + String(error).slice(0, 150)));
+      await notify(liveStateNeedsReview
+        ? "⛔ حالة المحفظة لا تطابق السجل المحفوظ أو توجد معاملة غير محسومة. تم إيقاف التداول وتحتاج مراجعة يدوية."
+        : "🔒 تمت استعادة حالة التداول ومطابقة الأرصدة؛ المحرك متوقف بعد إعادة التشغيل لحين تشغيله يدوياً من المالك.");
+      return;
+    }
     pos = "USDC";
     entryPrice = 0;
+    entryCostUsdc = 0;
     peakProfitPrice = 0;
     heldSolAmount = 0;
     highPrice = p;
+    lastKnownSolBalance = solBal;
+    lastKnownUsdcBalance = usdcBal;
     const spendableSol = Math.max(0, solBal - MIN_FEES);
     if (spendableSol > 0.001) {
       isPaused = true;
-      await notify(`⚠️ وُجد رصيد SOL سابق (${spendableSol.toFixed(4)} SOL). تم إيقاف التداول تلقائياً للحماية.`);
+      liveStateNeedsReview = true;
+      await notify(`⚠️ وُجد رصيد SOL غير مسجل (${spendableSol.toFixed(4)} SOL). تم إيقاف التداول تلقائياً للحماية.`);
+      if (liveStateReady) await persistLiveState();
     } else {
-      await notify(`🟢 المحفظة متصلة | ${isPaused ? "وضع الاستعداد" : "التداول الآلي"}\nSOL: ${solBal.toFixed(4)} | USDC: ${usdcBal.toFixed(2)}`);
+      isPaused = true;
+      if (liveStateReady) await persistLiveState();
+      else if (LIVE_TRADING_ENABLED) addLog("⛔ لا يمكن تشغيل التداول الحقيقي دون تخزين دائم متاح.");
+      await notify(`🟢 المحفظة متصلة | وضع الاستعداد\nSOL: ${solBal.toFixed(4)} | USDC: ${usdcBal.toFixed(2)}`);
     }
   } catch (e) {
     isPaused = true;
@@ -727,6 +872,8 @@ async function executeSwapSmart(inMint: string, outMint: string, amt: number) {
 
 async function executeBuy(p: number, reason: string) {
   if (p <= 0 || !Number.isFinite(p)) throw new Error("السعر غير متاح حالياً");
+  if (!liveStateReady) throw new Error("تخزين حالة التداول الدائم غير جاهز؛ لا يمكن إرسال صفقة حقيقية.");
+  if (liveStateNeedsReview || pendingLiveAction) throw new Error("حالة المحفظة تحتاج مراجعة؛ لا يمكن فتح صفقة جديدة.");
   if (isPaused) throw new Error("التداول متوقف حاليًا؛ لا يمكن فتح مركز جديد.");
   if (!wallet) throw new Error("لا يمكن الشراء: لم يتم تحميل محفظة صالحة من PRIVATE_KEY.");
   if (!LIVE_TRADING_ENABLED) throw new Error("التداول الحقيقي معطّل للحماية. فعّل LIVE_TRADING_ENABLED بعد الاختبارات.");
@@ -750,7 +897,23 @@ async function executeBuy(p: number, reason: string) {
 
   const solBefore = solBal;
   const usdcBefore = usdcBal;
-  const swapResult = await executeSwapSmart(USDC_MINT, SOL_MINT, requiredUsdc * 1e6);
+  pendingLiveAction = { type: "buy", startedAt: new Date().toISOString(), beforeSol: solBefore, beforeUsdc: usdcBefore, inputAmount: requiredUsdc, status: "pending" };
+  await persistLiveState();
+  let swapResult: any;
+  try {
+    swapResult = await executeSwapSmart(USDC_MINT, SOL_MINT, requiredUsdc * 1e6);
+  } catch (error) {
+    if (error instanceof SwapSubmittedError) {
+      pendingLiveAction.status = "needs_review";
+      liveStateNeedsReview = true;
+      isPaused = true;
+      await persistLiveState().catch(() => {});
+    } else {
+      pendingLiveAction = null;
+      await persistLiveState().catch(() => { liveStateNeedsReview = true; isPaused = true; });
+    }
+    throw error;
+  }
 
   if (wallet) {
     try { await refreshBalances(); }
@@ -776,11 +939,25 @@ async function executeBuy(p: number, reason: string) {
   dipActive = false;
   profitTrailActive = false;
   recordMarker("BUY", p);
-  await notify(`🟢 شراء ${heldSolAmount.toFixed(4)} SOL بسعر $${p.toFixed(3)} | السبب: ${reason}`);
+  const completedBuyAction = pendingLiveAction;
+  pendingLiveAction = null;
+  lastKnownSolBalance = solBal;
+  lastKnownUsdcBalance = usdcBal;
+  try {
+    await persistLiveState();
+  } catch (error) {
+    pendingLiveAction = completedBuyAction ? { ...completedBuyAction, status: "needs_review" } : null;
+    liveStateNeedsReview = true;
+    isPaused = true;
+    throw new SwapSubmittedError(`تم تنفيذ الشراء لكن تعذر حفظ حالة المركز الدائمة؛ أُوقف المحرك للمراجعة. ${error}`);
+  }
+  await notify(`🟢 شراء ${heldSolAmount.toFixed(4)} SOL بسعر ${p.toFixed(3)} | السبب: ${reason}`);
 }
 
 async function executeSell(p: number, reason: string) {
   if (p <= 0 || !Number.isFinite(p)) throw new Error("السعر غير متاح حالياً");
+  if (!liveStateReady) throw new Error("تخزين حالة التداول الدائم غير جاهز؛ لا يمكن إرسال بيع حقيقي.");
+  if (liveStateNeedsReview || pendingLiveAction) throw new Error("حالة المحفظة تحتاج مراجعة؛ لا يمكن تنفيذ البيع تلقائياً.");
   if (!wallet) throw new Error("لا يمكن البيع: لم يتم تحميل محفظة صالحة من PRIVATE_KEY.");
   // Exit-only path: disabling new entries must not prevent an authorized admin
   // from closing an already tracked position.
@@ -796,7 +973,22 @@ async function executeSell(p: number, reason: string) {
     const maxSellable = Math.max(0, solBal - MIN_FEES);
     if (maxSellable < 0.001) throw new Error("رصيد SOL المتاح للبيع أقل من الحد الأدنى");
     actualSell = Math.min(sellAmt, maxSellable);
-    await executeSwapSmart(SOL_MINT, USDC_MINT, actualSell * 1e9);
+    pendingLiveAction = { type: "sell", startedAt: new Date().toISOString(), beforeSol: solBal, beforeUsdc: usdcBal, inputAmount: actualSell, status: "pending" };
+    await persistLiveState();
+    try {
+      await executeSwapSmart(SOL_MINT, USDC_MINT, actualSell * 1e9);
+    } catch (error) {
+      if (error instanceof SwapSubmittedError) {
+        pendingLiveAction.status = "needs_review";
+        liveStateNeedsReview = true;
+        isPaused = true;
+        await persistLiveState().catch(() => {});
+      } else {
+        pendingLiveAction = null;
+        await persistLiveState().catch(() => { liveStateNeedsReview = true; isPaused = true; });
+      }
+      throw error;
+    }
     try { await refreshBalances(); }
     catch (e) { isPaused = true; throw new SwapSubmittedError(`تم إرسال البيع لكن تعذرت مزامنة الأرصدة؛ أُوقف البوت للمراجعة. ${e}`); }
     actualProceedsUsdc = Math.max(0, usdcBal - usdcBeforeSell);
@@ -851,6 +1043,18 @@ async function executeSell(p: number, reason: string) {
     profitTrailActive = false;
   }
   recordMarker("SELL", p);
+  const completedSellAction = pendingLiveAction;
+  pendingLiveAction = null;
+  lastKnownSolBalance = solBal;
+  lastKnownUsdcBalance = usdcBal;
+  try {
+    await persistLiveState();
+  } catch (error) {
+    pendingLiveAction = completedSellAction ? { ...completedSellAction, status: "needs_review" } : null;
+    liveStateNeedsReview = true;
+    isPaused = true;
+    throw new SwapSubmittedError(`تم تنفيذ البيع لكن تعذر حفظ التسوية الدائمة؛ أُوقف المحرك للمراجعة. ${error}`);
+  }
   await notify(`🔴 بيع ${actualSell.toFixed(4)} SOL بسعر سوق مرجعي ${p.toFixed(3)} | حصيلة USDC: ${actualProceedsUsdc.toFixed(3)} | الصافي المحسوب: ${netTradePnL >= 0 ? "+" : ""}${netTradePnL.toFixed(3)} | السبب: ${reason}`);
 }
 
@@ -1423,7 +1627,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       ok: true,
       capturedAt: new Date(now).toISOString(),
       server: { uptimeMs: now - SERVER_STARTED_AT, lastPriceAvailable: lastPrice > 0, marketTickCount, lastMarketTickAt: lastMarketTickAt || null, lastMarketTickSource, lastMarketTickError: lastMarketTickError || null, websocketConnected: wsConnected, tickBufferSize: tickSeries.length, candleBufferSize: zeroSecSeries.length },
-      configuration: { jupiterApiKeyConfigured: Boolean(JUPITER_API_KEY), walletConfigured: Boolean(PRIVATE_KEY), adminPasswordConfigured: Boolean(ADMIN_PASS), liveTradingEnabled: LIVE_TRADING_ENABLED, collectiveServiceConfigured: Boolean(COLLECTIVE_SERVICE_HOSTPORT) },
+      configuration: { jupiterApiKeyConfigured: Boolean(JUPITER_API_KEY), walletConfigured: Boolean(PRIVATE_KEY), adminPasswordConfigured: Boolean(ADMIN_PASS), liveTradingEnabled: LIVE_TRADING_ENABLED, liveStateStoreReady: liveStateReady, liveStateNeedsReview, pendingLiveAction: pendingLiveAction?.type || null, collectiveServiceConfigured: Boolean(COLLECTIVE_SERVICE_HOSTPORT) },
       clientErrors: clientDiagnosticReports.slice(-40)
     }, { headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
   }
@@ -1455,7 +1659,9 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       cfg: authed ? cfg : undefined,
       usdcBalance: authed ? usdcBal : undefined,
       solBalance: authed ? solBal : undefined,
-      liveTradingEnabled: authed ? LIVE_TRADING_ENABLED : undefined
+      liveTradingEnabled: authed ? LIVE_TRADING_ENABLED : undefined,
+      liveStateStoreReady: authed ? liveStateReady : undefined,
+      liveStateNeedsReview: authed ? liveStateNeedsReview : undefined
     }, { headers: { "Cache-Control": "no-store" } });
   }
 
@@ -1605,7 +1811,10 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       if (action === "TOGGLE_PAUSE") {
         if (isPaused && !wallet) return Response.json({ error: "لا يمكن تشغيل البوت: أضف PRIVATE_KEY صالحاً إلى متغيرات البيئة أولاً." }, { status: 403 });
         if (isPaused && !LIVE_TRADING_ENABLED) return Response.json({ error: "التداول الحقيقي معطّل. فعّل LIVE_TRADING_ENABLED بعد الاختبارات." }, { status: 403 });
+        if (isPaused && !liveStateReady) return Response.json({ error: "تخزين حالة التداول الدائم غير متاح؛ لن يتم تشغيل المحرك." }, { status: 503 });
+        if (isPaused && liveStateNeedsReview) return Response.json({ error: "حالة المحفظة تحتاج مراجعة يدوية قبل التشغيل." }, { status: 409 });
         isPaused = !isPaused;
+        await persistLiveState();
         addLog(isPaused ? "⏸️ تم إيقاف التداول الآلي يدوياً" : "▶️ تم تشغيل التداول الآلي");
         await auditAdminAction("trading_pause_changed", { paused: isPaused });
         return Response.json({ ok: true });
@@ -1645,6 +1854,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
           }
         }
         if (Object.hasOwn(body, "dexEngine")) cfg.dexEngine = body.dexEngine;
+        if (liveStateReady) await persistLiveState();
         addLog("⚙️ تم تحديث الإعدادات بعد التحقق من الحدود");
         await auditAdminAction("engine_config_updated", { changedKeys: keys });
         return Response.json({ ok: true, msg: "تم التحقق من الإعدادات وتطبيقها في الذاكرة (RAM)" });
@@ -1661,6 +1871,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
         winCount = 0;
         lossCount = 0;
         consecutiveLosses = 0;
+        if (liveStateReady) await persistLiveState();
         addLog("🧹 تم مسح السجل وإعادة ضبط الإحصائيات");
         await auditAdminAction("runtime_stats_reset");
         return Response.json({ ok: true });
@@ -1760,6 +1971,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
 
 /* Bootstrap */
 (async () => {
+  await initializeLiveStateStore();
   startMarketWebSocket();
   await loadHistory();
   try {
