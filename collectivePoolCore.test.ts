@@ -163,3 +163,28 @@ Deno.test("market websocket reconnect backoff is bounded and grows exponentially
   equal(marketReconnectDelayMs(-10), 1_000, "negative attempts are clamped");
   equal(marketReconnectDelayMs(Number.NaN), 1_000, "invalid attempts are safe");
 });
+
+Deno.test("pro-rata allocation rejects negative, duplicate, and blank wallet weights", () => {
+  const invalidWeights = [
+    [{ wallet: "A", investedLamports: 10n }, { wallet: "B", investedLamports: -1n }],
+    [{ wallet: "A", investedLamports: 10n }, { wallet: "A", investedLamports: 5n }],
+    [{ wallet: " ", investedLamports: 10n }],
+  ];
+  for (const weights of invalidWeights) {
+    let threw = false;
+    try { allocateProRata(10n, weights); } catch { threw = true; }
+    assert(threw, "invalid allocation weights must be rejected");
+  }
+});
+
+Deno.test("pro-rata denominator uses positive weights and conserves all value", () => {
+  const result = allocateProRata(100n, [
+    { wallet: "A", investedLamports: 3n },
+    { wallet: "B", investedLamports: 1n },
+    { wallet: "C", investedLamports: 0n },
+  ]);
+  equal(result.get("A"), 75n, "A share");
+  equal(result.get("B"), 25n, "B share");
+  equal(result.has("C"), false, "zero weight excluded");
+  equal([...result.values()].reduce((a, b) => a + b, 0n), 100n, "all value conserved");
+});
