@@ -1060,7 +1060,7 @@ h1{font-size:clamp(23px,4vw,34px);margin:0 0 5px}p{color:var(--muted);margin:6px
 label{display:block;color:var(--muted);font-size:13px;margin:14px 0 5px}input{width:min(420px,100%);padding:12px;border:1px solid #2c526e;border-radius:11px;background:#091423;color:white;font:inherit}
 .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}button{border:1px solid #2d9bc3;border-radius:11px;padding:12px 17px;background:linear-gradient(110deg,#20b8e8,#168eaa);color:#03111b;font-weight:850;cursor:pointer}button.secondary{background:#172a42;color:var(--text);border-color:#38536d}
 .status{padding:12px;border:1px solid #29445e;border-radius:11px;background:#091423;color:var(--muted);margin-top:13px}.status.error{border-color:#7d3445;color:#ffb6c2}.status.success{border-color:#176b58;color:#9df2d5}
-#publicCallFrameWrap{margin-top:16px}#publicCallMount{width:100%;height:min(72vh,780px);min-height:420px;border:1px solid #28506b;border-radius:14px;overflow:hidden;background:#050b13}
+#publicCallFrameWrap{margin-top:16px}#publicCallMount{width:100%;height:min(72vh,780px);min-height:420px;border:1px solid #28506b;border-radius:14px;overflow:hidden;background:#050b13}#publicCallMount iframe{width:100%;height:100%;min-height:420px;border:0;display:block}
 .note{font-size:12px;color:#91a8c1;margin-top:13px}@media(max-width:600px){.top{align-items:flex-start}.nav{width:100%}.nav a{flex:1;text-align:center}#publicCallMount{min-height:380px;height:68vh}}
 </style></head><body><main>
 <header class="top"><div class="brand">⚡ NOXBOT</div><nav class="nav"><a href="/">الرئيسية</a><a href="/account">تسجيل الدخول / حسابي</a></nav></header>
@@ -1073,9 +1073,22 @@ label{display:block;color:var(--muted);font-size:13px;margin:14px 0 5px}input{wi
 <div id="publicCallFrameWrap" hidden><div class="actions"><button id="leavePublicCall" class="secondary" type="button">مغادرة الغرفة</button></div><div id="publicCallMount"></div></div>
 <div class="note">المكالمات الخاصة بين الأعضاء تبقى منفصلة وتتطلب تسجيل الدخول والتحقق من الصلاحية.</div></section></main>
 <script>
-let publicIframeApi=null,publicIframeScriptPromise=null;
-function loadPublicIframeApi(){if(window.IframeApi)return Promise.resolve();if(publicIframeScriptPromise)return publicIframeScriptPromise;publicIframeScriptPromise=new Promise((resolve,reject)=>{const script=document.createElement("script");script.src="https://sfu.mirotalk.com/js/Iframe.js";script.onload=()=>window.IframeApi?resolve():reject(new Error("تعذر تهيئة واجهة غرفة الاتصال."));script.onerror=()=>reject(new Error("تعذر تحميل خدمة غرفة الاتصال."));document.head.append(script);});return publicIframeScriptPromise;}
-async function openPublicCall(callType){const rawName=document.getElementById("publicCallName").value.trim()||"Noxbot Guest";const name=rawName.replace(/[<>\\u0000-\\u001f]/g,"").slice(0,32)||"Noxbot Guest";const status=document.getElementById("publicCallStatus"),wrap=document.getElementById("publicCallFrameWrap"),mount=document.getElementById("publicCallMount");wrap.hidden=false;mount.replaceChildren();status.textContent="جارٍ الاتصال بالغرفة العامة…";status.className="status";try{await loadPublicIframeApi();publicIframeApi=new window.IframeApi("https://sfu.mirotalk.com",{room:"noxbot-public-community",roomPassword:0,name,avatar:0,audio:1,video:callType==="video"?1:0,screen:0,chat:1,hide:0,notify:1,duration:"unlimited",token:null,width:"100%",height:"100%",parentNode:mount});status.textContent="تم فتح مشغّل الغرفة العامة داخل Noxbot.";status.className="status success";}catch(error){mount.replaceChildren();wrap.hidden=true;status.textContent=error.message||"تعذر فتح الغرفة العامة.";status.className="status error";}}
-document.getElementById("joinPublicVideo").addEventListener("click",()=>openPublicCall("video"));document.getElementById("joinPublicAudio").addEventListener("click",()=>openPublicCall("audio"));document.getElementById("leavePublicCall").addEventListener("click",()=>{document.getElementById("publicCallMount").replaceChildren();publicIframeApi=null;document.getElementById("publicCallFrameWrap").hidden=true;const status=document.getElementById("publicCallStatus");status.textContent="غادرت الغرفة العامة.";status.className="status";});
-</script></body><script src="/diagnostics.js?v=20261224-audit-2"></script>
+let publicRoomFrame=null;
+async function openPublicCall(callType){
+ const rawName=document.getElementById("publicCallName").value.trim()||"Noxbot Guest";
+ const name=rawName.replace(/[<>\\u0000-\\u001f]/g,"").slice(0,32)||"Noxbot Guest";
+ const status=document.getElementById("publicCallStatus"),wrap=document.getElementById("publicCallFrameWrap"),mount=document.getElementById("publicCallMount");
+ wrap.hidden=false;mount.replaceChildren();status.textContent="جارٍ فتح الغرفة العامة…";status.className="status";
+ const params=new URLSearchParams({room:"noxbot-public-community",roomPassword:"0",name,avatar:"0",audio:"1",video:callType==="video"?"1":"0",screen:"0",chat:"1",hide:"0",notify:"1",noiseSuppression:"1",duration:"unlimited"});
+ const frame=document.createElement("iframe");frame.title="غرفة Noxbot العامة للصوت والفيديو";
+ frame.allow="camera; microphone; speaker-selection; display-capture; fullscreen; autoplay; picture-in-picture";frame.allowFullscreen=true;
+ frame.referrerPolicy="strict-origin-when-cross-origin";frame.loading="eager";
+ frame.style.cssText="display:block;width:100%;height:100%;min-height:420px;border:0;background:#050b13";
+ frame.src="https://sfu.mirotalk.com/join?"+params.toString();
+ frame.addEventListener("load",()=>{status.textContent="تم تحميل واجهة الغرفة. اسمح للمتصفح باستخدام الميكروفون أو الكاميرا للانضمام.";status.className="status success";},{once:true});
+ publicRoomFrame=frame;mount.append(frame);
+}
+document.getElementById("joinPublicVideo").addEventListener("click",()=>openPublicCall("video"));
+document.getElementById("joinPublicAudio").addEventListener("click",()=>openPublicCall("audio"));
+document.getElementById("leavePublicCall").addEventListener("click",()=>{if(publicRoomFrame){publicRoomFrame.src="about:blank";publicRoomFrame.remove();publicRoomFrame=null;}document.getElementById("publicCallFrameWrap").hidden=true;const status=document.getElementById("publicCallStatus");status.textContent="غادرت الغرفة العامة.";status.className="status";});</script></body><script src="/diagnostics.js?v=20261224-audit-2"></script>
 </html>`;

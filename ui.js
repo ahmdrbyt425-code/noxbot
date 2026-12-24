@@ -13,6 +13,8 @@ terminalStyle.textContent = `
   --accent-coral: #f6465d;
   --accent-blue: #38bdf8;
   --accent-purple: #8b5cf6;
+  --chart-up: #0ecb81;
+  --chart-down: #f6465d;
 }
 
 * { box-sizing: border-box; }
@@ -37,13 +39,15 @@ body {
 /* Themes */
 body[data-theme="light"] {
   color-scheme: light;
-  --bg-main: #eef2f6;
+  --bg-main: #ffffff;
   --bg-card: #ffffff;
   --bg-card-inner: #f8fafc;
   --border-subtle: #cbd5e1;
   --text-primary: #0f172a;
-  --text-muted: #64748b;
-  background: #eef2f6 !important;
+  --text-muted: #475569;
+  --chart-up: #059669;
+  --chart-down: #dc2626;
+  background: #ffffff !important;
 }
 body[data-theme="emerald"] {
   --bg-main: #04100e;
@@ -498,12 +502,7 @@ const unlockBtn = el("button", "pro-btn active", "🔐 دخول المالك");
 unlockBtn.type = "button";
 unlockBtn.style.cssText = "min-height:40px;padding:9px 16px;border-radius:11px;font-weight:850;";
 ownerAccessBar.append(ownerAccessHint, unlockBtn);
-const accountLink = el("a", "pro-btn", "👤 منطقة العميل");
-accountLink.href="/account";
-accountLink.style.textDecoration="none";
-accountLink.style.display="inline-flex";
-accountLink.style.alignItems="center";
-navActions.append(bdg, accountLink);
+navActions.append(bdg);
 const languageWrap = document.createElement("label");
 languageWrap.className = "noxbot-language-wrap noxbot-language-main";
 languageWrap.setAttribute("aria-label", "Language");
@@ -552,16 +551,12 @@ languageSelect.addEventListener("change", async () => {
 languageWrap.append(languageSelect);
 /* The legacy glowing lightning rail has been retired. */
 /* Keep the workspace heading and its theme/account buttons out of the floating rail. */
-const ownerPortalLink = el("a", "pro-btn", "🛡️ صفحة المالك");
-ownerPortalLink.href = "/owner"; ownerPortalLink.style.textDecoration = "none"; ownerPortalLink.style.display = "inline-flex"; ownerPortalLink.style.alignItems = "center";
-const walletPortalLink = el("a", "pro-btn", "🔗 ربط المحفظة");
-walletPortalLink.href = "/collective"; walletPortalLink.style.textDecoration = "none"; walletPortalLink.style.display = "inline-flex"; walletPortalLink.style.alignItems = "center";
 const liveRoomLink = el("a", "pro-btn", "📡 البث المباشر الجماعي");
 liveRoomLink.href = "/live-room";
 liveRoomLink.style.textDecoration = "none";
 liveRoomLink.style.display = "inline-flex";
 liveRoomLink.style.alignItems = "center";
-navActions.append(liveRoomLink, walletPortalLink, ownerPortalLink, languageWrap);
+navActions.append(liveRoomLink, languageWrap);
 navbar.classList.add("nox-terminal-navbar-shell");
 navbar.append(navActions, ownerAccessBar);
 applyTheme(activeTheme);
@@ -645,7 +640,7 @@ const cvsCandle = document.createElement("canvas");
 cvsCandle.id = "nox-candlestick-chart";
 cvsCandle.setAttribute("role", "img");
 cvsCandle.setAttribute("aria-label", "مخطط الشموع اليابانية لسعر SOL");
-cvsCandle.style.cssText = "width:100%;height:265px;display:block;border-radius:10px;background:#070b16;border:1px solid rgba(148,163,184,0.1);cursor:grab";
+cvsCandle.style.cssText = "width:100%;height:265px;display:block;border-radius:10px;background:var(--bg-card-inner);border:1px solid var(--border-subtle);cursor:grab";
 
 // Mount both chart sections and their controls; the candle canvas was previously created but never attached.
 chartPanel.append(chartHead, cvsLine, candleHead, controlsRow, ohlcBar, cvsCandle);
@@ -699,9 +694,7 @@ const settingsToggleBtn = el("button", "pro-btn", "⚙️ الإعدادات ا�
 const reclaimBtn = el("button", "pro-btn", "♻️ استرداد الإيجار");
 const resetBtn = el("button", "pro-btn", "🧹 مسح السجل");
 const walletCheckBtn = el("button", "pro-btn", "🔍 فحص المحفظة");
-const demoAccountBtn = el("a", "pro-btn", "🎮 فتح التداول التجريبي");
-demoAccountBtn.href = "/account";
-quickTools.append(pauseBtn, settingsToggleBtn, reclaimBtn, resetBtn, walletCheckBtn, demoAccountBtn);
+quickTools.append(pauseBtn, settingsToggleBtn, reclaimBtn, resetBtn, walletCheckBtn);
 
 const walletStatus = el("div", "pro-mini-label", "حالة المحفظة: لم يتم الفحص بعد");
 walletStatus.style.cssText = "margin-top:10px;line-height:1.8;direction:rtl;overflow-wrap:anywhere";
@@ -1654,9 +1647,21 @@ let latestData = null, liveWsPrice = 0, liveWsPriceAt = 0, prevPrice = 0, hoverL
 const liveTickHistory = [];
 const MAX_TICKS = 260;
 
+const CANDLE_STORAGE_KEY = "noxbot_live_zero_candles_v1";
 const zeroSecCandles = [];
+try {
+  const saved = JSON.parse(localStorage.getItem(CANDLE_STORAGE_KEY) || "[]");
+  if (Array.isArray(saved)) for (const c of saved.slice(-200)) {
+    if ([c?.time,c?.open,c?.high,c?.low,c?.close].every(Number.isFinite) && c.time>0 && c.open>0 && c.low>0 && c.high>=c.low && c.close>0) zeroSecCandles.push({time:c.time,open:c.open,high:c.high,low:c.low,close:c.close,vol:Math.max(1,Number(c.vol)||1)});
+  }
+} catch (error) { console.warn("Noxbot candle cache restore failed:",error); }
 const TICKS_PER_0S_CANDLE = 6;
-let currentTickCount = 0;
+let currentTickCount = Math.min(TICKS_PER_0S_CANDLE,Number(zeroSecCandles.at(-1)?.vol)||0);
+let candleSaveTimer=0;
+function saveLiveCandles(){if(candleSaveTimer){clearTimeout(candleSaveTimer);candleSaveTimer=0;}try{localStorage.setItem(CANDLE_STORAGE_KEY,JSON.stringify(zeroSecCandles.slice(-200)));}catch(error){console.warn("Noxbot candle cache save failed:",error);}}
+function scheduleLiveCandleSave(){if(candleSaveTimer)return;candleSaveTimer=window.setTimeout(()=>{candleSaveTimer=0;saveLiveCandles();},2500);}
+window.addEventListener("pagehide",saveLiveCandles);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)saveLiveCandles();});
 
 function pushLiveTick(price) {
   const now = Date.now();
@@ -1683,6 +1688,7 @@ function pushLiveTick(price) {
     lastC.vol = (lastC.vol || 1) + 1;
     currentTickCount++;
   }
+  scheduleLiveCandleSave();
 }
 
 let browserWsAttempts = 0;
@@ -1981,6 +1987,8 @@ function drawBaselineChart(currentPrice) {
 
 /* Draw Bottom Chart: Zoomable & Pannable TradingView Pro Style Candlesticks */
 function drawCandlestickChart(currentPrice) {
+  const chartUpColor=getComputedStyle(document.body).getPropertyValue("--chart-up").trim()||"#0ecb81";
+  const chartDownColor=getComputedStyle(document.body).getPropertyValue("--chart-down").trim()||"#f6465d";
   let fullPool = [];
   if (selectedTimeframe === 0 && zeroSecCandles.length) {
     fullPool = zeroSecCandles.slice(-200);
@@ -2107,7 +2115,7 @@ function drawCandlestickChart(currentPrice) {
   list.forEach((c, i) => {
     const cx = Math.round(offsetX + i * step + step / 2) + 0.5;
     const up = c.close >= c.open;
-    const col = up ? "#0ecb81" : "#f6465d";
+    const col = up ? chartUpColor : chartDownColor;
 
     ctx.strokeStyle = col;
     ctx.lineWidth = 1.2;
@@ -2129,10 +2137,10 @@ function drawCandlestickChart(currentPrice) {
       if (m) {
         ctx.font = "bold 10px sans-serif";
         if (m.type === "BUY") {
-          ctx.fillStyle = "#0ecb81";
+          ctx.fillStyle = chartUpColor;
           ctx.fillText("▲ BUY", cx - 16, yOf(c.low) + 12);
         } else {
-          ctx.fillStyle = "#f6465d";
+          ctx.fillStyle = chartDownColor;
           ctx.fillText("▼ SELL", cx - 18, yOf(c.high) - 6);
         }
       }
@@ -2169,14 +2177,14 @@ function drawCandlestickChart(currentPrice) {
       ctx.fillText(label, padL + 6, y - 4);
     };
     drawLevel(ep, "#a78bfa", `ENTRY ${ep.toFixed(2)}`);
-    drawLevel(tp, "#0ecb81", `TP ${tp.toFixed(2)}`);
-    drawLevel(sl, "#f6465d", `SL ${sl.toFixed(2)}`);
+    drawLevel(tp, chartUpColor, `TP ${tp.toFixed(2)}`);
+    drawLevel(sl, chartDownColor, `SL ${sl.toFixed(2)}`);
   }
 
   // 6. Live Price Line & Right Axis Tag
   if (currentPrice > 0 && panOffset === 0) {
     const lastC = list[list.length - 1];
-    const priceCol = lastC && lastC.close >= lastC.open ? "#0ecb81" : "#f6465d";
+    const priceCol = lastC && lastC.close >= lastC.open ? chartUpColor : chartDownColor;
     const cy = Math.round(yOf(currentPrice)) + 0.5;
 
     ctx.save();
@@ -2641,8 +2649,8 @@ noxbotFinalPolish.textContent = `
   .nox-hero-metric strong { white-space:nowrap; }
   .pro-navbar { display:grid; grid-template-columns:minmax(190px,1fr) auto auto; align-items:center; gap:12px 18px; }
   .pro-brand { min-width:0; }
-  .pro-nav-actions { justify-content:center; }
-  .noxbot-language-wrap { display:flex; align-items:center; justify-content:flex-end; gap:8px; }
+  .pro-nav-actions { justify-content:flex-end; }
+  .noxbot-language-wrap { display:flex; align-items:center; justify-content:flex-end; gap:8px; margin-inline-start:auto; }
   .noxbot-language-select { min-width:132px; min-height:42px; border:1px solid rgba(56,189,248,.34) !important; border-radius:11px !important; background:rgba(56,189,248,.10) !important; color:#dff5ff !important; font-weight:800; cursor:pointer; }
   .pro-top-row, .pro-bottom-row { width:100%; }
   .pro-top-row { scroll-margin-top:90px; }
@@ -3048,3 +3056,7 @@ document.head.append(noxNeonControlsStyle);
     if(trigger) Object.assign(trigger.style,{display:"flex",visibility:"visible",opacity:"1"});
   }
 })();
+
+const noxThemeFinish=document.createElement("style");
+noxThemeFinish.textContent=`body[data-theme="light"]{color-scheme:light;background:#fff!important;color:#111827!important}body[data-theme="light"] .pro-navbar,body[data-theme="light"] .pro-panel,body[data-theme="light"] .collective-panel,body[data-theme="light"] .pro-mini-card{background:#fff!important;color:#111827!important;border-color:#dbe3ec!important;box-shadow:0 8px 24px rgba(15,23,42,.06)!important}body[data-theme="light"] .ohlc-bar,body[data-theme="light"] input,body[data-theme="light"] select,body[data-theme="light"] .pro-btn{background:#f8fafc!important;color:#111827!important;border-color:#cbd5e1!important}body[data-theme="light"] .pro-panel-title,body[data-theme="light"] .pro-mini-val,body[data-theme="light"] .pro-brand{color:#111827!important}body[data-theme="light"] .noxbot-language-select{background:#fff!important;color:#111827!important;border-color:#cbd5e1!important}body[data-theme="light"] #nox-baseline-chart,body[data-theme="light"] #nox-candlestick-chart{background:#fff!important;border-color:#dbe3ec!important}body[data-theme="midnight"]{color-scheme:dark;--bg-main:#050811;--bg-card:#0a1020;--bg-card-inner:#101a2e;--text-primary:#f8fafc;--text-muted:#94a3b8}.pro-nav-actions{justify-content:flex-end!important}.noxbot-language-wrap{margin-inline-start:auto!important}`;
+document.head.append(noxThemeFinish);
