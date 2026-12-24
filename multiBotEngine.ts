@@ -262,7 +262,15 @@ async function fetchDexScreenerFallbackPools(): Promise<MarketPool[]> {
       }
     }
   }
-  const unique = [...new Set(addresses)].slice(0, 30);
+  const knownSolanaMints = [
+    "So11111111111111111111111111111111111111112",
+    "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    "DezXAZ8z7PnrnRJjz3wXBoRgixCa9y7YzWfL6bPZ3z8",
+    "JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN",
+    "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R",
+    "jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL"
+  ];
+  const unique = [...new Set([...addresses, ...knownSolanaMints])].slice(0, 30);
   if (!unique.length) throw new Error(sourceErrors.join("; ") || "DexScreener returned no Solana token addresses.");
   const pools = await fetchDexScreenerPoolsByAddresses(unique, 15000, 10000);
   if (!pools.length) throw new Error("DexScreener returned no qualifying Solana markets.");
