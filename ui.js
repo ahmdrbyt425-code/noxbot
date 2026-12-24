@@ -1318,8 +1318,7 @@ function updateLockUI() {
   unlockBtn.innerText = unlocked ? "🔒 قفل منطقة المالك" : "🔐 دخول المالك";
   ownerAccessHint.textContent = unlocked ? "صلاحية المالك مؤكدة — لوحة التحكم ظاهرة في الشريط الجانبي" : "منطقة المالك مقفلة — أدوات الإدارة غير ظاهرة للزوار";
   ownerAccessHint.style.color = unlocked ? "#86efac" : "#9bb0c9";
-  terminalRail.style.setProperty("display", "flex", "important");
-  terminalRail.classList.toggle("nox-admin-unlocked", unlocked);
+  // The legacy terminal rail was removed; owner controls now use the global navigation launcher.
   ownerAccessBar.style.display = "flex";
   unlockBtn.textContent = unlocked ? "تسجيل الخروج" : "تسجيل الدخول";
   syncAccountSessionAction();
