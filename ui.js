@@ -632,7 +632,8 @@ cvsCandle.setAttribute("role", "img");
 cvsCandle.setAttribute("aria-label", "مخطط الشموع اليابانية لسعر SOL");
 cvsCandle.style.cssText = "width:100%;height:265px;display:block;border-radius:10px;background:#070b16;border:1px solid rgba(148,163,184,0.1);cursor:grab";
 
-chartPanel.append(chartHead, cvsLine);
+// Mount both chart sections and their controls; the candle canvas was previously created but never attached.
+chartPanel.append(chartHead, cvsLine, candleHead, controlsRow, ohlcBar, cvsCandle);
 
 // Stats Panel
 const statsPanel = el("section", "pro-panel");
