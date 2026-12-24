@@ -560,7 +560,7 @@ chartPanel.style.position = "relative";
 // Top Chart Header (Baseline Chart)
 const chartHead = el("div", "pro-panel-header");
 chartHead.append(
-  el("span", "pro-panel-title", "⚡ مخطط خط الأساس اللحظي (Baseline Area • 0ms)"),
+  el("span", "pro-panel-title", "⚡ مخطط خط الأساس اللحظي (Baseline Area)"),
   el("span", "pro-mini-label", "🟢 أعلى من الأساس • 🔴 أسفل الأساس")
 );
 
@@ -1758,113 +1758,146 @@ function syncCanvasSize(canvas, defaultH) {
 }
 window.addEventListener("resize", () => { chartDirty = true; });
 
-/* Draw Top Chart: True Dual-Color Split Baseline Area Chart */
+/* Draw Top Chart: resilient dual-color live baseline area chart */
 function drawBaselineChart(currentPrice) {
-  let points = liveTickHistory.length >= 2
+  const validPrice = value => Number.isFinite(Number(value)) && Number(value) > 0;
+  let source = liveTickHistory.length
     ? liveTickHistory
-    : (latestData?.candles?.length ? latestData.candles.slice(-80).map(c => ({ price: c.close, time: c.time * 1000 })) : []);
-  if (points.length < 2) return;
+    : (Array.isArray(latestData?.ticks) ? latestData.ticks : []);
+
+  let points = source
+    .map(tick => ({ price: Number(tick?.price), time: Number(tick?.time || Date.now()) }))
+    .filter(tick => validPrice(tick.price))
+    .slice(-MAX_TICKS);
+
+  if (points.length < 2 && Array.isArray(latestData?.candles)) {
+    points = latestData.candles
+      .map(candle => ({ price: Number(candle?.close), time: Number(candle?.time || Date.now()) * (Number(candle?.time) < 1e12 ? 1000 : 1) }))
+      .filter(point => validPrice(point.price))
+      .slice(-80);
+  }
+
+  if (validPrice(currentPrice)) {
+    const last = points[points.length - 1];
+    if (!last || Math.abs(last.price - Number(currentPrice)) > 0.0000001) {
+      points.push({ price: Number(currentPrice), time: Date.now() });
+    }
+  }
 
   const { W, H, dpr } = syncCanvasSize(cvsLine, 185);
   const ctx = cvsLine.getContext("2d");
+  if (!ctx || W < 2 || H < 2) return;
+
   ctx.save();
-  ctx.scale(dpr, dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
 
-  const prices = points.map(pt => pt.price);
-  const ep = Number(latestData?.entryPrice || 0);
-  const baseline = (ep > 0 && latestData?.position === "SOL") ? ep : prices[0];
+  const padL = 10, padR = 68, padT = 14, padB = 16;
+  const plotW = Math.max(1, W - padL - padR);
+  const plotH = Math.max(1, H - padT - padB);
+
+  if (!points.length) {
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "12px sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("في انتظار بيانات سعر SOL...", W / 2, H / 2);
+    ctx.restore();
+    return;
+  }
+
+  const prices = points.map(point => point.price);
+  const entryPrice = Number(latestData?.entryPrice || 0);
+  const baseline = latestData?.position === "SOL" && validPrice(entryPrice)
+    ? entryPrice
+    : prices[0];
 
   let minP = Math.min(...prices, baseline);
   let maxP = Math.max(...prices, baseline);
-  const span = Math.max(maxP - minP, 0.02);
+  let span = maxP - minP;
+  if (!Number.isFinite(span) || span < Math.max(Math.abs(baseline) * 0.00005, 0.000001)) {
+    span = Math.max(Math.abs(baseline) * 0.002, 0.02);
+  }
   minP -= span * 0.14;
   maxP += span * 0.14;
 
-  const padL = 10, padR = 68, padT = 14, padB = 16;
-  const plotW = W - padL - padR, plotH = H - padT - padB;
-  const yOf = p => padT + ((maxP - p) / (maxP - minP)) * plotH;
-  const baseY = yOf(baseline);
+  const yOf = price => padT + ((maxP - price) / (maxP - minP)) * plotH;
+  const baseY = Math.max(padT, Math.min(H - padB, yOf(baseline)));
+  const lastPrice = validPrice(currentPrice) ? Number(currentPrice) : prices[prices.length - 1];
+  const stepX = points.length > 1 ? plotW / (points.length - 1) : 0;
+  const xOf = index => padL + index * stepX;
 
-  ctx.strokeStyle = "rgba(148, 163, 184, 0.06)";
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.10)";
   ctx.lineWidth = 1;
   ctx.font = "10px 'JetBrains Mono', monospace";
+  ctx.textAlign = "left";
   ctx.fillStyle = "#64748b";
   for (let i = 0; i <= 3; i++) {
-    const val = minP + ((maxP - minP) * (i / 3));
-    const y = yOf(val);
-    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
-    ctx.fillText(val.toFixed(2), W - padR + 8, y + 3);
+    const value = minP + ((maxP - minP) * (i / 3));
+    const y = yOf(value);
+    ctx.beginPath();
+    ctx.moveTo(padL, y);
+    ctx.lineTo(W - padR, y);
+    ctx.stroke();
+    ctx.fillText(value.toFixed(2), W - padR + 7, y + 3);
   }
 
   ctx.save();
-  ctx.setLineDash([3, 3]);
-  ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
-  ctx.beginPath(); ctx.moveTo(padL, baseY); ctx.lineTo(W - padR, baseY); ctx.stroke();
+  ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.55)";
+  ctx.beginPath();
+  ctx.moveTo(padL, baseY);
+  ctx.lineTo(W - padR, baseY);
+  ctx.stroke();
   ctx.restore();
 
-  const stepX = plotW / Math.max(1, points.length - 1);
   const buildPath = () => {
     ctx.beginPath();
-    points.forEach((pt, i) => {
-      const x = padL + i * stepX;
-      const y = yOf(pt.price);
-      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    points.forEach((point, index) => {
+      const x = xOf(index);
+      const y = yOf(point.price);
+      if (index === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
     });
   };
 
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(padL, 0, plotW, baseY);
-  ctx.clip();
-  buildPath();
-  ctx.lineTo(padL + (points.length - 1) * stepX, baseY);
-  ctx.lineTo(padL, baseY);
-  ctx.closePath();
-  const topGrad = ctx.createLinearGradient(0, padT, 0, baseY);
-  topGrad.addColorStop(0, "rgba(14, 203, 129, 0.25)");
-  topGrad.addColorStop(1, "rgba(14, 203, 129, 0.01)");
-  ctx.fillStyle = topGrad;
-  ctx.fill();
-  buildPath();
-  ctx.strokeStyle = "#0ecb81";
-  ctx.lineWidth = 1.8;
-  ctx.stroke();
-  ctx.restore();
+  const fillHalf = (above, colorTop, colorBottom) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(padL, above ? padT : baseY, plotW, above ? Math.max(0, baseY - padT) : Math.max(0, H - padB - baseY));
+    ctx.clip();
+    buildPath();
+    ctx.lineTo(xOf(points.length - 1), baseY);
+    ctx.lineTo(padL, baseY);
+    ctx.closePath();
+    const gradient = ctx.createLinearGradient(0, above ? padT : baseY, 0, above ? baseY : H - padB);
+    gradient.addColorStop(0, colorTop);
+    gradient.addColorStop(1, colorBottom);
+    ctx.fillStyle = gradient;
+    ctx.fill();
+    buildPath();
+    ctx.strokeStyle = above ? "#0ecb81" : "#f6465d";
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.restore();
+  };
 
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(padL, baseY, plotW, H - baseY);
-  ctx.clip();
-  buildPath();
-  ctx.lineTo(padL + (points.length - 1) * stepX, baseY);
-  ctx.lineTo(padL, baseY);
-  ctx.closePath();
-  const botGrad = ctx.createLinearGradient(0, baseY, 0, H - padB);
-  botGrad.addColorStop(0, "rgba(246, 70, 93, 0.01)");
-  botGrad.addColorStop(1, "rgba(246, 70, 93, 0.25)");
-  ctx.fillStyle = botGrad;
-  ctx.fill();
-  buildPath();
-  ctx.strokeStyle = "#f6465d";
-  ctx.lineWidth = 1.8;
-  ctx.stroke();
-  ctx.restore();
+  fillHalf(true, "rgba(14, 203, 129, 0.24)", "rgba(14, 203, 129, 0.01)");
+  fillHalf(false, "rgba(246, 70, 93, 0.01)", "rgba(246, 70, 93, 0.24)");
 
-  const activeColor = currentPrice >= baseline ? "#0ecb81" : "#f6465d";
-  const lastX = padL + (points.length - 1) * stepX;
-  const lastY = yOf(currentPrice);
+  const activeColor = lastPrice >= baseline ? "#0ecb81" : "#f6465d";
+  const lastX = xOf(points.length - 1);
+  const lastY = Math.max(padT, Math.min(H - padB, yOf(lastPrice)));
   ctx.beginPath();
   ctx.arc(lastX, lastY, 3.5, 0, Math.PI * 2);
   ctx.fillStyle = activeColor;
   ctx.fill();
 
   ctx.fillStyle = activeColor;
-  ctx.fillRect(W - padR + 2, lastY - 9, 62, 18);
+  ctx.fillRect(W - padR + 2, Math.max(padT, Math.min(H - padB - 18, lastY - 9)), 62, 18);
   ctx.fillStyle = "#fff";
   ctx.font = "bold 10px 'JetBrains Mono', monospace";
-  ctx.fillText(currentPrice.toFixed(2), W - padR + 8, lastY + 3);
-
+  ctx.textAlign = "left";
+  ctx.fillText(lastPrice.toFixed(2), W - padR + 7, Math.max(padT + 12, Math.min(H - padB - 5, lastY + 3)));
   ctx.restore();
 }
 
