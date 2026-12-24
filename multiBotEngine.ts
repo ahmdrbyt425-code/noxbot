@@ -187,6 +187,56 @@ async function fetchRaydiumFallbackPools(): Promise<MarketPool[]> {
   return pools.sort((a, b) => b.liquidity - a.liquidity);
 }
 
+async function fetchDexScreenerFallbackPools(): Promise<MarketPool[]> {
+  const profilesResponse = await fetch("https://api.dexscreener.com/token-profiles/latest/v1", {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!profilesResponse.ok) throw new Error("DexScreener profiles HTTP " + profilesResponse.status);
+  const profiles = await profilesResponse.json();
+  const addresses = [...new Set((Array.isArray(profiles) ? profiles : [])
+    .filter((item: any) => item?.chainId === "solana" && typeof item?.tokenAddress === "string")
+    .map((item: any) => item.tokenAddress)
+    .filter((address: string) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)))]
+    .slice(0, 30);
+  if (!addresses.length) return [];
+
+  const pairsResponse = await fetch("https://api.dexscreener.com/tokens/v1/solana/" + addresses.join(","), {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(12000)
+  });
+  if (!pairsResponse.ok) throw new Error("DexScreener token pairs HTTP " + pairsResponse.status);
+  const pairs = await pairsResponse.json();
+  const bestByToken = new Map<string, MarketPool>();
+  for (const pair of Array.isArray(pairs) ? pairs : []) {
+    const address = String(pair?.baseToken?.address || "");
+    const price = numeric(pair?.priceUsd);
+    const liquidity = numeric(pair?.liquidity?.usd);
+    const volume24h = numeric(pair?.volume?.h24);
+    const volume1h = numeric(pair?.volume?.h1) || volume24h / 24;
+    if (pair?.chainId !== "solana" || !addresses.includes(address) || price <= 0 || liquidity < 25000) continue;
+    const created = numeric(pair?.pairCreatedAt);
+    const candidate: MarketPool = {
+      name: String(pair?.baseToken?.symbol || pair?.baseToken?.name || address).slice(0, 100),
+      address,
+      price,
+      change1h: numeric(pair?.priceChange?.h1),
+      change6h: numeric(pair?.priceChange?.h6),
+      change24h: numeric(pair?.priceChange?.h24),
+      volume1h,
+      volume24h,
+      liquidity,
+      createdAt: created > 0 ? new Date(created).toISOString() : null,
+      ageHours: created > 0 ? Math.max(0, (Date.now() - created) / 3600000) : null
+    };
+    const previous = bestByToken.get(address);
+    if (!previous || candidate.liquidity > previous.liquidity) bestByToken.set(address, candidate);
+  }
+  return [...bestByToken.values()]
+    .filter(pool => pool.volume24h >= 25000)
+    .sort((a, b) => b.volume1h / Math.max(1, b.liquidity) - a.volume1h / Math.max(1, a.liquidity));
+}
+
 async function fetchTrendingPools(): Promise<MarketPool[]> {
   if (Date.now() - cacheUpdatedAt < 60000 && cachedPools.length) return cachedPools;
   if (scanInFlight) return await scanInFlight;
@@ -220,9 +270,23 @@ async function fetchTrendingPools(): Promise<MarketPool[]> {
         }
         throw new Error("Raydium returned no qualifying pools.");
       } catch (fallbackError) {
-        scanRetryAfter = Date.now() + 60000;
-        const reason = fallbackError instanceof Error ? fallbackError.message : "Raydium fallback failed";
-        throw new Error(`${lastScannerError}; ${reason}`);
+        const raydiumError = fallbackError instanceof Error ? fallbackError.message : "Raydium fallback failed";
+        try {
+          const dexFallback = await fetchDexScreenerFallbackPools();
+          if (dexFallback.length) {
+            cachedPools = dexFallback;
+            cacheUpdatedAt = Date.now();
+            scanRetryAfter = 0;
+            scannerProvider = "DexScreener fallback";
+            scannerFallbackReason = lastScannerError + "; " + raydiumError;
+            return dexFallback;
+          }
+          throw new Error("DexScreener returned no qualifying Solana tokens.");
+        } catch (dexError) {
+          scanRetryAfter = Date.now() + 60000;
+          const dexReason = dexError instanceof Error ? dexError.message : "DexScreener fallback failed";
+          throw new Error(lastScannerError + "; " + raydiumError + "; " + dexReason);
+        }
       }
     }
   })();
