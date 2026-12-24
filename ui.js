@@ -1785,10 +1785,15 @@ cvsCandle.addEventListener("mouseleave", () => {
 
 function syncCanvasSize(canvas, defaultH) {
   const dpr = window.devicePixelRatio || 1;
-  const W = canvas.clientWidth, H = canvas.clientHeight || defaultH;
+  // A first animation frame can run before grid layout has measured the canvas.
+  // Use the parent width (then a safe fallback) instead of leaving a zero-sized bitmap.
+  const measuredWidth = canvas.clientWidth || canvas.parentElement?.clientWidth || 640;
+  const measuredHeight = canvas.clientHeight || defaultH || 185;
+  const W = Math.max(1, measuredWidth);
+  const H = Math.max(1, measuredHeight);
   if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
-    canvas.width = W * dpr;
-    canvas.height = H * dpr;
+    canvas.width = Math.round(W * dpr);
+    canvas.height = Math.round(H * dpr);
   }
   return { W, H, dpr };
 }
