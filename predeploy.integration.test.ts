@@ -69,6 +69,7 @@ Deno.test({
       for (const [path, init] of [
         ["/api/admin/verify", { method: "GET" }],
         ["/api/wallet-check", { method: "GET" }],
+        ["/api/admin/provider-check", { method: "GET" }],
         ["/api/control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "TOGGLE_PAUSE" }) }],
       ] as Array<[string, RequestInit]>) {
         const response = await fetch(`${base}${path}`, init);
