@@ -2069,6 +2069,24 @@ export async function startCollectiveServer(port = PORT) {
       if (req.method === "GET" && url.pathname === "/account") {
         return new Response(CUSTOMER_PAGE, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-content-type-options": "nosniff" } });
       }
+      if (req.method === "GET" && url.pathname === "/api/health") {
+        try {
+          await sql`SELECT 1 AS ready`;
+          await connection.getVersion();
+          return json({
+            ok: true,
+            service: "noxbot-collective",
+            database: "connected",
+            rpc: "connected",
+            poolWallet: botWallet,
+            depositsEnabled: DEPOSITS_ENABLED,
+            withdrawalsEnabled: WITHDRAWALS_ENABLED,
+            tradingEnabled: TRADING_ENABLED,
+          });
+        } catch {
+          return json({ ok: false, service: "noxbot-collective", database: "unknown", rpc: "unknown" }, 503);
+        }
+      }
       if (req.method === "GET" && url.pathname === "/api/pool-info") return json(await poolInfo());
       if (req.method === "GET" && url.pathname === "/api/bots/public-settings") {
         return json(await readGlobalBotSettings());
