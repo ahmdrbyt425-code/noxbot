@@ -163,6 +163,14 @@ Deno.test({
       if (report.configuration?.liveStateStoreReady !== false) {
         throw new Error("Live trading must fail closed when durable state storage is unavailable");
       }
+      const reconcileUnavailable = await fetch(`${base}/api/admin/reconcile-live-state`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-admin-pass": "noxbot-predeploy-only" },
+        body: "{}"
+      });
+      if (reconcileUnavailable.status !== 503) {
+        throw new Error("Wallet reconciliation must fail closed without the durable state database");
+      }
       if (!Array.isArray(report.clientErrors) || !report.clientErrors.some((event: Record<string, unknown>) => String(event.message || "").startsWith("predeploy browser probe"))) {
         throw new Error("Admin diagnostics did not include the browser error probe");
       }
