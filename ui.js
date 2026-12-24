@@ -1606,7 +1606,7 @@ saveCfgBtn.onclick = () => sendCmd("UPDATE_CFG", {
 });
 
 /* 5. ULTRA-FAST COINBASE WEBSOCKET + SERVER RAM SYNC RENDERER */
-let latestData = null, liveWsPrice = 0, prevPrice = 0, hoverLineX = -1, hoverCandleX = -1, hoverCandleY = -1, chartDirty = true, isFetching = false;
+let latestData = null, liveWsPrice = 0, liveWsPriceAt = 0, prevPrice = 0, hoverLineX = -1, hoverCandleX = -1, hoverCandleY = -1, chartDirty = true, isFetching = false;
 const liveTickHistory = [];
 const MAX_TICKS = 260;
 
@@ -1662,6 +1662,7 @@ function connectLiveStream() {
           if (p > 0) {
             prevPrice = liveWsPrice || p;
             liveWsPrice = p;
+            liveWsPriceAt = Date.now();
             pushLiveTick(p);
             pV.innerText = "$" + p.toFixed(3);
             pV.style.color = p >= prevPrice ? "#0ecb81" : "#f6465d";
@@ -2161,7 +2162,8 @@ function renderLoop() {
   if (!chartDirty) return;
   chartDirty = false;
 
-  const currentPrice = liveWsPrice || Number(latestData?.lastPrice || 0);
+  const browserStreamFresh = liveWsPrice > 0 && Date.now() - liveWsPriceAt < 8000;
+  const currentPrice = browserStreamFresh ? liveWsPrice : Number(latestData?.lastPrice || 0);
   if (!liveWsPrice && currentPrice > 0) pV.innerText = "$" + currentPrice.toFixed(3);
 
   if (latestData) {
@@ -2183,7 +2185,8 @@ function renderLoop() {
     }
   }
 
-  if (currentPrice > 0) drawBaselineChart(currentPrice);
+  // Always paint the baseline from available ticks/candles, even while the live price is warming up.
+  drawBaselineChart(currentPrice);
   drawCandlestickChart(currentPrice);
 }
 requestAnimationFrame(renderLoop);
@@ -2197,12 +2200,18 @@ async function ref() {
     const r = await fetch(`/api/status?tf=${tfParam}`, { headers, cache: "no-store", signal: AbortSignal.timeout(5000) });
     if (!r.ok) throw new Error("API status HTTP " + r.status);
     const d = await r.json();
-    latestData = d;
-    const serverPrice = Number(d.lastPrice || 0);
+    // Prefer the server's live tick stream when lastPrice has not been initialized yet.
+    const serverTicksForPrice = Array.isArray(d.ticks) ? d.ticks : [];
+    const lastServerTickPrice = Number(serverTicksForPrice.at(-1)?.price || 0);
+    const lastZeroCandlePrice = Number(d.zeroSecCandles?.at(-1)?.close || 0);
+    const lastCandlePrice = Number(d.candles?.at(-1)?.close || 0);
+    const serverPrice = [Number(d.lastPrice || 0), lastServerTickPrice, lastZeroCandlePrice, lastCandlePrice]
+      .find(value => Number.isFinite(value) && value > 0) || 0;
+    latestData = { ...d, lastPrice: serverPrice };
     if (Number.isFinite(serverPrice) && serverPrice > 0) {
       pV.innerText = "$" + serverPrice.toFixed(3);
       pV.style.color = "#38bdf8";
-    } else if (!liveWsPrice) {
+    } else if (!(liveWsPrice > 0 && Date.now() - liveWsPriceAt < 8000)) {
       pV.innerText = "السعر غير متاح";
     }
     const closes = Array.isArray(d.candles)
@@ -2238,7 +2247,7 @@ async function ref() {
         liveTickHistory.push(...serverTicks.slice(-MAX_TICKS));
       }
     }
-    if (!liveTickHistory.length && serverPrice > 0) pushLiveTick(serverPrice);
+    if (serverPrice > 0 && (!liveTickHistory.length || Date.now() - Number(liveTickHistory.at(-1)?.time || 0) > 8000)) pushLiveTick(serverPrice);
     chartDirty = true;
 
     bdg.innerText = d.liveTradingEnabled === true && !d.paused ? "🟢 المحرك الحقيقي يعمل" : "🎮 التداول التجريبي في منطقة العميل";
