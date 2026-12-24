@@ -635,7 +635,7 @@ const statsGrid = el("div", "pro-stats-grid");
 
 const mkMiniCard = (label, color = "var(--text-primary)") => {
   const card = el("div", "pro-mini-card");
-  const val = el("div", "pro-mini-val", "-");
+  const val = el("div", "pro-mini-val", "جارٍ الاتصال...");
   val.style.color = color;
   card.append(el("div", "pro-mini-label", label), val);
   statsGrid.append(card);
@@ -1871,12 +1871,21 @@ function drawBaselineChart(currentPrice) {
 /* Draw Bottom Chart: Zoomable & Pannable TradingView Pro Style Candlesticks */
 function drawCandlestickChart(currentPrice) {
   let fullPool = [];
-  if (selectedTimeframe === 0) {
+  if (selectedTimeframe === 0 && zeroSecCandles.length) {
     fullPool = zeroSecCandles.slice(-200);
   } else if (latestData?.candles?.length) {
     fullPool = latestData.candles.slice(-200);
+  } else if (zeroSecCandles.length) {
+    fullPool = zeroSecCandles.slice(-200);
   }
-  if (!fullPool.length) return;
+  if (!fullPool.length) {
+    const { W, H, dpr } = syncCanvasSize(cvsCandle, 265);
+    const emptyCtx = cvsCandle.getContext("2d");
+    emptyCtx.save(); emptyCtx.scale(dpr, dpr); emptyCtx.clearRect(0, 0, W, H);
+    emptyCtx.fillStyle = "#94a3b8"; emptyCtx.font = "12px sans-serif";
+    emptyCtx.textAlign = "center"; emptyCtx.fillText("جارٍ تحميل بيانات الشموع من الخادم...", W / 2, H / 2);
+    emptyCtx.restore(); return;
+  }
 
   const updatedPool = fullPool.map((c, i) =>
     i === fullPool.length - 1 && currentPrice > 0
@@ -2156,28 +2165,47 @@ async function ref() {
     if (!r.ok) throw new Error("API status HTTP " + r.status);
     const d = await r.json();
     latestData = d;
-    if (Number(d.lastPrice) > 0) pV.innerText = "$" + Number(d.lastPrice).toFixed(3);
-    if (Number.isFinite(Number(d.rsi))) {
-      rsiV.innerText = Number(d.rsi).toFixed(1);
-      rsiV.style.color = Number(d.rsi) <= 32 ? "#0ecb81" : Number(d.rsi) >= 68 ? "#f6465d" : "#fbbf24";
+    const serverPrice = Number(d.lastPrice || 0);
+    if (Number.isFinite(serverPrice) && serverPrice > 0) {
+      pV.innerText = "$" + serverPrice.toFixed(3);
+      pV.style.color = "#38bdf8";
+    } else if (!liveWsPrice) {
+      pV.innerText = "السعر غير متاح";
     }
-    const closes = Array.isArray(d.candles) ? d.candles.map(c => Number(c.close)).filter(v => Number.isFinite(v) && v > 0) : [];
-    if (closes.length >= 21) {
-      const e9 = calcEMA(closes, 9).at(-1), e21 = calcEMA(closes, 21).at(-1);
+    const closes = Array.isArray(d.candles)
+      ? d.candles.map(c => Number(c.close)).filter(v => Number.isFinite(v) && v > 0)
+      : [];
+    const apiRsi = Number(d.rsi);
+    const derivedRsi = calcInstantRSI(closes, 14);
+    const displayRsi = Number.isFinite(apiRsi) && apiRsi >= 0 && apiRsi <= 100
+      ? apiRsi : derivedRsi;
+    rsiV.innerText = displayRsi === null ? "تجميع البيانات..." : displayRsi.toFixed(1);
+    if (displayRsi !== null) rsiV.style.color = displayRsi <= 32 ? "#0ecb81" : displayRsi >= 68 ? "#f6465d" : "#fbbf24";
+    const e9 = Number(d.ema9) > 0 ? Number(d.ema9) : (closes.length >= 9 ? calcEMA(closes, 9).at(-1) : 0);
+    const e21 = Number(d.ema21) > 0 ? Number(d.ema21) : (closes.length >= 21 ? calcEMA(closes, 21).at(-1) : 0);
+    if (e9 > 0 && e21 > 0) {
       trendV.innerText = e9 >= e21 ? "صاعد ▲" : "هابط ▼";
       trendV.style.color = e9 >= e21 ? "#0ecb81" : "#f6465d";
+    } else {
+      trendV.innerText = "تجميع 21 شمعة...";
     }
 
-    // Restore 0s Candles & Live Ticks from Server RAM immediately upon page reload
-    if (Array.isArray(d.zeroSecCandles) && d.zeroSecCandles.length > zeroSecCandles.length) {
+    // Merge the server RAM feed with the browser stream so a blocked browser socket
+    // cannot leave the chart and instant indicators frozen.
+    if (Array.isArray(d.zeroSecCandles) && d.zeroSecCandles.length && (!zeroSecCandles.length || Number(d.zeroSecCandles.at(-1)?.time) >= Number(zeroSecCandles.at(-1)?.time))) {
       zeroSecCandles.length = 0;
       zeroSecCandles.push(...d.zeroSecCandles);
     }
-    if (Array.isArray(d.ticks) && d.ticks.length > liveTickHistory.length) {
-      liveTickHistory.length = 0;
-      liveTickHistory.push(...d.ticks);
+    if (Array.isArray(d.ticks) && d.ticks.length) {
+      const serverTicks = d.ticks.filter(t => Number(t?.price) > 0 && Number(t?.time) > 0);
+      const localLast = Number(liveTickHistory.at(-1)?.time || 0);
+      const serverLast = Number(serverTicks.at(-1)?.time || 0);
+      if (!liveTickHistory.length || serverLast > localLast + 1000) {
+        liveTickHistory.length = 0;
+        liveTickHistory.push(...serverTicks.slice(-MAX_TICKS));
+      }
     }
-    if (!liveTickHistory.length && d.lastPrice > 0) pushLiveTick(Number(d.lastPrice));
+    if (!liveTickHistory.length && serverPrice > 0) pushLiveTick(serverPrice);
     chartDirty = true;
 
     bdg.innerText = d.liveTradingEnabled === true && !d.paused ? "🟢 المحرك الحقيقي يعمل" : "🎮 التداول التجريبي في منطقة العميل";
@@ -2199,7 +2227,7 @@ async function ref() {
     isFetching = false;
   }
 }
-setInterval(ref, 1000);
+setInterval(ref, 1500);
 ref();
 
 
