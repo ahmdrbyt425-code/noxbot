@@ -59,17 +59,18 @@ const botKeypair = Keypair.fromSecretKey(secretKey);
 const botWallet = botKeypair.publicKey.toBase58();
 const EXPECTED_POOL_WALLET = "D9qydTe5mRQv2jHRYs313vcWLGnCtVb4qPT6pubBK6ww";
 if (botWallet !== EXPECTED_POOL_WALLET) throw new Error("مفتاح الصندوق لا يطابق العنوان المعتمد؛ أوقفنا الخدمة لحماية الأموال.");
-const PLATFORM_FEE_WALLET = env("PLATFORM_FEE_WALLET");
+// The platform fee may be retained in the pool wallet itself. Ledger ownership is
+// tracked separately from customer principal; no self-transfer is sent on Solana.
+const PLATFORM_FEE_WALLET = env("PLATFORM_FEE_WALLET") || botWallet;
 let feeWalletPublicKey: PublicKey | null = null;
 try {
-  const candidate = new PublicKey(PLATFORM_FEE_WALLET);
-  if (candidate.toBase58() !== botWallet) feeWalletPublicKey = candidate;
+  feeWalletPublicKey = new PublicKey(PLATFORM_FEE_WALLET);
 } catch {
   feeWalletPublicKey = null;
 }
 const WITHDRAWALS_ENABLED = env("COLLECTIVE_WITHDRAWALS_ENABLED") === "true" && Boolean(feeWalletPublicKey);
 if (env("COLLECTIVE_WITHDRAWALS_ENABLED") === "true" && !feeWalletPublicKey) {
-  console.warn("Collective withdrawals remain disabled: PLATFORM_FEE_WALLET must be a valid address separate from the pool wallet.");
+  console.warn("Collective withdrawals remain disabled: PLATFORM_FEE_WALLET must be a valid Solana address.");
 }
 
 const sql = postgres(DATABASE_URL, { ssl: "require", max: 8, idle_timeout: 20 });
@@ -1553,7 +1554,8 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
 
   // Build a same-size transaction to quote the exact network fee before reserving the user's funds.
   const latest = await connection.getLatestBlockhash("finalized");
-  if (!feeWalletPublicKey) throw new Error("محفظة رسوم المنصة المنفصلة غير مضبوطة؛ السحب مغلق لحماية الأموال.");
+  if (!feeWalletPublicKey) throw new Error("عنوان محفظة الاحتفاظ برسوم المنصة غير صالح؛ السحب مغلق لحماية الأموال.");
+  const feeWalletIsPoolWallet = feeWalletPublicKey.equals(botKeypair.publicKey);
   if (wallet === feeWalletPublicKey.toBase58()) throw new Error("لا يمكن السحب إلى محفظة رسوم المنصة.");
   const feeWalletAccount = await connection.getAccountInfo(feeWalletPublicKey, "finalized");
   if (feeWalletAccount && !feeWalletAccount.owner.equals(SystemProgram.programId)) {
@@ -1564,8 +1566,10 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
     recentBlockhash: latest.blockhash,
   }).add(
     SystemProgram.transfer({ fromPubkey: botKeypair.publicKey, toPubkey: new PublicKey(wallet), lamports: 1 }),
-    SystemProgram.transfer({ fromPubkey: botKeypair.publicKey, toPubkey: feeWalletPublicKey, lamports: 1 }),
   );
+  if (!feeWalletIsPoolWallet) {
+    quoteTx.add(SystemProgram.transfer({ fromPubkey: botKeypair.publicKey, toPubkey: feeWalletPublicKey, lamports: 1 }));
+  }
   const feeQuote = await connection.getFeeForMessage(quoteTx.compileMessage(), "finalized");
   if (feeQuote.value === null) throw new Error("تعذر تقدير رسوم شبكة Solana؛ لم يتم خصم أي رصيد.");
   if (grossLamports > BigInt(Number.MAX_SAFE_INTEGER)) throw new Error('مبلغ السحب أكبر من الحد الآمن لمعالجة معاملات Solana.');
@@ -1605,12 +1609,16 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
       toPubkey: new PublicKey(wallet),
       lamports: Number(feePlan.netLamports),
     }),
-    SystemProgram.transfer({
+  );
+  // If fees stay in the pool wallet, they are retained by not transferring them
+  // out. The bonus sub-ledger below makes their platform ownership explicit.
+  if (!feeWalletIsPoolWallet) {
+    tx.add(SystemProgram.transfer({
       fromPubkey: botKeypair.publicKey,
       toPubkey: feeWalletPublicKey,
       lamports: Number(feePlan.platformFeeLamports),
-    }),
-  );
+    }));
+  }
   tx.sign(botKeypair);
   const expectedSignature = bs58.encode(tx.signature!);
   await sql`
@@ -1648,7 +1656,7 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
     ix.parsed.info?.destination === wallet &&
     BigInt(String(ix.parsed.info?.lamports ?? "0")) === feePlan.netLamports
   );
-  const confirmedFeeTransfer = confirmedInstructions.some((ix: any) =>
+  const confirmedFeeTransfer = feeWalletIsPoolWallet || confirmedInstructions.some((ix: any) =>
     ix.program === "system" && ix.parsed?.type === "transfer" &&
     ix.parsed.info?.source === botWallet &&
     ix.parsed.info?.destination === feeWalletPublicKey!.toBase58() &&
@@ -1661,7 +1669,8 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
   const actualFee = BigInt(confirmedTx.meta.fee);
   await sql.begin(async db => {
     // Network-fee variance is absorbed by the pool's SOL reserve.
-    // The platform fee is transferred separately; never debit a participant a second time.
+    // The platform fee remains in the configured fee wallet (which may be the pool wallet);
+    // never debit a participant a second time.
     await db`
       UPDATE pool_participants
       SET total_withdrawn_lamports = total_withdrawn_lamports + ${grossLamports.toString()},
@@ -1689,27 +1698,33 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
     await db`
       INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
       VALUES (${feeWalletPublicKey!.toBase58()}, 'withdrawal_fee', ${feePlan.platformFeeLamports.toString()},
-        ${"withdrawal-fee:" + withdrawalId}, ${db.json({ signature, fromWallet: botWallet, customerWallet: wallet, retainedInSeparateFeeWallet: true })})
+        ${"withdrawal-fee:" + withdrawalId}, ${db.json({ signature, fromWallet: botWallet, customerWallet: wallet,
+          retainedInPoolWallet: feeWalletIsPoolWallet, retainedInSeparateFeeWallet: !feeWalletIsPoolWallet })})
     `;
-    // The fee principal is platform-owned and remains in the separate fee wallet.
-    // It is attributed to this customer but is not available to trade or withdraw until separately funded into the pool.
+    // The fee principal is always platform-owned and never becomes customer principal.
+    // When retained in the pool wallet it is immediately available to the bonus sub-ledger;
+    // with a separate fee wallet it stays held for review until actually funded into the pool.
     await db`
       INSERT INTO pool_bonus_contributions(
         contribution_id, withdrawal_id, customer_wallet, principal_lamports,
         available_lamports, status
       ) VALUES (
         ${withdrawalId}, ${withdrawalId}, ${wallet},
-        ${feePlan.platformFeeLamports.toString()}, 0, 'needs_review'
+        ${feePlan.platformFeeLamports.toString()},
+        ${feeWalletIsPoolWallet ? feePlan.platformFeeLamports.toString() : "0"},
+        ${feeWalletIsPoolWallet ? "available" : "needs_review"}
       )
     `;
     await db`
       INSERT INTO pool_bonus_accounts(
         customer_wallet, total_contributed_lamports, available_lamports, withdrawal_count
       ) VALUES (
-        ${wallet}, ${feePlan.platformFeeLamports.toString()}, 0, 1
+        ${wallet}, ${feePlan.platformFeeLamports.toString()},
+        ${feeWalletIsPoolWallet ? feePlan.platformFeeLamports.toString() : "0"}, 1
       )
       ON CONFLICT(customer_wallet) DO UPDATE SET
         total_contributed_lamports = pool_bonus_accounts.total_contributed_lamports + EXCLUDED.total_contributed_lamports,
+        available_lamports = pool_bonus_accounts.available_lamports + EXCLUDED.available_lamports,
         withdrawal_count = pool_bonus_accounts.withdrawal_count + 1,
         updated_at = NOW()
     `;
@@ -1719,7 +1734,8 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
         ${"bonus-principal:" + withdrawalId},
         ${db.json({ contributionId: withdrawalId, withdrawalId, customerWallet: wallet,
           ownership: "platform", customerEntitlement: "attributed_realized_profit_only",
-          principalWithdrawableByCustomer: false, heldInSeparateFeeWallet: true })})
+          principalWithdrawableByCustomer: false, heldInPoolWallet: feeWalletIsPoolWallet,
+          heldInSeparateFeeWallet: !feeWalletIsPoolWallet })})
     `;
     await db`
       INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)

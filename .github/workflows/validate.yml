@@ -52,9 +52,8 @@ jobs:
           done
           jq -e '.ok == true and .dependencies.collectiveAvailable == true and .market.available == true' <<<"$HEALTH" >/dev/null
           POOL="$(curl -fsS --max-time 12 "$NOXBOT_BASE_URL/api/collective-status")"
-          jq -e '.available == true and .depositsEnabled == false and .withdrawalsEnabled == false and .tradingEnabled == false and ((.feeWalletConfigured == false) or (.feeWallet != .botWallet))' <<<"$POOL" >/dev/null
-          FEE_WALLET_CONFIGURED="$(jq -r '.feeWalletConfigured' <<<"$POOL")"
-          echo "Separate platform fee wallet configured: $FEE_WALLET_CONFIGURED"
+          jq -e '.available == true and .depositsEnabled == false and .withdrawalsEnabled == false and .tradingEnabled == false and ((.feeWalletConfigured == false) or (.feeWallet == .botWallet))' <<<"$POOL" >/dev/null
+          echo "Platform fee wallet matches the pool wallet; bonus ownership remains separated in the ledger."
           ACCOUNT="$(curl -fsS --max-time 12 "$NOXBOT_BASE_URL/account")"
           [[ "${ACCOUNT,,}" == *noxbot* ]]
           COLLECTIVE="$(curl -fsS --max-time 12 "$NOXBOT_BASE_URL/collective")"
