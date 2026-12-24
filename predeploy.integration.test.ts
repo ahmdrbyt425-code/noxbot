@@ -127,6 +127,7 @@ Deno.test({
         ["/api/admin/verify", { method: "GET" }],
         ["/api/wallet-check", { method: "GET" }],
         ["/api/admin/provider-check", { method: "GET" }],
+        ["/api/admin/reconcile-live-state", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }],
         ["/api/bots/admin/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ enabledBots: [] }) }],
         ["/api/control", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "TOGGLE_PAUSE" }) }],
       ] as Array<[string, RequestInit]>) {
