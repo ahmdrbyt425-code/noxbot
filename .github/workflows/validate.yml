@@ -60,6 +60,7 @@ jobs:
           STATUS="$(curl -fsS --max-time 12 "$NOXBOT_BASE_URL/api/status")"
           jq -e 'has("cfg") == false and has("usdcBalance") == false and has("solBalance") == false and has("liveTradingEnabled") == false' <<<"$STATUS" >/dev/null
           echo "Production health, market feed, customer/pool pages, privacy and disabled money gates verified."
+          node production-browser-smoke.mjs
       - name: Check embedded customer and collective page scripts
         run: |
           deno eval --allow-write=/tmp --allow-run=node '
