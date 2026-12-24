@@ -40,6 +40,9 @@ try {
   if (!owner?.ok()) throw new Error("Production owner page returned HTTP " + owner?.status());
   await page.waitForSelector("#loginBtn", { timeout: 15000 });
   await page.waitForSelector("#pass", { timeout: 10000 });
+  if (await page.locator("#providerCheck").count() !== 1 || await page.locator("#reconcileLiveState").count() !== 1) {
+    throw new Error("Owner diagnostic controls are missing from the production page");
+  }
   if (pageErrors.length) throw new Error("Owner page browser errors: " + pageErrors.join(" | "));
 
   console.log(JSON.stringify({
