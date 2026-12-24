@@ -124,6 +124,8 @@ let marketTickCount = 0;
 let lastMarketTickAt = 0;
 let lastMarketTickSource = "unavailable";
 let lastMarketTickError = "";
+const clientDiagnosticReports: Array<Record<string, unknown>> = [];
+const clientDiagnosticRateLimits = new Map<string, number[]>();
 
 function startOfUtcDay(ts: number): number {
   const d = new Date(ts);
@@ -1328,6 +1330,43 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     }, { headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
   }
 
+  if (url.pathname === "/api/diagnostics/client" && req.method === "POST") {
+    const ip = (req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for") || "unknown").split(",")[0].trim().slice(0, 80);
+    const now = Date.now();
+    const recent = (clientDiagnosticRateLimits.get(ip) || []).filter(time => now - time < 60_000);
+    if (recent.length >= 20) return Response.json({ error: "Diagnostic rate limit reached." }, { status: 429, headers: { "Cache-Control": "no-store" } });
+    const rawBody = await req.text();
+    if (new TextEncoder().encode(rawBody).byteLength > 12_000) return Response.json({ error: "Diagnostic payload too large." }, { status: 413, headers: { "Cache-Control": "no-store" } });
+    let payload: { events?: unknown[] };
+    try { payload = JSON.parse(rawBody); } catch { return Response.json({ error: "Invalid diagnostic payload." }, { status: 400, headers: { "Cache-Control": "no-store" } }); }
+    const allowedKinds = new Set(["javascript-error", "unhandled-rejection", "api-failure", "api-http-error", "websocket-error", "health-check-failed", "status-check-failed"]);
+    const accepted: Record<string, unknown>[] = [];
+    for (const item of (Array.isArray(payload?.events) ? payload.events : []).slice(-20)) {
+      if (!item || typeof item !== "object") continue;
+      const event = item as Record<string, unknown>;
+      const kind = String(event.kind || "");
+      if (!allowedKinds.has(kind)) continue;
+      const message = String(event.message || "").replace(/(authorization|x-admin-pass|api[_-]?key|private[_-]?key|token|secret)\s*[:=]\s*[^\s,;]+/gi, "$1=[redacted]").replace(/https?:\/\/[^\s?]+\?[^\s]+/gi, "[url-redacted]").slice(0, 240);
+      accepted.push({
+        at: typeof event.at === "string" ? event.at.slice(0, 40) : new Date(now).toISOString(),
+        kind,
+        message,
+        source: typeof event.source === "string" ? event.source.split("/").pop()?.slice(0, 80) : undefined,
+        path: typeof event.path === "string" && event.path.startsWith("/api/") ? event.path.slice(0, 100) : undefined,
+        status: Number.isFinite(Number(event.status)) ? Number(event.status) : undefined,
+        line: Number.isFinite(Number(event.line)) ? Number(event.line) : undefined,
+        durationMs: Number.isFinite(Number(event.durationMs)) ? Number(event.durationMs) : undefined,
+        host: typeof event.host === "string" ? event.host.slice(0, 100) : undefined,
+        code: Number.isFinite(Number(event.code)) ? Number(event.code) : undefined
+      });
+    }
+    recent.push(now);
+    clientDiagnosticRateLimits.set(ip, recent);
+    clientDiagnosticReports.push(...accepted);
+    if (clientDiagnosticReports.length > 100) clientDiagnosticReports.splice(0, clientDiagnosticReports.length - 100);
+    return Response.json({ ok: true, accepted: accepted.length }, { status: 202, headers: { "Cache-Control": "no-store" } });
+  }
+
   if (url.pathname === "/api/admin/diagnostics" && req.method === "GET") {
     if (!isAuthorized(req)) return Response.json({ error: "Admin authentication required." }, { status: 401, headers: { "Cache-Control": "no-store" } });
     const now = Date.now();
@@ -1335,7 +1374,8 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       ok: true,
       capturedAt: new Date(now).toISOString(),
       server: { uptimeMs: now - SERVER_STARTED_AT, lastPriceAvailable: lastPrice > 0, marketTickCount, lastMarketTickAt: lastMarketTickAt || null, lastMarketTickSource, lastMarketTickError: lastMarketTickError || null, websocketConnected: wsConnected, tickBufferSize: tickSeries.length, candleBufferSize: zeroSecSeries.length },
-      configuration: { jupiterApiKeyConfigured: Boolean(JUPITER_API_KEY), walletConfigured: Boolean(PRIVATE_KEY), adminPasswordConfigured: Boolean(ADMIN_PASS), liveTradingEnabled: LIVE_TRADING_ENABLED, collectiveServiceConfigured: Boolean(COLLECTIVE_SERVICE_HOSTPORT) }
+      configuration: { jupiterApiKeyConfigured: Boolean(JUPITER_API_KEY), walletConfigured: Boolean(PRIVATE_KEY), adminPasswordConfigured: Boolean(ADMIN_PASS), liveTradingEnabled: LIVE_TRADING_ENABLED, collectiveServiceConfigured: Boolean(COLLECTIVE_SERVICE_HOSTPORT) },
+      clientErrors: clientDiagnosticReports.slice(-40)
     }, { headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
   }
 
