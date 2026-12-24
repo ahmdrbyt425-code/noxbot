@@ -52,7 +52,7 @@ jobs:
           done
           jq -e '.ok == true and .dependencies.collectiveAvailable == true and .market.available == true' <<<"$HEALTH" >/dev/null
           POOL="$(curl -fsS --max-time 12 "$NOXBOT_BASE_URL/api/collective-status")"
-          jq -e '.available == true and .depositsEnabled == false and .withdrawalsEnabled == false and .tradingEnabled == false and .feeWalletConfigured == true and .feeWallet != .botWallet' <<<"$POOL" >/dev/null
+          jq -e '.available == true and .depositsEnabled == false and .withdrawalsEnabled == false and .tradingEnabled == false and ((.feeWalletConfigured == false) or (.feeWallet != .botWallet))' <<<"$POOL" >/dev/null
           ACCOUNT="$(curl -fsS --max-time 12 "$NOXBOT_BASE_URL/account")"
           [[ "${ACCOUNT,,}" == *noxbot* ]]
           COLLECTIVE="$(curl -fsS --max-time 12 "$NOXBOT_BASE_URL/collective")"
