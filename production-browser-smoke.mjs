@@ -33,6 +33,12 @@ try {
   const collective = await page.goto(base + "/collective", { waitUntil: "domcontentloaded", timeout: 30000 });
   if (!collective?.ok()) throw new Error("Production collective page returned HTTP " + collective?.status());
   await page.waitForSelector("#serviceState", { timeout: 15000 });
+  await page.waitForSelector("#feeWallet", { timeout: 10000 });
+  const poolWalletText = (await page.locator("#poolWallet").textContent() || "").trim();
+  const feeWalletText = (await page.locator("#feeWallet").textContent() || "").trim();
+  if (feeWalletText && feeWalletText !== "غير مضبوط — السحب مغلق" && feeWalletText === poolWalletText) {
+    throw new Error("The platform fee wallet must be distinct from the customer pool wallet");
+  }
   await page.waitForTimeout(500);
   if (pageErrors.length) throw new Error("Collective page browser errors: " + pageErrors.join(" | "));
 
