@@ -96,6 +96,7 @@ let dailyResetAt = startOfUtcDay(Date.now());
 let activeSource = "Jupiter Price V3 (primary)";
 let lastMonitorLogAt = 0;
 let lastMonitorKey = "";
+let jupiterPriceBackoffUntil = 0;
 
 interface Candle { time: number; open: number; high: number; low: number; close: number; }
 interface Marker { time: number; type: "BUY" | "SELL"; price: number; }
@@ -508,7 +509,7 @@ async function reclaimRent(): Promise<{ closed: number; reclaimedSol: number }> 
 
 async function getLivePrice(): Promise<number> {
   // Jupiter Price API V3 is the primary market-price source. The key stays server-side.
-  if (JUPITER_API_KEY) {
+  if (JUPITER_API_KEY && Date.now() >= jupiterPriceBackoffUntil) {
     try {
       const r = await fetch(JUP_PRICE_API, {
         headers: { "x-api-key": JUPITER_API_KEY, "Accept": "application/json" },
@@ -518,44 +519,24 @@ async function getLivePrice(): Promise<number> {
         const j = await r.json();
         const p = Number(j?.[SOL_MINT]?.usdPrice || 0);
         if (Number.isFinite(p) && p > 0) {
+          jupiterPriceBackoffUntil = 0;
           activeSource = "Jupiter Price V3";
           return p;
         }
         softLog("jupiter-price-empty", "⚠️ Jupiter Price V3 لم يُرجع سعر SOL صالحاً؛ تجربة مصدر Jupiter البديل.", 30000);
       } else {
-        softLog("jupiter-price-http", `⚠️ Jupiter Price V3 أعاد HTTP ${r.status}؛ سيتم تجربة مصدر بديل.`, 30000);
+        jupiterPriceBackoffUntil = Date.now() + (r.status === 429 ? 15000 : r.status >= 500 ? 10000 : 60000);
+        softLog("jupiter-price-http", `⚠️ Jupiter Price V3 أعاد HTTP ${r.status}؛ سيتم استخدام المصدر الاحتياطي وإعادة المحاولة لاحقًا.`, 60000);
       }
     } catch (error) {
       softLog("jupiter-price-error", `⚠️ تعذر الاتصال بـJupiter Price V3: ${error}`, 30000);
     }
 
-    // Quote-only order (no taker, so no transaction is assembled or sent).
-    // This is a Jupiter-routed SOL/USDC reference price, not a trade.
-    try {
-      const params = new URLSearchParams({
-        inputMint: SOL_MINT,
-        outputMint: USDC_MINT,
-        amount: "1000000000"
-      });
-      const r = await fetch(`${JUP_ORDER_API}?${params.toString()}`, {
-        headers: { "x-api-key": JUPITER_API_KEY, "Accept": "application/json" },
-        signal: AbortSignal.timeout(7000)
-      });
-      if (r.ok) {
-        const quote = await r.json();
-        const p = Number(quote?.outAmount || 0) / 1e6;
-        if (Number.isFinite(p) && p > 0) {
-          activeSource = "Jupiter V2 Quote";
-          return p;
-        }
-      } else {
-        softLog("jupiter-quote-http", `⚠️ Jupiter V2 Quote أعاد HTTP ${r.status}؛ سيتم تجربة مصدر احتياطي.`, 30000);
-      }
-    } catch (error) {
-      softLog("jupiter-quote-error", `⚠️ تعذر جلب تسعير Jupiter V2: ${error}`, 30000);
-    }
-  } else {
+
+  } else if (!JUPITER_API_KEY) {
     softLog("jupiter-key-missing", "⚠️ JUPITER_API_KEY غير مضبوط؛ Jupiter ليس متاحاً كمصدر أساسي.", 60000);
+  } else {
+    softLog("jupiter-price-backoff", "Jupiter مرفوض مؤقتًا؛ يستمر السعر عبر المصدر الاحتياطي.", 60000);
   }
 
   // Coinbase is fallback-only; it must never override a valid Jupiter price.
@@ -1331,6 +1312,8 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       lastPrice,
       entryPrice,
       rsi: currentRSI,
+      ema9: ema9Line[ema9Line.length - 1] || 0,
+      ema21: ema21Line[ema21Line.length - 1] || 0,
       netPnl: totalPnL,
       winRate,
       source: activeSource,
@@ -1344,7 +1327,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       usdcBalance: authed ? usdcBal : undefined,
       solBalance: authed ? solBal : undefined,
       liveTradingEnabled: authed ? LIVE_TRADING_ENABLED : undefined
-    });
+    }, { headers: { "Cache-Control": "no-store" } });
   }
 
   if (url.pathname === "/api/collective-status" && req.method === "GET") {
