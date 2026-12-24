@@ -1554,6 +1554,11 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
   // Build a same-size transaction to quote the exact network fee before reserving the user's funds.
   const latest = await connection.getLatestBlockhash("finalized");
   if (!feeWalletPublicKey) throw new Error("محفظة رسوم المنصة المنفصلة غير مضبوطة؛ السحب مغلق لحماية الأموال.");
+  if (wallet === feeWalletPublicKey.toBase58()) throw new Error("لا يمكن السحب إلى محفظة رسوم المنصة.");
+  const feeWalletAccount = await connection.getAccountInfo(feeWalletPublicKey, "finalized");
+  if (feeWalletAccount && !feeWalletAccount.owner.equals(SystemProgram.programId)) {
+    throw new Error("عنوان محفظة رسوم المنصة ليس محفظة SOL نظامية؛ تم إيقاف السحب.");
+  }
   const quoteTx = new Transaction({
     feePayer: botKeypair.publicKey,
     recentBlockhash: latest.blockhash,
