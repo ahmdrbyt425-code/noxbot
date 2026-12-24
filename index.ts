@@ -93,7 +93,7 @@ let lossCount = 0;
 let consecutiveLosses = 0;
 let dailyPnL = 0;
 let dailyResetAt = startOfUtcDay(Date.now());
-let activeSource = "Coinbase WS";
+let activeSource = "Jupiter Price V3 (primary)";
 let lastMonitorLogAt = 0;
 let lastMonitorKey = "";
 
@@ -507,14 +507,63 @@ async function reclaimRent(): Promise<{ closed: number; reclaimedSol: number }> 
 }
 
 async function getLivePrice(): Promise<number> {
-  // Never trade from a stale WebSocket tick.
+  // Jupiter Price API V3 is the primary market-price source. The key stays server-side.
+  if (JUPITER_API_KEY) {
+    try {
+      const r = await fetch(JUP_PRICE_API, {
+        headers: { "x-api-key": JUPITER_API_KEY, "Accept": "application/json" },
+        signal: AbortSignal.timeout(5000)
+      });
+      if (r.ok) {
+        const j = await r.json();
+        const p = Number(j?.[SOL_MINT]?.usdPrice || 0);
+        if (Number.isFinite(p) && p > 0) {
+          activeSource = "Jupiter Price V3";
+          return p;
+        }
+        softLog("jupiter-price-empty", "⚠️ Jupiter Price V3 لم يُرجع سعر SOL صالحاً؛ تجربة مصدر Jupiter البديل.", 30000);
+      } else {
+        softLog("jupiter-price-http", `⚠️ Jupiter Price V3 أعاد HTTP ${r.status}؛ سيتم تجربة مصدر بديل.`, 30000);
+      }
+    } catch (error) {
+      softLog("jupiter-price-error", `⚠️ تعذر الاتصال بـJupiter Price V3: ${error}`, 30000);
+    }
+
+    // Quote-only order (no taker, so no transaction is assembled or sent).
+    // This is a Jupiter-routed SOL/USDC reference price, not a trade.
+    try {
+      const params = new URLSearchParams({
+        inputMint: SOL_MINT,
+        outputMint: USDC_MINT,
+        amount: "1000000000"
+      });
+      const r = await fetch(`${JUP_ORDER_API}?${params.toString()}`, {
+        headers: { "x-api-key": JUPITER_API_KEY, "Accept": "application/json" },
+        signal: AbortSignal.timeout(7000)
+      });
+      if (r.ok) {
+        const quote = await r.json();
+        const p = Number(quote?.outAmount || 0) / 1e6;
+        if (Number.isFinite(p) && p > 0) {
+          activeSource = "Jupiter V2 Quote";
+          return p;
+        }
+      } else {
+        softLog("jupiter-quote-http", `⚠️ Jupiter V2 Quote أعاد HTTP ${r.status}؛ سيتم تجربة مصدر احتياطي.`, 30000);
+      }
+    } catch (error) {
+      softLog("jupiter-quote-error", `⚠️ تعذر جلب تسعير Jupiter V2: ${error}`, 30000);
+    }
+  } else {
+    softLog("jupiter-key-missing", "⚠️ JUPITER_API_KEY غير مضبوط؛ Jupiter ليس متاحاً كمصدر أساسي.", 60000);
+  }
+
+  // Coinbase is fallback-only; it must never override a valid Jupiter price.
   if (wsConnected && wsLivePrice > 0 && Date.now() - wsLivePriceAt <= 15000) {
-    activeSource = "Coinbase WS";
+    activeSource = "Coinbase WS (fallback)";
     return wsLivePrice;
   }
 
-  // REST fallback keeps the market ribbon and paper strategy supplied when the
-  // Coinbase WebSocket is disconnected or has not delivered its first ticker.
   try {
     const tickerRes = await fetch("https://api.exchange.coinbase.com/products/SOL-USD/ticker", {
       headers: { "Accept": "application/json", "User-Agent": "Noxbot-Market/1.0" },
@@ -523,7 +572,7 @@ async function getLivePrice(): Promise<number> {
     if (tickerRes.ok) {
       const ticker = await tickerRes.json();
       const p = Number(ticker?.price || 0);
-      if (Number.isFinite(p) && p > 0) { activeSource = "Coinbase REST"; return p; }
+      if (Number.isFinite(p) && p > 0) { activeSource = "Coinbase REST (fallback)"; return p; }
     }
   } catch {}
 
@@ -533,48 +582,12 @@ async function getLivePrice(): Promise<number> {
       const dsJson = await dsRes.json();
       const pair = Array.isArray(dsJson?.pairs) ? dsJson.pairs[0] : dsJson?.pair;
       const p = Number(pair?.priceUsd || 0);
-      if (Number.isFinite(p) && p > 0) { activeSource = "DexScreener"; return p; }
+      if (Number.isFinite(p) && p > 0) { activeSource = "DexScreener (fallback)"; return p; }
     }
   } catch {}
 
-  // Use the supported Jupiter Swap API V2 quote endpoint; lite-api was retired.
-  try {
-    const headers: Record<string, string> = {};
-    if (JUPITER_API_KEY) headers["x-api-key"] = JUPITER_API_KEY;
-    const params = new URLSearchParams({
-      inputMint: SOL_MINT,
-      outputMint: USDC_MINT,
-      amount: "1000000000"
-    });
-    const jupRes = await fetch(`${JUP_ORDER_API}?${params.toString()}`, {
-      headers,
-      signal: AbortSignal.timeout(5000)
-    });
-    if (jupRes.ok) {
-      const jupJson = await jupRes.json();
-      const p = Number(jupJson?.outAmount || 0) / 1e6;
-      if (Number.isFinite(p) && p > 0) { activeSource = "Jupiter V2 Quote"; return p; }
-    }
-  } catch {}
-
-  if (JUPITER_API_KEY) {
-    try {
-      const r = await fetch(JUP_PRICE_API, {
-        headers: { "x-api-key": JUPITER_API_KEY },
-        signal: AbortSignal.timeout(4000)
-      });
-      if (r.ok) {
-        const j = await r.json();
-        const p = Number(j?.[SOL_MINT]?.usdPrice || 0);
-        if (Number.isFinite(p) && p > 0) { activeSource = "Jupiter Price V3"; return p; }
-      }
-    } catch {}
-  }
-
-  // Fail closed: a cached candle is not a live executable price.
-  throw new Error("تعذر جلب سعر حي موثوق؛ أُوقفت دورة التداول بدلاً من استخدام سعر قديم");
+  throw new Error("تعذر جلب سعر حي من Jupiter أو المصادر الاحتياطية؛ أُوقفت دورة التداول بدلاً من استخدام سعر قديم");
 }
-
 async function syncState(p: number) {
   lastPrice = p;
   recordCandle(p);
