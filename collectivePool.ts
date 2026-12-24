@@ -1669,7 +1669,8 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
   const actualFee = BigInt(confirmedTx.meta.fee);
   await sql.begin(async db => {
     // Network-fee variance is absorbed by the pool's SOL reserve.
-    // The platform fee is transferred separately; never debit a participant a second time.
+    // The platform fee remains in the configured fee wallet (which may be the pool wallet);
+    // never debit a participant a second time.
     await db`
       UPDATE pool_participants
       SET total_withdrawn_lamports = total_withdrawn_lamports + ${grossLamports.toString()},
@@ -1697,7 +1698,8 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
     await db`
       INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
       VALUES (${feeWalletPublicKey!.toBase58()}, 'withdrawal_fee', ${feePlan.platformFeeLamports.toString()},
-        ${"withdrawal-fee:" + withdrawalId}, ${db.json({ signature, fromWallet: botWallet, customerWallet: wallet, retainedInSeparateFeeWallet: true })})
+        ${"withdrawal-fee:" + withdrawalId}, ${db.json({ signature, fromWallet: botWallet, customerWallet: wallet,
+          retainedInPoolWallet: feeWalletIsPoolWallet, retainedInSeparateFeeWallet: !feeWalletIsPoolWallet })})
     `;
     // The fee principal is always platform-owned and never becomes customer principal.
     // When retained in the pool wallet it is immediately available to the bonus sub-ledger;
