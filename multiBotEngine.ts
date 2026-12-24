@@ -187,34 +187,31 @@ async function fetchRaydiumFallbackPools(): Promise<MarketPool[]> {
   return pools.sort((a, b) => b.liquidity - a.liquidity);
 }
 
-async function fetchDexScreenerFallbackPools(): Promise<MarketPool[]> {
-  const profilesResponse = await fetch("https://api.dexscreener.com/token-profiles/latest/v1", {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(10000)
-  });
-  if (!profilesResponse.ok) throw new Error("DexScreener profiles HTTP " + profilesResponse.status);
-  const profiles = await profilesResponse.json();
-  const addresses = [...new Set((Array.isArray(profiles) ? profiles : [])
-    .filter((item: any) => item?.chainId === "solana" && typeof item?.tokenAddress === "string")
-    .map((item: any) => item.tokenAddress)
-    .filter((address: string) => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)))]
+async function fetchDexScreenerPoolsByAddresses(
+  tokenAddresses: string[],
+  minLiquidity = 25000,
+  minVolume24h = 0
+): Promise<MarketPool[]> {
+  const addresses = [...new Set(tokenAddresses)]
+    .filter(address => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address))
     .slice(0, 30);
   if (!addresses.length) return [];
 
-  const pairsResponse = await fetch("https://api.dexscreener.com/tokens/v1/solana/" + addresses.join(","), {
+  const response = await fetch("https://api.dexscreener.com/tokens/v1/solana/" + addresses.join(","), {
     headers: { Accept: "application/json" },
     signal: AbortSignal.timeout(12000)
   });
-  if (!pairsResponse.ok) throw new Error("DexScreener token pairs HTTP " + pairsResponse.status);
-  const pairs = await pairsResponse.json();
+  if (!response.ok) throw new Error("DexScreener token pairs HTTP " + response.status);
+  const pairs = await response.json();
   const bestByToken = new Map<string, MarketPool>();
   for (const pair of Array.isArray(pairs) ? pairs : []) {
     const address = String(pair?.baseToken?.address || "");
+    if (pair?.chainId !== "solana" || !addresses.includes(address)) continue;
     const price = numeric(pair?.priceUsd);
     const liquidity = numeric(pair?.liquidity?.usd);
     const volume24h = numeric(pair?.volume?.h24);
     const volume1h = numeric(pair?.volume?.h1) || volume24h / 24;
-    if (pair?.chainId !== "solana" || !addresses.includes(address) || price <= 0 || liquidity < 25000) continue;
+    if (price <= 0 || liquidity < minLiquidity || volume24h < minVolume24h) continue;
     const created = numeric(pair?.pairCreatedAt);
     const candidate: MarketPool = {
       name: String(pair?.baseToken?.symbol || pair?.baseToken?.name || address).slice(0, 100),
@@ -233,8 +230,43 @@ async function fetchDexScreenerFallbackPools(): Promise<MarketPool[]> {
     if (!previous || candidate.liquidity > previous.liquidity) bestByToken.set(address, candidate);
   }
   return [...bestByToken.values()]
-    .filter(pool => pool.volume24h >= 25000)
     .sort((a, b) => b.volume1h / Math.max(1, b.liquidity) - a.volume1h / Math.max(1, a.liquidity));
+}
+
+async function fetchDexScreenerFallbackPools(): Promise<MarketPool[]> {
+  const sources = await Promise.allSettled([
+    fetch("https://api.dexscreener.com/token-profiles/latest/v1", {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(10000)
+    }),
+    fetch("https://api.dexscreener.com/token-boosts/top/v1", {
+      headers: { Accept: "application/json" },
+      signal: AbortSignal.timeout(10000)
+    })
+  ]);
+  const addresses: string[] = [];
+  const sourceErrors: string[] = [];
+  for (const source of sources) {
+    if (source.status === "rejected") {
+      sourceErrors.push(String(source.reason));
+      continue;
+    }
+    if (!source.value.ok) {
+      sourceErrors.push("DexScreener discovery HTTP " + source.value.status);
+      continue;
+    }
+    const rows = await source.value.json();
+    if (Array.isArray(rows)) {
+      for (const item of rows) {
+        if (item?.chainId === "solana" && typeof item?.tokenAddress === "string") addresses.push(item.tokenAddress);
+      }
+    }
+  }
+  const unique = [...new Set(addresses)].slice(0, 30);
+  if (!unique.length) throw new Error(sourceErrors.join("; ") || "DexScreener returned no Solana token addresses.");
+  const pools = await fetchDexScreenerPoolsByAddresses(unique, 15000, 10000);
+  if (!pools.length) throw new Error("DexScreener returned no qualifying Solana markets.");
+  return pools;
 }
 
 async function fetchTrendingPools(): Promise<MarketPool[]> {
@@ -303,17 +335,26 @@ export async function fetchManualPools(addresses: string[]): Promise<MarketPool[
     .filter(address => /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address))
     .slice(0, 100);
   if (!valid.length) return [];
-  const response = await fetchJupiter(`${JUPITER_TOKENS_API}/search?query=${encodeURIComponent(valid.join(","))}`, {
-    headers: jupiterHeaders(),
-    signal: AbortSignal.timeout(10000)
-  });
-  if (!response.ok) throw new Error(`Jupiter manual token lookup HTTP ${response.status}`);
-  const payload = await response.json();
-  return (Array.isArray(payload) ? payload : [])
-    .map(mapJupiterToken)
-    .filter((pool: MarketPool | null): pool is MarketPool => Boolean(pool))
-    .filter(pool => pool.liquidity >= 1000)
-    .sort((a, b) => b.liquidity - a.liquidity);
+  try {
+    const response = await fetchJupiter(JUPITER_TOKENS_API + "/search?query=" + encodeURIComponent(valid.join(",")), {
+      headers: jupiterHeaders(),
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) throw new Error("Jupiter manual token lookup HTTP " + response.status);
+    const payload = await response.json();
+    return (Array.isArray(payload) ? payload : [])
+      .map(mapJupiterToken)
+      .filter((pool: MarketPool | null): pool is MarketPool => Boolean(pool))
+      .filter(pool => pool.liquidity >= 1000)
+      .sort((a, b) => b.liquidity - a.liquidity);
+  } catch (error) {
+    const fallback = await fetchDexScreenerPoolsByAddresses(valid, 1000, 0);
+    if (fallback.length) {
+      scannerFallbackReason = "Jupiter manual lookup unavailable; DexScreener fallback active.";
+      return fallback;
+    }
+    throw error;
+  }
 }
 
 export async function getTokenPriceMap(addresses: string[]): Promise<Map<string, number>> {
@@ -323,21 +364,30 @@ export async function getTokenPriceMap(addresses: string[]): Promise<Map<string,
   const prices = new Map<string, number>();
   if (!valid.length) return prices;
   try {
-    const response = await fetch(`${JUPITER_TOKENS_API}/search?query=${encodeURIComponent(valid.join(","))}`, {
+    const response = await fetchJupiter(JUPITER_TOKENS_API + "/search?query=" + encodeURIComponent(valid.join(",")), {
       headers: jupiterHeaders(),
       signal: AbortSignal.timeout(10000)
     });
-    if (!response.ok) throw new Error(`Jupiter price lookup HTTP ${response.status}`);
+    if (!response.ok) throw new Error("Jupiter price lookup HTTP " + response.status);
     const payload = await response.json();
     for (const token of Array.isArray(payload) ? payload : []) {
       const address = String(token?.id ?? "");
       const price = numeric(token?.usdPrice);
       if (address && price > 0) prices.set(address, price);
     }
+    if (prices.size) return prices;
+    throw new Error("Jupiter returned no usable token prices.");
   } catch (error) {
     lastScannerError = error instanceof Error ? error.message : "Jupiter price lookup failed";
+    try {
+      const fallback = await fetchDexScreenerPoolsByAddresses(valid, 0, 0);
+      for (const pool of fallback) prices.set(pool.address, pool.price);
+      if (prices.size) return prices;
+    } catch {
+      scannerFallbackReason = "Jupiter token pricing and DexScreener fallback unavailable.";
+    }
+    return prices;
   }
-  return prices;
 }
 
 function rankForBot(id: BotId, pool: MarketPool): number {
