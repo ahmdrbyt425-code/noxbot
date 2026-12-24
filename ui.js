@@ -1346,7 +1346,8 @@ updateLockUI();
 
 async function verifyOwnerPassword(candidate) {
   const response=await fetch("/api/admin/verify",{headers:{"x-admin-pass":candidate},cache:"no-store"});
-  if(!response.ok) throw new Error("كلمة المرور غير صحيحة أو تعذر التحقق من الخادم.");
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok) throw new Error(result.error||"تعذر التحقق من كلمة مرور المسؤول.");
   return true;
 }
 const savedOwnerPassword=sessionStorage.getItem("sol_admin_pass")||"";

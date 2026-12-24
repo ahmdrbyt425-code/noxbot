@@ -1166,6 +1166,13 @@ const ADMIN_AUTH_BLOCK_MS = 15 * 60_000;
 const ADMIN_AUTH_MAX_FAILURES = 8;
 const adminAuthFailures = new Map<string, { windowStartedAt: number; count: number; blockedUntil: number }>();
 
+function adminAuthRetryAfterSeconds(req: Request): number {
+  const ip = (req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for") || "unknown")
+    .split(",")[0].trim().slice(0, 80) || "unknown";
+  const blockedUntil = adminAuthFailures.get(ip)?.blockedUntil || 0;
+  return blockedUntil > Date.now() ? Math.ceil((blockedUntil - Date.now()) / 1000) : 0;
+}
+
 function isAuthorized(req: Request): boolean {
   if (!ADMIN_PASS) return false;
   const ip = (req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for") || "unknown")
@@ -1560,8 +1567,17 @@ body{display:flex;flex-direction:column}.bar{height:auto;min-height:58px;display
   }
 
   if (url.pathname === "/api/admin/verify" && req.method === "GET") {
+    if (!ADMIN_PASS) {
+      return Response.json({ error: "متغير ADMIN_PASS غير مضبوط أو قيمته فارغة في Render." }, { status: 503, headers: { "Cache-Control": "no-store" } });
+    }
+    const retryAfter = adminAuthRetryAfterSeconds(req);
+    if (retryAfter > 0) {
+      return Response.json({ error: `تم إيقاف محاولات الدخول مؤقتًا للحماية. حاول بعد ${retryAfter} ثانية.` }, {
+        status: 429, headers: { "Cache-Control": "no-store", "Retry-After": String(retryAfter) }
+      });
+    }
     if (!isAuthorized(req)) {
-      return Response.json({ error: "كلمة مرور المسؤول غير صحيحة." }, { status: 401, headers: { "Cache-Control": "no-store" } });
+      return Response.json({ error: "كلمة المرور لا تطابق قيمة ADMIN_PASS الحالية في Render." }, { status: 401, headers: { "Cache-Control": "no-store" } });
     }
     return Response.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
   }
