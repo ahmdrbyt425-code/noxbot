@@ -1844,6 +1844,8 @@ window.addEventListener("resize", () => { chartDirty = true; });
 
 /* Draw Top Chart: resilient dual-color live baseline area chart */
 function drawBaselineChart(currentPrice) {
+  const chartUpColor=getComputedStyle(document.body).getPropertyValue("--chart-up").trim()||"#0ecb81";
+  const chartDownColor=getComputedStyle(document.body).getPropertyValue("--chart-down").trim()||"#f6465d";
   const validPrice = value => Number.isFinite(Number(value)) && Number(value) > 0;
   let source = liveTickHistory.length
     ? liveTickHistory
@@ -1959,7 +1961,7 @@ function drawBaselineChart(currentPrice) {
     ctx.fillStyle = gradient;
     ctx.fill();
     buildPath();
-    ctx.strokeStyle = above ? "#0ecb81" : "#f6465d";
+    ctx.strokeStyle = above ? chartUpColor : chartDownColor;
     ctx.lineWidth = 1.8;
     ctx.stroke();
     ctx.restore();
@@ -1968,7 +1970,7 @@ function drawBaselineChart(currentPrice) {
   fillHalf(true, "rgba(14, 203, 129, 0.24)", "rgba(14, 203, 129, 0.01)");
   fillHalf(false, "rgba(246, 70, 93, 0.01)", "rgba(246, 70, 93, 0.24)");
 
-  const activeColor = lastPrice >= baseline ? "#0ecb81" : "#f6465d";
+  const activeColor = lastPrice >= baseline ? chartUpColor : chartDownColor;
   const lastX = xOf(points.length - 1);
   const lastY = Math.max(padT, Math.min(H - padB, yOf(lastPrice)));
   ctx.beginPath();
@@ -2107,7 +2109,7 @@ function drawCandlestickChart(currentPrice) {
     const up = c.close >= c.open;
     const normVol = Math.min(1, ((c.high - c.low) / maxRange) * 0.85 + 0.15);
     const vh = normVol * volMaxH;
-    ctx.fillStyle = up ? "rgba(14, 203, 129, 0.16)" : "rgba(246, 70, 93, 0.16)";
+    ctx.fillStyle = up ? chartUpColor + "29" : chartDownColor + "29";
     ctx.fillRect(cx - bodyW / 2, H - padB - vh, bodyW, vh);
   });
 
