@@ -45,7 +45,7 @@ jobs:
           HEALTH=""
           for attempt in $(seq 1 36); do
             HEALTH="$(curl -fsS --max-time 12 "$NOXBOT_BASE_URL/api/health" || true)"
-            if [ -n "$HEALTH" ] && echo "$HEALTH" | jq -e '.ok == true and .dependencies.collectiveAvailable == true and .market.available == true' >/dev/null; then
+            if [ -n "$HEALTH" ] && echo "$HEALTH" | jq -e '.ok == true and .dependencies.collectiveAvailable == true and .dependencies.liveStateStoreReady == true and .market.available == true' >/dev/null; then
               break
             fi
             sleep 10
