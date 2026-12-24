@@ -1311,13 +1311,29 @@ Deno.serve({ port: PORT }, async (req: Request) => {
   if (url.pathname === "/api/health" && req.method === "GET") {
     const now = Date.now();
     const tickAgeMs = lastMarketTickAt > 0 ? Math.max(0, now - lastMarketTickAt) : null;
+    const marketAvailable = lastPrice > 0 && tickAgeMs !== null && tickAgeMs < 15000;
+    let collectiveAvailable: boolean | null = null;
+    if (COLLECTIVE_SERVICE_HOSTPORT) {
+      try {
+        const poolHealth = await fetch(`http://${COLLECTIVE_SERVICE_HOSTPORT}/api/health`, {
+          signal: AbortSignal.timeout(4500),
+          headers: { "Accept": "application/json" }
+        });
+        const poolReport = await poolHealth.json().catch(() => ({}));
+        collectiveAvailable = poolHealth.ok && poolReport?.ok === true &&
+          poolReport?.database === "connected" && poolReport?.rpc === "connected";
+      } catch {
+        collectiveAvailable = false;
+      }
+    }
+    const ready = !COLLECTIVE_SERVICE_HOSTPORT || collectiveAvailable === true;
     return Response.json({
-      ok: true,
+      ok: ready,
       service: "noxbot",
       timestamp: now,
       uptimeMs: now - SERVER_STARTED_AT,
       market: {
-        available: lastPrice > 0 && tickAgeMs !== null && tickAgeMs < 15000,
+        available: marketAvailable,
         source: lastMarketTickSource,
         websocketConnected: wsConnected,
         lastTickAgeMs: tickAgeMs,
@@ -1326,8 +1342,12 @@ Deno.serve({ port: PORT }, async (req: Request) => {
         bufferedCandles: zeroSecSeries.length,
         lastError: lastMarketTickError || null
       },
-      dependencies: { collectiveConfigured: Boolean(COLLECTIVE_SERVICE_HOSTPORT) }
-    }, { headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
+      dependencies: {
+        collectiveConfigured: Boolean(COLLECTIVE_SERVICE_HOSTPORT),
+        collectiveAvailable,
+        ready
+      }
+    }, { status: ready ? 200 : 503, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
   }
 
   if (url.pathname === "/api/diagnostics/client" && req.method === "POST") {
