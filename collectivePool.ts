@@ -41,7 +41,7 @@ const POOL_ENABLED = env("COLLECTIVE_POOL_ENABLED") === "true";
 // Deposit and withdrawal controls are managed exclusively through Render environment variables.
 // Keep both variables set to "false" by default; enable each independently in Render when ready.
 const DEPOSITS_ENABLED = env("COLLECTIVE_DEPOSITS_ENABLED") === "true";
-const WITHDRAWALS_ENABLED = env("COLLECTIVE_WITHDRAWALS_ENABLED") === "true";
+
 // Collective live trading stays source-code locked; this does not affect deposit/withdrawal switches.
 const FINANCIAL_OPERATIONS_RELEASE_APPROVED = false;
 const TRADING_ENABLED =
@@ -59,6 +59,18 @@ const botKeypair = Keypair.fromSecretKey(secretKey);
 const botWallet = botKeypair.publicKey.toBase58();
 const EXPECTED_POOL_WALLET = "D9qydTe5mRQv2jHRYs313vcWLGnCtVb4qPT6pubBK6ww";
 if (botWallet !== EXPECTED_POOL_WALLET) throw new Error("مفتاح الصندوق لا يطابق العنوان المعتمد؛ أوقفنا الخدمة لحماية الأموال.");
+const PLATFORM_FEE_WALLET = env("PLATFORM_FEE_WALLET");
+let feeWalletPublicKey: PublicKey | null = null;
+try {
+  const candidate = new PublicKey(PLATFORM_FEE_WALLET);
+  if (candidate.toBase58() !== botWallet) feeWalletPublicKey = candidate;
+} catch {
+  feeWalletPublicKey = null;
+}
+const WITHDRAWALS_ENABLED = env("COLLECTIVE_WITHDRAWALS_ENABLED") === "true" && Boolean(feeWalletPublicKey);
+if (env("COLLECTIVE_WITHDRAWALS_ENABLED") === "true" && !feeWalletPublicKey) {
+  console.warn("Collective withdrawals remain disabled: PLATFORM_FEE_WALLET must be a valid address separate from the pool wallet.");
+}
 
 const sql = postgres(DATABASE_URL, { ssl: "require", max: 8, idle_timeout: 20 });
 const connection = new Connection(RPC_URL, "confirmed");
@@ -135,10 +147,12 @@ async function initializeDatabase() {
       net_lamports BIGINT NOT NULL,
       signature TEXT,
       status TEXT NOT NULL CHECK (status IN ('reserved','submitted','confirmed','failed','needs_review')),
+      fee_wallet TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  await sql`ALTER TABLE pool_withdrawals ADD COLUMN IF NOT EXISTS fee_wallet TEXT`;
   await sql`
     CREATE TABLE IF NOT EXISTS pool_bonus_contributions (
       contribution_id TEXT PRIMARY KEY,
@@ -1539,11 +1553,13 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
 
   // Build a same-size transaction to quote the exact network fee before reserving the user's funds.
   const latest = await connection.getLatestBlockhash("finalized");
+  if (!feeWalletPublicKey) throw new Error("محفظة رسوم المنصة المنفصلة غير مضبوطة؛ السحب مغلق لحماية الأموال.");
   const quoteTx = new Transaction({
     feePayer: botKeypair.publicKey,
     recentBlockhash: latest.blockhash,
   }).add(
     SystemProgram.transfer({ fromPubkey: botKeypair.publicKey, toPubkey: new PublicKey(wallet), lamports: 1 }),
+    SystemProgram.transfer({ fromPubkey: botKeypair.publicKey, toPubkey: feeWalletPublicKey, lamports: 1 }),
   );
   const feeQuote = await connection.getFeeForMessage(quoteTx.compileMessage(), "finalized");
   if (feeQuote.value === null) throw new Error("تعذر تقدير رسوم شبكة Solana؛ لم يتم خصم أي رصيد.");
@@ -1566,11 +1582,11 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
     await db`
       INSERT INTO pool_withdrawals(
         withdrawal_id, wallet, idempotency_key, gross_lamports, platform_fee_lamports,
-        estimated_network_fee_lamports, net_lamports, status
+        estimated_network_fee_lamports, net_lamports, status, fee_wallet
       ) VALUES (
         ${withdrawalId}, ${wallet}, ${idempotencyKey}, ${grossLamports.toString()},
         ${feePlan.platformFeeLamports.toString()}, ${feePlan.networkFeeLamports.toString()},
-        ${feePlan.netLamports.toString()}, 'reserved'
+        ${feePlan.netLamports.toString()}, 'reserved', ${feeWalletPublicKey.toBase58()}
       )
     `;
   });
@@ -1584,9 +1600,12 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
       toPubkey: new PublicKey(wallet),
       lamports: Number(feePlan.netLamports),
     }),
+    SystemProgram.transfer({
+      fromPubkey: botKeypair.publicKey,
+      toPubkey: feeWalletPublicKey,
+      lamports: Number(feePlan.platformFeeLamports),
+    }),
   );
-  // In single-wallet mode the platform fee is retained by the pool wallet,
-  // so no external fee transfer is created.
   tx.sign(botKeypair);
   const expectedSignature = bs58.encode(tx.signature!);
   await sql`
@@ -1618,13 +1637,20 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
     throw new Error("وصل تأكيد الشبكة لكن تعذر التحقق من تفاصيل المعاملة النهائية. الرصيد محجوز للمراجعة ولا يجوز إعادة الطلب.");
   }
   const confirmedKeys = confirmedTx.transaction.message.accountKeys as any[];
-  const confirmedTransfer = (confirmedTx.transaction.message.instructions as any[]).some((ix: any) =>
+  const confirmedInstructions = confirmedTx.transaction.message.instructions as any[];
+  const confirmedTransfer = confirmedInstructions.some((ix: any) =>
     ix.program === "system" && ix.parsed?.type === "transfer" &&
     ix.parsed.info?.source === botWallet &&
     ix.parsed.info?.destination === wallet &&
     BigInt(String(ix.parsed.info?.lamports ?? "0")) === feePlan.netLamports
   );
-  if (!confirmedTransfer) {
+  const confirmedFeeTransfer = confirmedInstructions.some((ix: any) =>
+    ix.program === "system" && ix.parsed?.type === "transfer" &&
+    ix.parsed.info?.source === botWallet &&
+    ix.parsed.info?.destination === feeWalletPublicKey!.toBase58() &&
+    BigInt(String(ix.parsed.info?.lamports ?? "0")) === feePlan.platformFeeLamports
+  );
+  if (!confirmedTransfer || !confirmedFeeTransfer) {
     await sql`UPDATE pool_withdrawals SET status = 'needs_review', updated_at = NOW() WHERE withdrawal_id = ${withdrawalId}`;
     throw new Error("المعاملة المؤكدة لا تطابق مستلم ومبلغ السحب المسجلين. تم إيقاف التسوية للمراجعة.");
   }
@@ -1653,49 +1679,50 @@ async function processWithdrawal(wallet: string, grossLamports: bigint, idempote
     `;
     await db`
       INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
-      VALUES (${botWallet}, 'withdrawal_fee', ${feePlan.platformFeeLamports.toString()},
-        ${"withdrawal-fee:" + withdrawalId}, ${db.json({ signature, fromWallet: wallet, retainedInUnifiedPool: true })})
+      VALUES (${botWallet}, 'withdrawal_payout', ${(-feePlan.netLamports).toString()},
+        ${"withdrawal-payout:" + withdrawalId}, ${db.json({ signature, recipient: wallet })})
     `;
-    // The retained withdrawal fee becomes platform-owned bonus principal.
-    // It is recorded separately from customer balances and is never withdrawable by the customer.
+    await db`
+      INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
+      VALUES (${feeWalletPublicKey!.toBase58()}, 'withdrawal_fee', ${feePlan.platformFeeLamports.toString()},
+        ${"withdrawal-fee:" + withdrawalId}, ${db.json({ signature, fromWallet: botWallet, customerWallet: wallet, retainedInSeparateFeeWallet: true })})
+    `;
+    // The fee principal is platform-owned and remains in the separate fee wallet.
+    // It is attributed to this customer but is not available to trade or withdraw until separately funded into the pool.
     await db`
       INSERT INTO pool_bonus_contributions(
         contribution_id, withdrawal_id, customer_wallet, principal_lamports,
         available_lamports, status
       ) VALUES (
         ${withdrawalId}, ${withdrawalId}, ${wallet},
-        ${feePlan.platformFeeLamports.toString()},
-        ${feePlan.platformFeeLamports.toString()}, 'available'
+        ${feePlan.platformFeeLamports.toString()}, 0, 'needs_review'
       )
     `;
-    // Aggregate every withdrawal fee into one cumulative customer bonus balance,
-    // while retaining each contribution lot and timestamp for exact attribution.
     await db`
       INSERT INTO pool_bonus_accounts(
         customer_wallet, total_contributed_lamports, available_lamports, withdrawal_count
       ) VALUES (
-        ${wallet}, ${feePlan.platformFeeLamports.toString()},
-        ${feePlan.platformFeeLamports.toString()}, 1
+        ${wallet}, ${feePlan.platformFeeLamports.toString()}, 0, 1
       )
       ON CONFLICT(customer_wallet) DO UPDATE SET
         total_contributed_lamports = pool_bonus_accounts.total_contributed_lamports + EXCLUDED.total_contributed_lamports,
-        available_lamports = pool_bonus_accounts.available_lamports + EXCLUDED.available_lamports,
         withdrawal_count = pool_bonus_accounts.withdrawal_count + 1,
         updated_at = NOW()
     `;
     await db`
       INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
-      VALUES (${botWallet}, 'bonus_principal', ${feePlan.platformFeeLamports.toString()},
+      VALUES (${feeWalletPublicKey!.toBase58()}, 'bonus_principal', ${feePlan.platformFeeLamports.toString()},
         ${"bonus-principal:" + withdrawalId},
         ${db.json({ contributionId: withdrawalId, withdrawalId, customerWallet: wallet,
           ownership: "platform", customerEntitlement: "attributed_realized_profit_only",
-          principalWithdrawableByCustomer: false })})
+          principalWithdrawableByCustomer: false, heldInSeparateFeeWallet: true })})
     `;
     await db`
       INSERT INTO pool_ledger(wallet, entry_type, amount_lamports, reference, details)
       VALUES (${botWallet}, 'network_fee', ${(-actualFee).toString()},
         ${"withdrawal-network-fee:" + withdrawalId},
-        ${db.json({ signature, withdrawalId, paidBy: "pool" })})
+        ${db.json({ signature, withdrawalId, paidBy: "pool", estimatedNetworkFeeLamports: feePlan.networkFeeLamports.toString(),
+          networkFeeVarianceLamports: (feePlan.networkFeeLamports - actualFee).toString() })})
     `;
   });
   return {
@@ -1860,7 +1887,8 @@ async function poolInfo() {
   const trades = await sql`SELECT COUNT(*)::int AS count FROM pool_trades`;
   return {
     botWallet,
-    feeWallet: botWallet,
+    feeWallet: feeWalletPublicKey?.toBase58() ?? null,
+    feeWalletConfigured: Boolean(feeWalletPublicKey),
     totalSol: formatLamports(BigInt(rows[0].customer_lamports) + BigInt(bonusRows[0].bonus_lamports)),
     participantsCount: rows[0].participants,
     tradesCount: trades[0].count,
