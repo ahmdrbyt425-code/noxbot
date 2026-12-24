@@ -27,6 +27,16 @@ jobs:
         run: deno eval "for (const file of [\"ui.js\", \"i18n.js\", \"status-client.js\", \"diagnostics.js\"]) { new Function(await Deno.readTextFile(file)); console.log(file + \" syntax OK\"); }"
       - name: Pre-deploy HTTP and diagnostics smoke test
         run: deno test --allow-run --allow-net --allow-env --allow-read predeploy.integration.test.ts
+      - name: Setup Node for browser smoke test
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Chromium test runner
+        run: |
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - name: Run full dashboard browser smoke test
+        run: node browser-smoke.mjs
       - name: Check embedded customer and collective page scripts
         run: |
           deno eval --allow-write=/tmp --allow-run=node '
