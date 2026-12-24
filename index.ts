@@ -154,6 +154,7 @@ const LIVE_CFG_BOUNDS: Record<string, [number, number]> = {
 };
 
 async function initializeLiveStateStore() {
+  isPaused = true;
   if (!liveStateSql) {
     isPaused = true;
     addLog("⛔ قاعدة بيانات حالة التداول غير مضبوطة؛ سيبقى التداول الحقيقي مغلقاً.");
@@ -1892,7 +1893,10 @@ Deno.serve({ port: PORT }, async (req: Request) => {
           }
         }
         if (Object.hasOwn(body, "dexEngine")) cfg.dexEngine = body.dexEngine;
-        if (liveStateReady) await persistLiveState();
+        if (liveStateReady) {
+          try { await persistLiveState(); }
+          catch (error) { isPaused = true; liveStateNeedsReview = true; throw error; }
+        }
         addLog("⚙️ تم تحديث الإعدادات بعد التحقق من الحدود");
         await auditAdminAction("engine_config_updated", { changedKeys: keys });
         return Response.json({ ok: true, msg: "تم التحقق من الإعدادات وتطبيقها في الذاكرة (RAM)" });
@@ -1909,7 +1913,10 @@ Deno.serve({ port: PORT }, async (req: Request) => {
         winCount = 0;
         lossCount = 0;
         consecutiveLosses = 0;
-        if (liveStateReady) await persistLiveState();
+        if (liveStateReady) {
+          try { await persistLiveState(); }
+          catch (error) { isPaused = true; liveStateNeedsReview = true; throw error; }
+        }
         addLog("🧹 تم مسح السجل وإعادة ضبط الإحصائيات");
         await auditAdminAction("runtime_stats_reset");
         return Response.json({ ok: true });
