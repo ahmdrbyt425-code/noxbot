@@ -37,6 +37,29 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Run full dashboard browser smoke test
         run: node browser-smoke.mjs
+      - name: Verify deployed production services and safe money gates
+        env:
+          NOXBOT_BASE_URL: https://noxbot-waev.onrender.com
+        run: |
+          set -euo pipefail
+          HEALTH=""
+          for attempt in $(seq 1 36); do
+            HEALTH="$(curl -fsS --max-time 12 "$NOXBOT_BASE_URL/api/health" || true)"
+            if [ -n "$HEALTH" ] && echo "$HEALTH" | jq -e '.ok == true and .dependencies.collectiveAvailable == true and .market.available == true' >/dev/null; then
+              break
+            fi
+            sleep 10
+          done
+          echo "$HEALTH" | jq -e '.ok == true and .dependencies.collectiveAvailable == true and .market.available == true' >/dev/null
+          POOL="$(curl -fsS --max-time 12 "$NOXBOT_BASE_URL/api/collective-status")"
+          echo "$POOL" | jq -e '.available == true and .depositsEnabled == false and .withdrawalsEnabled == false and .tradingEnabled == false' >/dev/null
+          ACCOUNT="$(curl -fsS --max-time 12 "$NOXBOT_BASE_URL/account")"
+          echo "$ACCOUNT" | grep -qi 'Noxbot'
+          COLLECTIVE="$(curl -fsS --max-time 12 "$NOXBOT_BASE_URL/collective")"
+          echo "$COLLECTIVE" | grep -qi 'Noxbot'
+          STATUS="$(curl -fsS --max-time 12 "$NOXBOT_BASE_URL/api/status")"
+          echo "$STATUS" | jq -e 'has("cfg") == false and has("usdcBalance") == false and has("solBalance") == false and has("liveTradingEnabled") == false' >/dev/null
+          echo "Production health, market feed, customer/pool pages, privacy and disabled money gates verified."
       - name: Check embedded customer and collective page scripts
         run: |
           deno eval --allow-write=/tmp --allow-run=node '
