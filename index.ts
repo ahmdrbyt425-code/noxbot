@@ -168,19 +168,17 @@ function softLog(key: string, message: string, minIntervalMs = 12000) {
 
 /* Store Every Live Tick & 0s Candle Permanently in Server RAM */
 function recordLiveTickInRam(price: number, source = activeSource) {
+  if (!Number.isFinite(price) || price <= 0) return;
   const now = Date.now();
-  const nextCount = appendLiveMarketTick(tickSeries, zeroSecSeries, price, now, tickBucketCounter, {
+  tickBucketCounter = appendLiveMarketTick(tickSeries, zeroSecSeries, price, now, tickBucketCounter, {
     maxTicks: 260,
     maxCandles: MAX_CANDLES,
     ticksPerCandle: 6
   });
-  if (Number.isFinite(price) && price > 0 && nextCount !== tickBucketCounter || (Number.isFinite(price) && price > 0 && tickSeries.at(-1)?.time === now)) {
-    tickBucketCounter = nextCount;
-    marketTickCount++;
-    lastMarketTickAt = now;
-    lastMarketTickSource = source;
-    lastMarketTickError = "";
-  }
+  marketTickCount++;
+  lastMarketTickAt = now;
+  lastMarketTickSource = source;
+  lastMarketTickError = "";
 }
 
 /* US-Compatible Real-Time WebSocket (Coinbase Exchange) */
