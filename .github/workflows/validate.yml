@@ -50,15 +50,15 @@ jobs:
             fi
             sleep 10
           done
-          echo "$HEALTH" | jq -e '.ok == true and .dependencies.collectiveAvailable == true and .market.available == true' >/dev/null
+          jq -e '.ok == true and .dependencies.collectiveAvailable == true and .market.available == true' <<<"$HEALTH" >/dev/null
           POOL="$(curl -fsS --max-time 12 "$NOXBOT_BASE_URL/api/collective-status")"
-          echo "$POOL" | jq -e '.available == true and .depositsEnabled == false and .withdrawalsEnabled == false and .tradingEnabled == false' >/dev/null
+          jq -e '.available == true and .depositsEnabled == false and .withdrawalsEnabled == false and .tradingEnabled == false' <<<"$POOL" >/dev/null
           ACCOUNT="$(curl -fsS --max-time 12 "$NOXBOT_BASE_URL/account")"
-          echo "$ACCOUNT" | grep -qi 'Noxbot'
+          [[ "${ACCOUNT,,}" == *noxbot* ]]
           COLLECTIVE="$(curl -fsS --max-time 12 "$NOXBOT_BASE_URL/collective")"
-          echo "$COLLECTIVE" | grep -qi 'Noxbot'
+          [[ "${COLLECTIVE,,}" == *noxbot* ]]
           STATUS="$(curl -fsS --max-time 12 "$NOXBOT_BASE_URL/api/status")"
-          echo "$STATUS" | jq -e 'has("cfg") == false and has("usdcBalance") == false and has("solBalance") == false and has("liveTradingEnabled") == false' >/dev/null
+          jq -e 'has("cfg") == false and has("usdcBalance") == false and has("solBalance") == false and has("liveTradingEnabled") == false' <<<"$STATUS" >/dev/null
           echo "Production health, market feed, customer/pool pages, privacy and disabled money gates verified."
       - name: Check embedded customer and collective page scripts
         run: |
