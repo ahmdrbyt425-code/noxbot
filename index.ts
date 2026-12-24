@@ -1583,6 +1583,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       dependencies: {
         collectiveConfigured: Boolean(COLLECTIVE_SERVICE_HOSTPORT),
         collectiveAvailable,
+        liveStateStoreReady: liveStateReady,
         ready
       }
     }, { status: ready ? 200 : 503, headers: { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" } });
