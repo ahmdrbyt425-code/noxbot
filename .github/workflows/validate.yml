@@ -19,14 +19,14 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Check application types
-        run: deno check --node-modules-dir=auto --no-lock index.ts
-      - name: Check collective pool types
-        run: deno check --node-modules-dir=auto --no-lock collectivePool.ts
-      - name: Test collective pool accounting
-        run: deno test collectivePoolCore.test.ts
-      - name: Check UI and translation JavaScript syntax
-        run: deno eval "for (const file of [\"ui.js\", \"i18n.js\", \"status-client.js\"]) { new Function(await Deno.readTextFile(file)); console.log(file + \" syntax OK\"); }"
+      - name: Check application and market-core types
+        run: deno check --node-modules-dir=auto --no-lock index.ts collectivePool.ts marketFeedCore.ts
+      - name: Test accounting and live market core
+        run: deno test collectivePoolCore.test.ts marketFeedCore.test.ts
+      - name: Check all browser JavaScript syntax
+        run: deno eval "for (const file of [\"ui.js\", \"i18n.js\", \"status-client.js\", \"diagnostics.js\"]) { new Function(await Deno.readTextFile(file)); console.log(file + \" syntax OK\"); }"
+      - name: Pre-deploy HTTP and diagnostics smoke test
+        run: deno test --allow-run --allow-net --allow-env --allow-read predeploy.integration.test.ts
       - name: Check embedded customer and collective page scripts
         run: |
           deno eval --allow-write=/tmp --allow-run=node '
