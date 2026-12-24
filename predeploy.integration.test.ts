@@ -61,12 +61,22 @@ Deno.test({
       const denied = await fetch(`${base}/api/admin/diagnostics`);
       if (denied.status !== 401) throw new Error("Admin diagnostics endpoint must reject unauthenticated requests");
 
+      const submitted = await fetch(`${base}/api/diagnostics/client`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ events: [{ kind: "javascript-error", message: "predeploy browser probe" }] }),
+      });
+      if (submitted.status !== 202) throw new Error("Client diagnostics collector did not accept a valid sanitized event");
+
       const admin = await fetch(`${base}/api/admin/diagnostics`, {
         headers: { "x-admin-pass": "noxbot-predeploy-only" },
       });
       const report = await admin.json();
       if (!admin.ok || report.ok !== true || report.configuration?.liveTradingEnabled !== false) {
         throw new Error("Admin diagnostics did not return a safe test-mode report");
+      }
+      if (!Array.isArray(report.clientErrors) || !report.clientErrors.some((event: Record<string, unknown>) => event.message === "predeploy browser probe")) {
+        throw new Error("Admin diagnostics did not include the browser error probe");
       }
     } finally {
       try { child.kill("SIGTERM"); } catch {}
