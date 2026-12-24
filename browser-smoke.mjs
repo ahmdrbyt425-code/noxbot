@@ -57,6 +57,7 @@ try {
     return { check, canvases, diagnostics: diagnostics?.snapshot?.() ?? null };
   });
 
+  console.log("BROWSER_DIAGNOSTICS:", JSON.stringify({ report, pageErrors }, null, 2));
   if (!report.check?.healthOk || !report.check?.statusOk) {
     throw new Error("Browser diagnostics could not verify frontend-to-backend API communication");
   }
