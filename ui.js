@@ -2205,7 +2205,7 @@ async function ref() {
     const lastServerTickPrice = Number(serverTicksForPrice.at(-1)?.price || 0);
     const lastZeroCandlePrice = Number(d.zeroSecCandles?.at(-1)?.close || 0);
     const lastCandlePrice = Number(d.candles?.at(-1)?.close || 0);
-    const serverPrice = [Number(d.lastPrice || 0), lastServerTickPrice, lastZeroCandlePrice, lastCandlePrice]
+    const serverPrice = [lastServerTickPrice, lastZeroCandlePrice, Number(d.lastPrice || 0), lastCandlePrice]
       .find(value => Number.isFinite(value) && value > 0) || 0;
     latestData = { ...d, lastPrice: serverPrice };
     if (Number.isFinite(serverPrice) && serverPrice > 0) {
