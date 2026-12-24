@@ -1634,9 +1634,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
       const solMatches = pos === "SOL"
         ? Math.abs(spendableSol - heldSolAmount) <= 0.01
         : spendableSol <= 0.001;
-      const usdcMatches = pos === "SOL"
-        ? Math.abs(usdcBal - lastKnownUsdcBalance) <= 0.05
-        : Number.isFinite(usdcBal) && usdcBal >= 0;
+      const usdcMatches = Math.abs(usdcBal - lastKnownUsdcBalance) <= 0.05;
       if (!solMatches || !usdcMatches) {
         liveStateNeedsReview = true;
         isPaused = true;
