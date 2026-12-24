@@ -76,6 +76,17 @@ try {
     throw new Error("Instant chart timeframe control did not activate");
   }
 
+  for (const route of ["/owner", "/community"]) {
+    const errorsBeforeRoute = pageErrors.length;
+    const routeResponse = await page.goto(base + route, { waitUntil: "domcontentloaded", timeout: 15000 });
+    if (!routeResponse?.ok()) throw new Error(route + " returned HTTP " + routeResponse?.status());
+    await page.waitForFunction(() => Boolean(window.NoxbotDiagnostics), { timeout: 10000 });
+    await page.waitForTimeout(500);
+    if (pageErrors.length > errorsBeforeRoute) {
+      throw new Error(route + " browser errors: " + pageErrors.slice(errorsBeforeRoute).join(" | "));
+    }
+  }
+
   console.log(JSON.stringify({
     ok: true,
     browser: "chromium",
