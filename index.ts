@@ -94,9 +94,10 @@ let consecutiveLosses = 0;
 let dailyPnL = 0;
 let dailyResetAt = startOfUtcDay(Date.now());
 let activeSource = "Jupiter Price V3 (primary)";
-let lastMonitorLogAt = 0;
-let lastMonitorKey = "";
+const softLogTimes = new Map<string, number>();
 let jupiterPriceBackoffUntil = 0;
+let lastJupiterPrice = 0;
+let lastJupiterPriceAt = 0;
 
 interface Candle { time: number; open: number; high: number; low: number; close: number; }
 interface Marker { time: number; type: "BUY" | "SELL"; price: number; }
@@ -153,9 +154,9 @@ const notify = async (m: string) => {
 
 function softLog(key: string, message: string, minIntervalMs = 12000) {
   const now = Date.now();
-  if (key === lastMonitorKey && now - lastMonitorLogAt < minIntervalMs) return;
-  lastMonitorKey = key;
-  lastMonitorLogAt = now;
+  const last = softLogTimes.get(key) || 0;
+  if (now - last < minIntervalMs) return;
+  softLogTimes.set(key, now);
   addLog(message);
 }
 
@@ -508,8 +509,14 @@ async function reclaimRent(): Promise<{ closed: number; reclaimedSol: number }> 
 }
 
 async function getLivePrice(): Promise<number> {
+  // Reuse a very fresh Jupiter result to stay comfortably below the shared organization rate limit.
+  const now = Date.now();
+  if (lastJupiterPrice > 0 && now - lastJupiterPriceAt < 3000) {
+    activeSource = "Jupiter Price V3 (cached)";
+    return lastJupiterPrice;
+  }
   // Jupiter Price API V3 is the primary market-price source. The key stays server-side.
-  if (JUPITER_API_KEY && Date.now() >= jupiterPriceBackoffUntil) {
+  if (JUPITER_API_KEY && now >= jupiterPriceBackoffUntil) {
     try {
       const r = await fetch(JUP_PRICE_API, {
         headers: { "x-api-key": JUPITER_API_KEY, "Accept": "application/json" },
@@ -520,12 +527,14 @@ async function getLivePrice(): Promise<number> {
         const p = Number(j?.[SOL_MINT]?.usdPrice || 0);
         if (Number.isFinite(p) && p > 0) {
           jupiterPriceBackoffUntil = 0;
+          lastJupiterPrice = p;
+          lastJupiterPriceAt = Date.now();
           activeSource = "Jupiter Price V3";
           return p;
         }
         softLog("jupiter-price-empty", "⚠️ Jupiter Price V3 لم يُرجع سعر SOL صالحاً؛ تجربة مصدر Jupiter البديل.", 30000);
       } else {
-        jupiterPriceBackoffUntil = Date.now() + (r.status === 429 ? 15000 : r.status >= 500 ? 10000 : 60000);
+        jupiterPriceBackoffUntil = Date.now() + (r.status === 429 ? 30000 : r.status >= 500 ? 10000 : 60000);
         softLog("jupiter-price-http", `⚠️ Jupiter Price V3 أعاد HTTP ${r.status}؛ سيتم استخدام المصدر الاحتياطي وإعادة المحاولة لاحقًا.`, 60000);
       }
     } catch (error) {
