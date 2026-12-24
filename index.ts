@@ -1505,6 +1505,15 @@ Deno.serve({ port: PORT }, async (req: Request) => {
     }
   }
 
+  if (url.pathname === "/status-client.js") {
+    try {
+      const js = await Deno.readTextFile("./status-client.js");
+      return new Response(js, { headers: { "Content-Type": "application/javascript; charset=utf-8", "Cache-Control": "no-store, max-age=0", "X-Content-Type-Options": "nosniff" } });
+    } catch {
+      return new Response("// status client not found", { status: 404, headers: { "Content-Type": "application/javascript; charset=utf-8" } });
+    }
+  }
+
   if (url.pathname === "/ui.js") {
     try {
       const js = await Deno.readTextFile("./ui.js");
@@ -1548,6 +1557,7 @@ Deno.serve({ port: PORT }, async (req: Request) => {
   </script>
   <script src="/i18n.js?v=20261223-social-network-3"></script>
   <script src="/ui.js?v=20261223-paper-trading-fix-3"></script>
+  <script src="/status-client.js?v=20261224-1"></script>
   <script src="/consent.js?v=20261222-8"></script>
 </body>
 </html>`;
