@@ -952,9 +952,38 @@ async function tick() {
 }
 
 /* Built-in HTTP & API Server */
+const ADMIN_AUTH_WINDOW_MS = 15 * 60_000;
+const ADMIN_AUTH_BLOCK_MS = 15 * 60_000;
+const ADMIN_AUTH_MAX_FAILURES = 8;
+const adminAuthFailures = new Map<string, { windowStartedAt: number; count: number; blockedUntil: number }>();
+
 function isAuthorized(req: Request): boolean {
   if (!ADMIN_PASS) return false;
-  return (req.headers.get("x-admin-pass") || "").trim() === ADMIN_PASS;
+  const ip = (req.headers.get("x-real-ip") || req.headers.get("x-forwarded-for") || "unknown")
+    .split(",")[0].trim().slice(0, 80) || "unknown";
+  const now = Date.now();
+  let state = adminAuthFailures.get(ip);
+  if (state?.blockedUntil && state.blockedUntil > now) return false;
+  if (!state || now - state.windowStartedAt >= ADMIN_AUTH_WINDOW_MS) {
+    state = { windowStartedAt: now, count: 0, blockedUntil: 0 };
+    adminAuthFailures.set(ip, state);
+  }
+  const supplied = (req.headers.get("x-admin-pass") || "").trim();
+  if (supplied === ADMIN_PASS) {
+    adminAuthFailures.delete(ip);
+    return true;
+  }
+  state.count++;
+  if (state.count >= ADMIN_AUTH_MAX_FAILURES) {
+    state.blockedUntil = now + ADMIN_AUTH_BLOCK_MS;
+    state.count = 0;
+  }
+  if (adminAuthFailures.size > 5000) {
+    for (const [key, value] of adminAuthFailures) {
+      if (value.blockedUntil <= now && now - value.windowStartedAt >= ADMIN_AUTH_WINDOW_MS) adminAuthFailures.delete(key);
+    }
+  }
+  return false;
 }
 
 async function auditAdminAction(action: string, details: Record<string, unknown> = {}) {
