@@ -160,6 +160,9 @@ Deno.test({
       if (!admin.ok || report.ok !== true || report.configuration?.liveTradingEnabled !== false) {
         throw new Error("Admin diagnostics did not return a safe test-mode report");
       }
+      if (report.configuration?.liveStateStoreReady !== false) {
+        throw new Error("Live trading must fail closed when durable state storage is unavailable");
+      }
       if (!Array.isArray(report.clientErrors) || !report.clientErrors.some((event: Record<string, unknown>) => String(event.message || "").startsWith("predeploy browser probe"))) {
         throw new Error("Admin diagnostics did not include the browser error probe");
       }
