@@ -49,7 +49,7 @@ try {
       const width = canvas.width, height = canvas.height;
       let nonEmpty = false;
       if (ctx && width > 0 && height > 0) {
-        const pixels = ctx.getImageData(0, 0, Math.min(width, 100), Math.min(height, 100)).data;
+        const pixels = ctx.getImageData(0, 0, width, height).data;
         nonEmpty = pixels.some((value, index) => index % 4 === 3 && value > 0);
       }
       return { id, found: true, width, height, nonEmpty };
@@ -61,6 +61,7 @@ try {
     throw new Error("Browser diagnostics could not verify frontend-to-backend API communication");
   }
   if (report.canvases.some(canvas => !canvas.found || canvas.width < 100 || canvas.height < 50 || !canvas.nonEmpty)) {
+    console.error("Chart render diagnostics:", JSON.stringify(report.canvases));
     throw new Error("One or more live chart canvases failed to render");
   }
   if (pageErrors.length) throw new Error("Browser JavaScript errors: " + pageErrors.join(" | "));
