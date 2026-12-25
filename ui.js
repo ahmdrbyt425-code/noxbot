@@ -446,7 +446,7 @@ publicSfuLink.href = "/community";
 publicSfuLink.setAttribute("aria-label", "🌐 غرفة التواصل المباشر للجميع");
 publicSfuLink.title = "غرفة عامة للصوت والفيديو داخل Noxbot؛ يمكن للزوار الانضمام دون إنشاء حساب، والمكالمات الخاصة تتطلب تسجيل الدخول.";
 heroActions.append(heroTradeLink,heroPoolLink,heroAccountLink,publicSfuLink);
-heroCopy.append(heroTitle,heroText,heroActions);
+heroCopy.append(heroTitle,heroText);
 const heroVisual = el("div","nox-hero-visual");
 for (const [label,value,tag] of [["تحليلات السوق","SOL / USD","مؤشرات مباشرة"],["إدارة الصندوق","لوحة موحدة","إيداع وسجل"],["اتصال المحافظ","Solana Wallets","محافظ متعددة"]]) {
  const metric=el("div","nox-hero-metric"); metric.append(el("span","",label),el("strong","",value),el("em","",tag));heroVisual.append(metric);
@@ -558,7 +558,7 @@ liveRoomLink.style.display = "inline-flex";
 liveRoomLink.style.alignItems = "center";
 navActions.append(liveRoomLink, languageWrap);
 navbar.classList.add("nox-terminal-navbar-shell");
-navbar.append(navActions, ownerAccessBar);
+navbar.append(brand);
 applyTheme(activeTheme);
 
 /* 2. TOP ROW: DUAL CHARTS (BASELINE AREA + ZOOMABLE TRADINGVIEW CANDLES) + STATS */
@@ -962,8 +962,10 @@ globalMenuStyle.textContent = `
 `;
 document.head.append(globalMenuStyle);
 const globalMenu = el("aside","nox-home-global-menu");
+globalMenu.id = "noxGlobalMenu";
 globalMenu.setAttribute("aria-label","التنقل الرئيسي");
 const globalMenuButton = el("button","","☰");
+globalMenuButton.id = "noxGlobalMenuButton";
 globalMenuButton.title = "القوائم والاختصارات";
 globalMenuButton.type = "button";
 globalMenuButton.setAttribute("aria-label","فتح القوائم والاختصارات");
@@ -971,11 +973,13 @@ globalMenuButton.setAttribute("aria-expanded","false");
 const globalMenuPanel = el("nav","nox-home-global-menu-panel");
 globalMenuPanel.setAttribute("aria-label","القوائم والاختصارات");
 for (const [href,label] of [["/","⌂ الصفحة الرئيسية"],["/community","🌐 غرفة التواصل المباشر للجميع"],["/account","👤 منطقة العميل"],["/collective","🔗 ربط المحفظة"],["/owner","🛡️ صفحة المالك"]]) { const link=el("a","",""); link.href=href; link.textContent=label; link.style.cssText="display:flex;align-items:center;padding:10px 12px;border-radius:9px;background:#122b43;color:#e8f7ff;text-decoration:none;font-weight:750;font-size:13px"; globalMenuPanel.append(link); }
+globalMenuPanel.append(heroActions);
 const accountSessionAction=el("a","nox-account-session-action","تسجيل الدخول");
 accountSessionAction.style.cssText="display:flex;align-items:center;padding:11px 12px;border-radius:10px;background:linear-gradient(100deg,#0b795d,#075985);color:#efffff;text-decoration:none;font-weight:850;font-size:13px;border:1px solid rgba(103,232,249,.35)";
 function syncAccountSessionAction(){const owner=Boolean(sessionStorage.getItem("sol_admin_pass"));const customer=localStorage.getItem("noxbot_customer_signed_in")==="1";accountSessionAction.style.display="flex";accountSessionAction.textContent=owner?"تسجيل خروج المالك":customer?"تسجيل خروج العميل":"تسجيل الدخول";accountSessionAction.href=owner?"/owner?logout=1":customer?"/account?logout=1":"/account";accountSessionAction.setAttribute("aria-label",accountSessionAction.textContent);}
 syncAccountSessionAction();window.addEventListener("storage",syncAccountSessionAction);window.addEventListener("noxbot-auth-changed",syncAccountSessionAction);window.addEventListener("pageshow",syncAccountSessionAction);
 globalMenuPanel.append(accountSessionAction);
+globalMenuPanel.append(navActions);
 globalMenuButton.addEventListener("click",()=>{const open=globalMenu.classList.toggle("is-open");globalMenuButton.setAttribute("aria-expanded",String(open));});
 document.addEventListener("keydown",event=>{if(event.key==="Escape"){globalMenu.classList.remove("is-open");globalMenuButton.setAttribute("aria-expanded","false");}});
 globalMenu.append(globalMenuButton,globalMenuPanel);

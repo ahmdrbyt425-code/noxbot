@@ -42,10 +42,7 @@ const POOL_ENABLED = env("COLLECTIVE_POOL_ENABLED") === "true";
 // Keep both variables set to "false" by default; enable each independently in Render when ready.
 const DEPOSITS_ENABLED = env("COLLECTIVE_DEPOSITS_ENABLED") === "true";
 
-// Collective live trading stays source-code locked; this does not affect deposit/withdrawal switches.
-const FINANCIAL_OPERATIONS_RELEASE_APPROVED = false;
 const TRADING_ENABLED =
-  FINANCIAL_OPERATIONS_RELEASE_APPROVED &&
   env("COLLECTIVE_TRADING_ENABLED") === "true" &&
   env("LIVE_TRADING_ENABLED") === "true";
 

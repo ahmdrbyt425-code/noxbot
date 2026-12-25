@@ -112,6 +112,7 @@
 - `COLLECTIVE_POOL_PORT=3001`: منفذ خدمة الصندوق داخل الحاوية.
 - `COLLECTIVE_SERVICE_HOSTPORT=127.0.0.1:3001`: عنوان خدمة الصندوق الذي يستخدمه الخادم الرئيسي للتمرير العكسي عندما تعمل الخدمتان داخل حاوية Docker واحدة. إذا استُخدمت خدمة Render مستقلة، استبدله بعنوانها الداخلي الخاص.
 - `COLLECTIVE_TRADING_ENABLED=false` و`LIVE_TRADING_ENABLED=false` افتراضياً. لا تفعّل التداول الجماعي قبل ربط دوال `allocatePoolForTrade`, `distributeTradeResult`, و`cancelTradeAllocation` بمحرك تنفيذ الصفقات الفعلي واختبار دورة الشراء والبيع كاملة.
+- الإيداع والسحب فعالان في قالب Render افتراضياً؛ الإيداع يتطلب `DATABASE_URL` و`SOLANA_RPC_URL` و`COLLECTIVE_PRIVATE_KEY`، والسحب يتطلب أيضاً `PLATFORM_FEE_WALLET` بعنوان نظامي منفصل عن محفظة الصندوق. عرّف هذه القيم كـSecret في لوحة Render ولا تضع المفاتيح في المستودع.
 
 **تشغيل الخدمة:** أنشئ Web Service منفصلة من المستودع نفسه، واضبط أمر التشغيل على `npm run start:collective`. لا تغيّر أمر تشغيل خدمة Noxbot الرئيسية. يمكن استخدام نفس Dockerfile بعد البناء لأنه يضم ملفات خدمة الصندوق، مع أمر تشغيل منفصل للخدمة الجديدة.
 

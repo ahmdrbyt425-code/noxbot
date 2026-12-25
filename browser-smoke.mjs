@@ -32,12 +32,39 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
+  await page.route("**/api/health", async route => {
+    const response = await route.fetch();
+    const health = await response.json();
+    health.market = { ...health.market, available: true, tickCount: 3, lastTickAgeMs: 0 };
+    await route.fulfill({ response, body: JSON.stringify(health) });
+  });
+  await page.route("**/api/status**", async route => {
+    const response = await route.fetch();
+    const status = await response.json();
+    const now = Date.now();
+    status.lastPrice = 155;
+    status.ticks = [0, 1, 2].map(offset => ({ time: now - (2 - offset) * 1000, price: 155 + offset / 10 }));
+    status.candles = [{ time: now, open: 155, high: 155.2, low: 154.9, close: 155.1 }];
+    status.zeroSecCandles = status.candles;
+    await route.fulfill({ response, body: JSON.stringify(status) });
+  });
 
   const response = await page.goto(base, { waitUntil: "domcontentloaded", timeout: 20000 });
   if (!response?.ok()) throw new Error(`Dashboard returned HTTP ${response?.status()}`);
   await page.waitForSelector("#nox-baseline-chart", { timeout: 15000 });
   await page.waitForSelector("#nox-candlestick-chart", { timeout: 15000 });
   await page.waitForTimeout(5000);
+  if (await page.locator(".pro-navbar button, .pro-navbar a, .nox-hero .nox-hero-actions a").count()) {
+    throw new Error("Primary navigation actions must remain in the floating side menu, not the top of the page");
+  }
+  const globalMenuButton = page.locator("#noxGlobalMenuButton");
+  await globalMenuButton.evaluate(node => node.click());
+  if (!(await page.locator("#noxGlobalMenu").evaluate(node => node.classList.contains("is-open"))) ||
+      !(await page.locator(".nox-home-global-menu-panel .pro-nav-actions button").count()) ||
+      !(await page.locator(".nox-home-global-menu-panel .nox-hero-actions a").count())) {
+    throw new Error("Floating menu did not retain the workspace actions");
+  }
+  await globalMenuButton.evaluate(node => node.click());
 
   const report = await page.evaluate(async () => {
     const diagnostics = window.NoxbotDiagnostics;

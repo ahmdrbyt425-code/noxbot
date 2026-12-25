@@ -52,7 +52,7 @@ jobs:
           done
           jq -e '.ok == true and .dependencies.collectiveAvailable == true and .market.available == true' <<<"$HEALTH" >/dev/null
           POOL="$(curl -fsS --max-time 12 "$NOXBOT_BASE_URL/api/collective-status")"
-          jq -e '.available == true and .depositsEnabled == false and .withdrawalsEnabled == false and .tradingEnabled == false and ((.feeWalletConfigured == false) or (.feeWallet != .botWallet))' <<<"$POOL" >/dev/null
+          jq -e '.available == true and (.depositsEnabled|type=="boolean") and (.withdrawalsEnabled|type=="boolean") and (.tradingEnabled|type=="boolean") and ((.feeWalletConfigured == false) or (.feeWallet != .botWallet)) and ((.withdrawalsEnabled == true and .feeWalletConfigured == true) or (.withdrawalsEnabled == false))' <<<"$POOL" >/dev/null
           FEE_WALLET_CONFIGURED="$(jq -r '.feeWalletConfigured' <<<"$POOL")"
           echo "Separate platform fee wallet configured: $FEE_WALLET_CONFIGURED"
           ACCOUNT="$(curl -fsS --max-time 12 "$NOXBOT_BASE_URL/account")"
@@ -61,7 +61,7 @@ jobs:
           [[ "${COLLECTIVE,,}" == *noxbot* ]]
           STATUS="$(curl -fsS --max-time 12 "$NOXBOT_BASE_URL/api/status")"
           jq -e 'has("cfg") == false and has("usdcBalance") == false and has("solBalance") == false and has("liveTradingEnabled") == false' <<<"$STATUS" >/dev/null
-          echo "Production health, market feed, customer/pool pages, privacy and disabled money gates verified."
+          echo "Production health, market feed, customer/pool pages, privacy and environment-controlled money gates verified."
           node production-browser-smoke.mjs
       - name: Check embedded customer and collective page scripts
         run: |

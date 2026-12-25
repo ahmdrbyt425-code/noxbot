@@ -19,10 +19,22 @@ services:
       - key: COLLECTIVE_POOL_ENABLED
         value: "true"
       - key: COLLECTIVE_DEPOSITS_ENABLED
-        value: "false"
+        value: "true"
       - key: COLLECTIVE_WITHDRAWALS_ENABLED
-        value: "false"
+        value: "true"
       - key: COLLECTIVE_TRADING_ENABLED
         value: "false"
       - key: LIVE_TRADING_ENABLED
         value: "false"
+      - key: DATABASE_URL
+        sync: false
+      - key: COLLECTIVE_PRIVATE_KEY
+        sync: false
+      - key: SOLANA_RPC_URL
+        sync: false
+      - key: JUPITER_API_KEY
+        sync: false
+      - key: PLATFORM_FEE_WALLET
+        sync: false
+      - key: ADMIN_PASS
+        sync: false
