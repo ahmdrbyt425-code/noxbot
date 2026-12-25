@@ -1,6 +1,7 @@
 import { chromium } from "playwright";
 
-const base = (process.env.NOXBOT_BASE_URL || "https://noxbot-waev.onrender.com").replace(/\/$/, "");
+const base = (process.env.NOXBOT_BASE_URL || "").replace(/\/$/, "");
+if (!base) throw new Error("NOXBOT_BASE_URL is required for production browser smoke tests");
 const browser = await chromium.launch({ headless: true });
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 const pageErrors = [];

@@ -563,6 +563,7 @@ applyTheme(activeTheme);
 
 /* 2. TOP ROW: DUAL CHARTS (BASELINE AREA + ZOOMABLE TRADINGVIEW CANDLES) + STATS */
 const topRow = el("div", "pro-top-row");
+topRow.id = "market-terminal";
 
 const chartPanel = el("section", "pro-panel");
 chartPanel.style.position = "relative";

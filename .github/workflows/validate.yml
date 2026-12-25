@@ -38,8 +38,9 @@ jobs:
       - name: Run full dashboard browser smoke test
         run: node browser-smoke.mjs
       - name: Verify deployed production services and safe money gates
+        if: ${{ vars.NOXBOT_BASE_URL != '' }}
         env:
-          NOXBOT_BASE_URL: https://noxbot-waev.onrender.com
+          NOXBOT_BASE_URL: ${{ vars.NOXBOT_BASE_URL }}
         run: |
           set -euo pipefail
           HEALTH=""

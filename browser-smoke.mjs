@@ -108,12 +108,23 @@ try {
     throw new Error("Instant chart timeframe control did not activate");
   }
 
-  for (const route of ["/owner", "/community"]) {
+  for (const route of ["/owner", "/community", "/account", "/collective", "/live-room"]) {
     const errorsBeforeRoute = pageErrors.length;
     const routeResponse = await page.goto(base + route, { waitUntil: "domcontentloaded", timeout: 15000 });
     if (!routeResponse?.ok()) throw new Error(route + " returned HTTP " + routeResponse?.status());
-    await page.waitForFunction(() => Boolean(window.NoxbotDiagnostics), { timeout: 10000 });
+    if (route !== "/live-room") {
+      await page.waitForFunction(() => Boolean(window.NoxbotDiagnostics), { timeout: 10000 });
+    }
     await page.waitForTimeout(500);
+    if (route === "/account" && await page.locator("#loginPanel, #emailLogin").count() !== 2) {
+      throw new Error("Customer login page controls are missing");
+    }
+    if (route === "/collective" && await page.locator("#poolWallet, #copyWallet, #withdraw").count() !== 3) {
+      throw new Error("Collective deposit and withdrawal controls are missing");
+    }
+    if (route === "/live-room" && await page.locator(".frame-wrap iframe").count() !== 1) {
+      throw new Error("Live room iframe is missing");
+    }
     if (pageErrors.length > errorsBeforeRoute) {
       throw new Error(route + " browser errors: " + pageErrors.slice(errorsBeforeRoute).join(" | "));
     }

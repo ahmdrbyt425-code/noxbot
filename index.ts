@@ -3,6 +3,8 @@ import { marketReconnectDelayMs } from "./marketReconnect.ts";
 import { appendLiveMarketTick } from "./marketFeedCore.ts";
 import { OWNER_PAGE } from "./ownerPage.ts";
 import { PUBLIC_COMMUNITY_PAGE } from "./customerPage.ts";
+import { CUSTOMER_PAGE } from "./customerPage.ts";
+import { COLLECTIVE_PAGE } from "./collectivePage.ts";
 import { Connection, Keypair, PublicKey, Transaction, VersionedTransaction, clusterApiUrl } from "npm:@solana/web3.js@1.95.8";
 import { Buffer } from "node:buffer";
 import postgres from "npm:postgres@3.4.5";
@@ -2007,6 +2009,19 @@ body{display:flex;flex-direction:column}.bar{height:auto;min-height:58px;display
     } catch {
       return new Response("// ui.js not found", { status: 404 });
     }
+  }
+  if (!COLLECTIVE_SERVICE_HOSTPORT && (url.pathname === "/account" || url.pathname === "/account/")) {
+    return new Response(CUSTOMER_PAGE, {
+      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+    });
+  }
+  if (!COLLECTIVE_SERVICE_HOSTPORT && (url.pathname === "/collective" || url.pathname === "/collective/")) {
+    return new Response(COLLECTIVE_PAGE, {
+      headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" },
+    });
+  }
+  if (url.pathname !== "/") {
+    return Response.json({ error: "المسار غير موجود." }, { status: 404 });
   }
 
   const html = `<!DOCTYPE html>

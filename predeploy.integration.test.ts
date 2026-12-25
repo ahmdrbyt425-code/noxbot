@@ -58,7 +58,7 @@ Deno.test({
   fn: async () => {
     try {
       await waitForServer();
-      for (const path of ["/", "/owner", "/community", "/ui.js", "/i18n.js", "/status-client.js", "/diagnostics.js"]) {
+      for (const path of ["/", "/owner", "/community", "/account", "/collective", "/live-room", "/ui.js", "/i18n.js", "/status-client.js", "/diagnostics.js"]) {
         const response = await fetch(`${base}${path}`, { signal: AbortSignal.timeout(5000) });
         if (!response.ok) throw new Error(`${path} returned HTTP ${response.status}`);
         const body = await response.text();
