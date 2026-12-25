@@ -429,6 +429,21 @@ dashboardStyle.textContent = `
 `;
 document.head.append(dashboardStyle);
 
+const chartControlsStyle = document.createElement("style");
+chartControlsStyle.textContent = `
+  #market-terminal .chart-control-row { align-items:center; }
+  #market-terminal .chart-control-row .pro-nav-actions { display:flex;align-items:center;flex-wrap:wrap;gap:7px;min-width:0; }
+  #market-terminal .chart-control-row .pro-btn { white-space:nowrap; }
+  @media(max-width:650px) {
+    #market-terminal .chart-control-row { align-items:stretch; }
+    #market-terminal .chart-control-row .pro-nav-actions { justify-content:flex-start; }
+    #market-terminal .chart-control-row .chart-timeframe-controls { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%; }
+    #market-terminal .chart-control-row .chart-zoom-controls { display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%; }
+    #market-terminal .chart-control-row .pro-btn { min-width:0; }
+  }
+`;
+document.head.append(chartControlsStyle);
+
 const landingHero = el("section", "nox-hero");
 const heroCopy = el("div", "nox-hero-copy");
 heroCopy.append(el("span","nox-eyebrow","NOXBOT  /  SOLANA INTELLIGENCE"));
@@ -587,18 +602,28 @@ const candleCountBadge = el("span", "pro-mini-label", "🕯️ 200 شمعة اح
 candleHead.append(el("span", "pro-panel-title", "مخطط الشموع اليابانية الاحترافي (SOL/USD)"), candleCountBadge);
 
 const controlsRow = el("div", "pro-panel-header");
-controlsRow.style.marginBottom = "8px";
+controlsRow.classList.add("chart-control-row");
+controlsRow.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;";
 
 const tfBar = el("div", "pro-nav-actions");
+tfBar.classList.add("chart-timeframe-controls");
+tfBar.setAttribute("role", "group");
+tfBar.setAttribute("aria-label", "الفترة الزمنية للمخطط");
 let selectedTimeframe = 0; // 0 = Instant 0s Tick Candles
 const tfBtns = new Map();
 for (const [tf, label] of [[0, "⚡ 0 ثانية"], [1, "1 د"], [5, "5 د"], [15, "15 د"], [60, "1 ساعة"]]) {
   const b = el("button", "pro-btn" + (tf === 0 ? " active" : ""), label);
+  b.type = "button";
+  b.setAttribute("aria-pressed", String(tf === 0));
   b.onclick = () => {
     selectedTimeframe = tf;
     panOffset = 0;
-    tfBtns.forEach((btn, k) => btn.classList.toggle("active", k === tf));
-    chartDirty = true;
+    tfBtns.forEach((btn, k) => {
+      const active = k === tf;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
+    scheduleChartRender();
     if (tf > 0) ref();
   };
   tfBtns.set(tf, b);
@@ -607,6 +632,9 @@ for (const [tf, label] of [[0, "⚡ 0 ثانية"], [1, "1 د"], [5, "5 د"], [1
 
 // Zoom Controls (+ / - / Reset)
 const zoomBar = el("div", "pro-nav-actions");
+zoomBar.classList.add("chart-zoom-controls");
+zoomBar.setAttribute("role", "group");
+zoomBar.setAttribute("aria-label", "تكبير وتصغير المخطط");
 let visibleCandlesCount = 70;
 let panOffset = 0;
 
@@ -619,16 +647,16 @@ zoomResetBtn.title = "إعادة ضبط العرض";
 
 zoomInBtn.onclick = () => {
   visibleCandlesCount = Math.max(15, visibleCandlesCount - 15);
-  chartDirty = true;
+  scheduleChartRender();
 };
 zoomOutBtn.onclick = () => {
   visibleCandlesCount = Math.min(200, visibleCandlesCount + 20);
-  chartDirty = true;
+  scheduleChartRender();
 };
 zoomResetBtn.onclick = () => {
   visibleCandlesCount = 70;
   panOffset = 0;
-  chartDirty = true;
+  scheduleChartRender();
 };
 zoomBar.append(zoomInBtn, zoomOutBtn, zoomResetBtn);
 controlsRow.append(tfBar, zoomBar);
@@ -1667,8 +1695,25 @@ saveCfgBtn.onclick = () => sendCmd("UPDATE_CFG", {
 
 /* 5. ULTRA-FAST COINBASE WEBSOCKET + SERVER RAM SYNC RENDERER */
 let latestData = null, liveWsPrice = 0, liveWsPriceAt = 0, prevPrice = 0, hoverLineX = -1, hoverCandleX = -1, hoverCandleY = -1, chartDirty = true, isFetching = false;
+let chartRenderScheduled = false, chartRenderTimer = 0, lastChartRenderAt = 0, lastChartDataKey = "";
+const MIN_CHART_RENDER_INTERVAL_MS = 50;
 const liveTickHistory = [];
 const MAX_TICKS = 260;
+
+function scheduleChartRender() {
+  chartDirty = true;
+  if (document.hidden || chartRenderScheduled) return;
+  chartRenderScheduled = true;
+  const delay = Math.max(0, MIN_CHART_RENDER_INTERVAL_MS - (performance.now() - lastChartRenderAt));
+  if (delay > 0) {
+    chartRenderTimer = window.setTimeout(() => {
+      chartRenderTimer = 0;
+      requestAnimationFrame(renderLoop);
+    }, delay);
+  } else {
+    requestAnimationFrame(renderLoop);
+  }
+}
 
 const CANDLE_STORAGE_KEY = "noxbot_live_zero_candles_v1";
 const zeroSecCandles = [];
@@ -1756,7 +1801,7 @@ function connectLiveStream() {
         pushLiveTick(p);
         pV.innerText = "$" + p.toFixed(3);
         pV.style.color = p >= prevPrice ? "#0ecb81" : "#f6465d";
-        chartDirty = true;
+        scheduleChartRender();
       } catch (error) {
         console.warn("Noxbot market message rejected:", error);
       }
@@ -1779,7 +1824,7 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) {
     if (browserWsRetryTimer) { clearTimeout(browserWsRetryTimer); browserWsRetryTimer = 0; }
     if (!browserWs || browserWs.readyState === WebSocket.CLOSED) connectLiveStream();
-    chartDirty = true;
+    scheduleChartRender();
   }
 });
 connectLiveStream();
@@ -1815,7 +1860,7 @@ cvsCandle.addEventListener("wheel", e => {
   e.preventDefault();
   const delta = e.deltaY > 0 ? 10 : -10;
   visibleCandlesCount = Math.max(15, Math.min(200, visibleCandlesCount + delta));
-  chartDirty = true;
+  scheduleChartRender();
 }, { passive: false });
 
 cvsCandle.addEventListener("mousedown", e => {
@@ -1840,13 +1885,13 @@ cvsCandle.addEventListener("mousemove", e => {
     const candlesMoved = Math.round((dx / Math.max(1, r.width)) * visibleCandlesCount);
     panOffset = Math.max(0, Math.min(180, dragStartOffset + candlesMoved));
   }
-  chartDirty = true;
+  scheduleChartRender();
 });
 
 cvsCandle.addEventListener("mouseleave", () => {
   hoverCandleX = -1;
   hoverCandleY = -1;
-  chartDirty = true;
+  scheduleChartRender();
 });
 
 function syncCanvasSize(canvas, defaultH) {
@@ -1863,7 +1908,7 @@ function syncCanvasSize(canvas, defaultH) {
   }
   return { W, H, dpr };
 }
-window.addEventListener("resize", () => { chartDirty = true; });
+window.addEventListener("resize", scheduleChartRender);
 
 /* Draw Top Chart: resilient dual-color live baseline area chart */
 function drawBaselineChart(currentPrice) {
@@ -2268,9 +2313,11 @@ function drawCandlestickChart(currentPrice) {
 }
 
 function renderLoop() {
-  requestAnimationFrame(renderLoop);
+  chartRenderScheduled = false;
+  if (document.hidden) return;
   if (!chartDirty) return;
   chartDirty = false;
+  lastChartRenderAt = performance.now();
 
   const browserStreamFresh = liveWsPrice > 0 && Date.now() - liveWsPriceAt < 8000;
   const currentPrice = browserStreamFresh ? liveWsPrice : Number(latestData?.lastPrice || 0);
@@ -2299,7 +2346,7 @@ function renderLoop() {
   drawBaselineChart(currentPrice);
   drawCandlestickChart(currentPrice);
 }
-requestAnimationFrame(renderLoop);
+scheduleChartRender();
 
 async function ref() {
   if (isFetching) return;
@@ -2358,7 +2405,21 @@ async function ref() {
       }
     }
     if (serverPrice > 0 && (!liveTickHistory.length || Date.now() - Number(liveTickHistory.at(-1)?.time || 0) > 8000)) pushLiveTick(serverPrice);
-    chartDirty = true;
+    const lastCandle = Array.isArray(d.candles) ? d.candles.at(-1) : null;
+    const lastZeroCandle = Array.isArray(d.zeroSecCandles) ? d.zeroSecCandles.at(-1) : null;
+    const lastTick = Array.isArray(d.ticks) ? d.ticks.at(-1) : null;
+    const lastMarker = Array.isArray(d.markers) ? d.markers.at(-1) : null;
+    const chartDataKey = [
+      selectedTimeframe, serverPrice, d.candles?.length, lastCandle?.time, lastCandle?.open,
+      lastCandle?.high, lastCandle?.low, lastCandle?.close, d.zeroSecCandles?.length,
+      lastZeroCandle?.time, lastZeroCandle?.high, lastZeroCandle?.low, lastZeroCandle?.close,
+      lastTick?.time, lastTick?.price, d.position, d.entryPrice, d.markers?.length,
+      lastMarker?.time, lastMarker?.type, d.usdcBalance, d.solBalance
+    ].join("|");
+    if (chartDataKey !== lastChartDataKey) {
+      lastChartDataKey = chartDataKey;
+      scheduleChartRender();
+    }
 
     bdg.innerText = d.liveTradingEnabled === true && !d.paused ? "🟢 المحرك الحقيقي يعمل" : "🎮 التداول التجريبي في منطقة العميل";
     bdg.title = d.liveTradingEnabled === true ? "حالة المحرك الحقيقي" : "التداول التجريبي متاح من منطقة العميل؛ المحرك الحقيقي متوقف.";

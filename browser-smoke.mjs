@@ -42,9 +42,16 @@ try {
     const response = await route.fetch();
     const status = await response.json();
     const now = Date.now();
-    status.lastPrice = 155;
-    status.ticks = [0, 1, 2].map(offset => ({ time: now - (2 - offset) * 1000, price: 155 + offset / 10 }));
-    status.candles = [{ time: now, open: 155, high: 155.2, low: 154.9, close: 155.1 }];
+    const bearish = new URL(route.request().url()).searchParams.get("tf") === "5";
+    status.candles = Array.from({ length: 30 }, (_, offset) => {
+      const open = bearish ? 160 - offset * 0.1 : 150 + offset * 0.1;
+      const close = open + (bearish ? -0.04 : 0.04);
+      return { time: Math.floor((now - (29 - offset) * 60000) / 1000), open, high: Math.max(open, close) + 0.1, low: Math.min(open, close) - 0.1, close };
+    });
+    status.lastPrice = status.candles.at(-1).close;
+    status.ticks = [0, 1, 2].map(offset => ({ time: now - (2 - offset) * 1000, price: status.lastPrice + offset / 100 }));
+    status.ema9 = bearish ? 155 : 156;
+    status.ema21 = bearish ? 156 : 155;
     status.zeroSecCandles = status.candles;
     await route.fulfill({ response, body: JSON.stringify(status) });
   });
@@ -99,13 +106,35 @@ try {
 
   const oneMinute = page.locator(".pro-nav-actions button").filter({ hasText: "1 د" }).first();
   await oneMinute.evaluate(node => node.click());
-  if (!(await oneMinute.evaluate(node => node.classList.contains("active")))) {
+  if (!(await oneMinute.evaluate(node => node.classList.contains("active") && node.getAttribute("aria-pressed") === "true"))) {
     throw new Error("One-minute chart timeframe control did not activate");
+  }
+  await page.waitForFunction(() => {
+    const card = [...document.querySelectorAll(".pro-mini-card")].find(node => node.querySelector(".pro-mini-label")?.textContent.includes("إشارة EMA 9/21"));
+    return card?.querySelector(".pro-mini-val")?.textContent.includes("صاعد");
+  });
+  const fiveMinute = page.locator(".pro-nav-actions button").filter({ hasText: "5 د" }).first();
+  await fiveMinute.evaluate(node => node.click());
+  await page.waitForFunction(() => {
+    const card = [...document.querySelectorAll(".pro-mini-card")].find(node => node.querySelector(".pro-mini-label")?.textContent.includes("إشارة EMA 9/21"));
+    return card?.querySelector(".pro-mini-val")?.textContent.includes("هابط");
+  });
+  if (!(await fiveMinute.evaluate(node => node.getAttribute("aria-pressed") === "true"))) {
+    throw new Error("Five-minute timeframe did not expose its selected state");
   }
   const instant = page.locator(".pro-nav-actions button").filter({ hasText: "0 ثانية" }).first();
   await instant.evaluate(node => node.click());
-  if (!(await instant.evaluate(node => node.classList.contains("active")))) {
+  if (!(await instant.evaluate(node => node.classList.contains("active") && node.getAttribute("aria-pressed") === "true"))) {
     throw new Error("Instant chart timeframe control did not activate");
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  const controlLayout = await page.locator(".chart-control-row").evaluate(row => {
+    const bounds = row.getBoundingClientRect();
+    const buttons = [...row.querySelectorAll("button")].map(button => button.getBoundingClientRect());
+    return { rowWidth: bounds.width, maxRight: Math.max(...buttons.map(button => button.right)), minLeft: Math.min(...buttons.map(button => button.left)) };
+  });
+  if (controlLayout.maxRight > controlLayout.minLeft + controlLayout.rowWidth + 1) {
+    throw new Error("Chart controls overflow their row on a mobile viewport");
   }
 
   for (const route of ["/owner", "/community", "/account", "/collective", "/live-room"]) {
