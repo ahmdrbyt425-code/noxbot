@@ -433,7 +433,7 @@ const landingHero = el("section", "nox-hero");
 const heroCopy = el("div", "nox-hero-copy");
 heroCopy.append(el("span","nox-eyebrow","NOXBOT  /  SOLANA INTELLIGENCE"));
 const heroTitle = el("h1","","Noxbot — منصة موحدة لمتابعة السوق وإدارة البوتات");
-const heroText = el("p","","تابع الأسعار والمؤشرات، استكشف فرص السوق، وأدر إعدادات بوتاتك من واجهة واحدة. حسابات العملاء والعمليات الإدارية منفصلة، والتنفيذ الحقيقي لا يعمل إلا بعد اجتياز ضوابط الأمان.");
+const heroText = el("p","","تابع الأسعار والمؤشرات الحية، واستكشف السوق، وأدر البوتات التجريبية والحسابات من واجهة واحدة. التداول الحقيقي منفصل ويعمل فقط عند تفعيل بوابات Render ومراجعة ضوابط الأمان.");
 const heroActions = el("div","nox-hero-actions");
 const heroTradeLink = el("a","nox-hero-link","استكشف منصة التداول");
 heroTradeLink.href="#market-terminal";
@@ -777,7 +777,7 @@ const inDip = mkField("نسبة الهبوط (%)");
 const inBounce = mkField("نسبة الارتداد (%)");
 const inRsi = mkField("حد RSI", "number", "1");
 const inTp = mkField("جني الربح (%)");
-const inTrail = mkField("التتبع (%)");
+const inTrail = mkField("تراجع الزخم المسموح (%)");
 const inSl = mkField("وقف الخسارة (%)");
 
 const saveCfgBtn = el("button", "btn-mint", "💾 حفظ وتطبيق الإعدادات");
@@ -800,16 +800,19 @@ bottomRow.append(ctrlPanel, logPanel);
 const collectivePanel = el("section", "collective-panel");
 const collectiveHead = el("div", "collective-panel-head");
 const collectiveTitle = el("h2", "", "🔗 ربط المحفظة");
-const collectiveStatus = el("span", "collective-status", "● الاشتراك قيد التجهيز");
+const collectiveStatus = el("span", "collective-status", "● جارٍ التحقق من حالة الصندوق");
 collectiveHead.append(collectiveTitle, collectiveStatus);
 const collectiveStats = el("div", "collective-stats");
-for (const [label, value] of [
-  ["رسوم الإيداع", "0% (مقترحة)"],
-  ["عمولة السحب", "3% تبقى في المحفظة الموحدة + رسوم الشبكة"],
-  ["توزيع الأرباح", "بحسب الحصة الفعلية"]
+const depositFeeStat = el("strong", "", "جارٍ التحقق");
+const withdrawalFeeStat = el("strong", "", "3% + رسوم الشبكة");
+const tradingStatusStat = el("strong", "", "متوقف حتى تفعيل متغيرات Render");
+for (const [label, valueEl] of [
+  ["رسوم الإيداع", depositFeeStat],
+  ["عمولة السحب", withdrawalFeeStat],
+  ["حالة تداول الصندوق", tradingStatusStat]
 ]) {
   const stat = el("div", "collective-stat");
-  stat.append(el("small", "", label), el("strong", "", value));
+  stat.append(el("small", "", label), valueEl);
   collectiveStats.append(stat);
 }
 const unifiedWalletAddress = "D9qydTe5mRQv2jHRYs313vcWLGnCtVb4qPT6pubBK6ww";
@@ -820,8 +823,13 @@ const unifiedWalletActions = el("div", "collective-wallet-actions");
 const copyUnifiedWalletBtn = el("button", "pro-btn", "نسخ عنوان المحفظة");
 copyUnifiedWalletBtn.type = "button";
 copyUnifiedWalletBtn.onclick = async () => {
-  try { await navigator.clipboard.writeText(unifiedWalletAddress); copyUnifiedWalletBtn.innerText = "تم النسخ ✓"; }
-  catch { copyUnifiedWalletBtn.innerText = "تعذر النسخ"; }
+  try {
+    await navigator.clipboard.writeText(unifiedWalletAddress);
+    copyUnifiedWalletBtn.innerText = "تم النسخ ✓";
+  } catch {
+    copyUnifiedWalletBtn.innerText = "تعذر النسخ";
+  }
+  window.setTimeout(() => { copyUnifiedWalletBtn.innerText = "نسخ عنوان المحفظة"; }, 1800);
 };
 const explorerLink = el("a", "collective-explorer", "عرض المحفظة على Solscan");
 explorerLink.href = "https://solscan.io/account/" + unifiedWalletAddress;
@@ -845,7 +853,16 @@ async function checkCollectiveStatus() {
     const response = await fetch("/api/collective-status", { cache: "no-store" });
     if (!response.ok) throw new Error("تعذر فحص الخدمة");
     const status = await response.json();
-    collectiveStatus.innerText = status.available ? "● الخدمة متاحة" : "● الاشتراك قيد التجهيز";
+    collectiveStatus.innerText = status.available ? "● الخدمة متصلة" : "● الخدمة غير متاحة";
+    depositFeeStat.innerText = status.available
+      ? `${Number(status.depositFeePercent ?? 0)}%`
+      : "غير متاح";
+    withdrawalFeeStat.innerText = status.available
+      ? `${Number(status.withdrawalFeePercent ?? 3)}% + رسوم الشبكة`
+      : "غير متاح";
+    tradingStatusStat.innerText = status.tradingEnabled
+      ? "مفعّل من إعدادات الخادم"
+      : "متوقف من متغيرات Render";
     collectiveAction.disabled = !status.available;
     collectiveAction.style.cursor = status.available ? "pointer" : "not-allowed";
     collectiveAction.innerText = status.available

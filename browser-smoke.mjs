@@ -119,6 +119,10 @@ try {
     if (route === "/account" && await page.locator("#loginPanel, #emailLogin").count() !== 2) {
       throw new Error("Customer login page controls are missing");
     }
+    if (["/account", "/collective", "/owner", "/community"].includes(route) &&
+        await page.locator("header.top a, header.top button:not(#openGuide), header.top nav").count() > 0) {
+      throw new Error(route + " still exposes navigation controls in the top header");
+    }
     if (route === "/collective" && await page.locator("#poolWallet, #copyWallet, #withdraw").count() !== 3) {
       throw new Error("Collective deposit and withdrawal controls are missing");
     }
